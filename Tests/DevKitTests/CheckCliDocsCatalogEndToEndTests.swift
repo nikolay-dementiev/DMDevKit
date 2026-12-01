@@ -50,6 +50,13 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
             "Documentation/CLI.md: no heading '### mytool extra'"])
     }
 
+    func test_anExampleThatNamesAnUnknownCommandOfTheLocalCLI_isRefused() throws {
+        let sut = try makeSUT()
+        try sut.base.write("Documentation/CLI.md", "### mytool run\n\n```sh\nsh Tools/tool.sh mytool walk\n```\n")
+
+        try assertFindings(sut, ["the example names an unknown command 'mytool walk'"])
+    }
+
     func test_theSectionLinksTheLocalReferenceToo() throws {
         let sut = try makeSUT()
         try sut.base.replaceInReadme("(Documentation/CLI.md)", "(Other.md)")
@@ -108,6 +115,7 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
             ("Tools/catalog.json", #"{"commands": [{"name": "run"}]}"#, "printed no catalog"),
             ("Tools/catalog.json", #"{"tool": {"name": "mytool"}, "commands": ["run"]}"#, "printed no catalog"),
             ("Tools/catalog.json", #"{"tool": {"name": "mytool"}}"#, "printed no catalog"),
+            ("Tools/catalog.json", #"{"tool": {"name": "mytool"}, "commands": [{"name": 1}]}"#, "printed no catalog"),
             ("Tools/tool.sh", "echo broken-tool >&2\nexit 3\n", "broken-tool"),
             ("devkit.conf", CheckCliDocsEndToEndTests.conf(wrappers: "lint.sh") + "CLI_CATALOG=(no-such-tool)\n",
                 "CLI_CATALOG")
