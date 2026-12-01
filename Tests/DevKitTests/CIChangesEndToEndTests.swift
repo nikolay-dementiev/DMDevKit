@@ -282,7 +282,95 @@ final class CIChangesEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, Self.documentsOnly, "the repository devkit found is read: \(result.standardError)")
     }
 
+    // MARK: - Paths that devkit.conf adds
+
+    func test_addedPaths_makeADocumentOrAnInertFile_ofAPathThatWouldBeCode() throws {
+        let sut = try makeSUT(conf: Self.confWithAddedPaths)
+
+        XCTAssertEqual(try sut.classify("Design/boards/a.sketch\n").standardOutput, Self.documentsOnly,
+            "an added document pattern, whose star matches a slash too")
+        XCTAssertEqual(try sut.classify(".editorconfig\n").standardOutput, Self.nothing, "an added inert file")
+        XCTAssertEqual(try sut.classify("both/x\n").standardOutput, Self.documentsOnly,
+            "a path both lists match is a document, the answer that runs more")
+        XCTAssertEqual(try sut.classify("Other/x\n").standardOutput, Self.both, "a path no pattern matches is still code")
+    }
+
+    func test_addedPaths_neverLowerADirectoryOfCodeOrADefaultDocument() throws {
+        let conf = "DEVKIT_CONF_VERSION=1\nCI_DOCUMENT_PATHS=(\"Sources/*\" \".github/*\")\nCI_INERT_PATHS=(\"*\")\n"
+        let sut = try makeSUT(conf: conf)
+
+        for path in ["Sources/A.swift", "Tests/NOTES.md", ".github/workflows/ci.yml", "Scripts/x"] {
+            XCTAssertEqual(try sut.classify("\(path)\n").standardOutput, Self.both, "\(path) is in a directory of code")
+        }
+        for path in ["README.md", "LICENSE", "Documentation/a.png"] {
+            XCTAssertEqual(try sut.classify("\(path)\n").standardOutput, Self.documentsOnly, "\(path) stays a document")
+        }
+        XCTAssertEqual(try sut.classify("new/x.bin\n").standardOutput, Self.nothing, "the added pattern covers the rest")
+    }
+
+    func test_addedPaths_areReadForTheDiffToo() throws {
+        let sut = try makeSUT()
+        try sut.write("devkit.conf", Self.confWithAddedPaths)
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["Design/a.sketch": "text\n"])
+
+        let result = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.documentsOnly, "the diff uses the same classes: \(result.standardError)")
+    }
+
+    func test_aConfWithoutPathSettings_keepsTheDefaults() throws {
+        let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\nMODULE=Lib\n")
+
+        XCTAssertEqual(try sut.classify("README.md\n").standardOutput, Self.documentsOnly, "a default document")
+        XCTAssertEqual(try sut.classify("Design/a.sketch\n").standardOutput, Self.both, "nothing is added")
+    }
+
+    func test_pathSettingsOfTheEnvironment_addNothing_whenThereIsNoConf() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["Design/a.sketch": "text\n"])
+
+        let result = try sut.run(["push", base, "refs/heads/main"],
+            adding: ["CI_INERT_PATHS": "*", "CI_DOCUMENT_PATHS": "*"])
+
+        XCTAssertEqual(result.standardOutput, Self.both, "only the file sets a path: \(result.standardError)")
+    }
+
+    func test_whatTheConfPrints_doesNotReachStandardOutput() throws {
+        let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\necho light=skip\n")
+
+        let result = try sut.classify("Sources/A.swift\n")
+
+        XCTAssertEqual(result.standardOutput, Self.both, "a workflow reads standard output")
+        XCTAssertTrue(result.standardError.contains("light=skip"), "the text goes to the log: \(result.standardError)")
+    }
+
+    func test_aConfThatIsRefused_isStatus2_withNoAnswer() throws {
+        let refused = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\nCI_INERT_PATHS=docs\n")
+        let dangling = try makeSUT()
+        try FileManager.default.createSymbolicLink(atPath: dangling.repository.appendingPathComponent("devkit.conf").path,
+            withDestinationPath: "nowhere")
+
+        for (name, sut) in [("a wrong kind", refused), ("a link that leads nowhere", dangling)] {
+            let classified = try sut.classify("README.md\n")
+            let compared = try sut.run(["push", String(repeating: "0", count: 40), "refs/heads/main"])
+
+            XCTAssertEqual(classified.status, 2, "\(name), --classify: \(classified.standardError)")
+            XCTAssertEqual(classified.standardOutput, "", "\(name), --classify: no answer")
+            XCTAssertEqual(compared.status, 2, "\(name), diff: \(compared.standardError)")
+            XCTAssertEqual(compared.standardOutput, "", "\(name), diff: no answer")
+        }
+    }
+
     // MARK: - Helpers
+
+    private static let confWithAddedPaths = """
+        DEVKIT_CONF_VERSION=1
+        CI_DOCUMENT_PATHS=("Design/*" "both/*")
+        CI_INERT_PATHS=(".editorconfig" "both/*")
+
+        """
 
     struct SUT {
         let fixture: EndToEndFixture
