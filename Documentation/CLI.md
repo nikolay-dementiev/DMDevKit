@@ -321,8 +321,8 @@ devkit check-cli-docs --self-test
   proves the findings in repositories that it makes.
 - **Examples.** Every `sh` block of the section and of the reference, those inside entries too, is read for commands that
   do not exist. A command inside a quoted text is not read, and in the first block of an entry a script path behind a
-  command is its argument. What a comment hides counts for nothing: a comment that starts a line may go on over several
-  lines, and one that opens further in a line hides no line.
+  command is its argument. What a comment hides counts for nothing: a comment that starts a line, at most behind the
+  markers of a quote or of a list, may go on over several lines, and one that opens behind text hides no line.
 - **Marked examples.** In an entry of a local command, a line `<!-- cli:run -->` makes the check run the second line from
   the repository root, split into words without a shell, with a limit of 600 seconds, and compare what it prints with the
   `json` block, all but `tool.version`. The line must start with the words of `CLI_CATALOG` without `--help` and

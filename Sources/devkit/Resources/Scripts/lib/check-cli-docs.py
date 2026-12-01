@@ -26,8 +26,9 @@ FENCE = re.compile(r"(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
 SPANS = re.compile(r"(\\.|<!--.*?-->)|(`+).*?\2")
 # The same over the lines of a paragraph, where a link is looked for.
 HIDDEN = re.compile(r"(\\.)|(`+)(?:(?!\n\n).)*?\2|<!--(?:(?!\n\n).)*?-->", re.DOTALL)
-# A line that starts so is raw HTML, in which a comment can go on over several lines.
-OPENING = re.compile(r" {0,3}<!--")
+# A line that starts so, at most behind the markers of a quote or of a list, is raw HTML, in which a comment can go
+# on over several lines.
+OPENING = re.compile(r"(?: {0,3}|[ \t]*(?:(?:>|(?:[-*+]|[0-9]{1,9}[.)])[ \t])[ \t]*)+)<!--")
 SHELL_MARKS = "();<>|&"
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
 
@@ -69,9 +70,9 @@ def open_comment(line):
 def parse(text):
     """The lines outside code blocks as (number, text, None), the blocks as (number, None, block).
 
-    What a comment over several lines hides is left out, for a comment that starts a line. One that opens further in
-    a line is text to GitHub unless its paragraph closes it, and it hides no line here. A mark that is not closed is
-    kept as it is, so that it is named and hides nothing.
+    What a comment over several lines hides is left out, for a comment that starts a line, at most behind the markers
+    of a quote or of a list. One that opens behind text is text to GitHub unless its paragraph closes it, and it
+    hides no line here. A mark that is not closed is kept as it is, so that it is named and hides nothing.
     """
     items, block, fence, hidden = [], None, "", False
     for number, line in enumerate(text.split("\n"), 1):
