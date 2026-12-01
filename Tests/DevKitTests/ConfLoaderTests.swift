@@ -2,6 +2,9 @@ import XCTest
 import Foundation
 
 final class ConfLoaderTests: XCTestCase {
+    private static let arraysOfTheCIAndCatalogSettings = ["CI_LIGHT_JOBS", "CI_HEAVY_JOBS", "CI_DOCUMENT_PATHS",
+        "CI_INERT_PATHS", "CLI_CATALOG"]
+
     func test_minimalConf_loadsAndMissingArraysAreEmpty() throws {
         let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\nMODULE=\"Foo\"\n")
 
@@ -46,6 +49,30 @@ final class ConfLoaderTests: XCTestCase {
 
         XCTAssertEqual(result.status, 2, "WRAPPERS is an array")
         XCTAssertTrue(result.standardError.contains("WRAPPERS must be an array"), "the message names it: \(result.standardError)")
+    }
+
+    func test_ciAndCatalogArrays_keepTheirElements_andAreEmptyWhenNotSet() throws {
+        for name in Self.arraysOfTheCIAndCatalogSettings {
+            let set = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n\(name)=(\"docs/*\" \"b c\")\n")
+            let unset = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n")
+
+            XCTAssertEqual(try set.run("printf '[%s]' \"${\(name)[@]}\"").standardOutput, "[docs/*][b c]",
+                "\(name) is a setting of schema version 1, its patterns stay text and its elements are not split")
+            XCTAssertEqual(try unset.run("echo ${#\(name)[@]}").standardOutput, "0\n",
+                "\(name) not set is empty, and safe under set -u")
+        }
+    }
+
+    func test_ciAndCatalogArraysGivenAScalar_areRejected() throws {
+        for name in Self.arraysOfTheCIAndCatalogSettings {
+            let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n\(name)=lint\n")
+
+            let result = try sut.run("echo loaded")
+
+            XCTAssertEqual(result.status, 2, "\(name) is an array")
+            XCTAssertTrue(result.standardError.contains("\(name) must be an array"),
+                "the message names it: \(result.standardError)")
+        }
     }
 
     func test_unknownName_isRejectedAndNamed() throws {
