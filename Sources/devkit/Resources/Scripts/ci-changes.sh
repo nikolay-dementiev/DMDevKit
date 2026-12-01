@@ -46,10 +46,11 @@
 # groups. Every job but `changes` is in exactly one of them and carries these two lines:
 #       needs: changes
 #       if: ${{ !cancelled() && needs.changes.outputs.<group> != 'skip' }}
-# and `changes` hands on both answers of one step, whose id is the one its outputs name. Lines are
-# compared whole and at their indent, two spaces for the key of a job, so a comment, the condition of a
-# step or another shape of the same YAML does not pass; a line at two spaces under `jobs:` that is not
-# a plain key is a fault, because the check could not see the job behind it.
+# and `changes`, which is in neither, hands on under its `outputs:` both answers of one step, whose id
+# is the one those outputs name. Lines are compared whole and at their indent, two spaces for the key of
+# a job, so a comment, the condition of a step or another shape of the same YAML does not pass. A line
+# under `jobs:` at two spaces that is not a plain key, or at column 0 that is not a plain top-level key,
+# is a fault, because the check could not see the jobs behind it.
 #
 # --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
 # case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
@@ -285,23 +286,32 @@ run_diff() {
     report "$event" "$ref"
 }
 
-# job_names <workflow>: the keys under jobs:, one per line. A line there at two spaces that is not a
-# plain key is printed after a bar. A top-level key ends the jobs; a line that starts with a tab or a
-# carriage return is not one.
+# job_names <workflow>: the keys under jobs:, one per line. A line there that could hide a job, one at
+# two spaces that is not a plain key or one at column 0 that is not a top-level key, is printed after a
+# bar. A top-level key ends the jobs. The file is read from standard input, because awk takes a name
+# with an '=' for an assignment.
 job_names() {
     awk '/^jobs:/ { on = 1; next }
-        on && /^[^ #\t\r]/ { exit }
+        on && /^[A-Za-z_][A-Za-z0-9_-]*:([ \t\r]|$)/ { exit }
+        on && /^[^ #\t\r]/ { print "|" $0; next }
         on && /^  [A-Za-z_][A-Za-z0-9_-]*:$/ { print substr($0, 3, length($0) - 3); next }
-        on && /^  [^ #]/ { print "|" $0 }' "$1"
+        on && /^  [^ #]/ { print "|" $0 }' < "$1"
 }
 
 # job_block <workflow> <job>: the lines under the key of the job, up to the next job or top-level key.
 job_block() {
     awk -v key="  $2:" '/^jobs:/ { jobs = 1; next }
-        jobs && /^[^ #\t\r]/ { exit }
+        jobs && /^[A-Za-z_][A-Za-z0-9_-]*:([ \t\r]|$)/ { exit }
         jobs && $0 == key { on = 1; next }
         on && /^  [^ #]/ { exit }
-        on' "$1"
+        on' < "$1"
+}
+
+# outputs_block <block of a job>: the lines under its `outputs:`, up to the next key of the job.
+outputs_block() {
+    awk '$0 == "    outputs:" { on = 1; next }
+        on && !/^      / && !/^[ \t\r]*(#.*)?$/ { exit }
+        on' <<< "$1"
 }
 
 # has_line <text> <line>
@@ -323,7 +333,7 @@ is_listed() {
 # reason or read the wrong group. Status 2 when the file could not be read through: errexit is off in a
 # function whose status is asked, so each tool is checked by name.
 job_table_faults() {
-    local workflow="$1" found="" job="" names=() group="" block="" want="" id="" light=0 heavy=0
+    local workflow="$1" found="" job="" names=() group="" block="" outputs="" want="" id="" light=0 heavy=0
     found="$(job_names "$workflow")" || return 2
     while IFS= read -r job; do
         case "$job" in
@@ -352,20 +362,24 @@ job_table_faults() {
     for job in ${CI_LIGHT_JOBS[@]+"${CI_LIGHT_JOBS[@]}"} ${CI_HEAVY_JOBS[@]+"${CI_HEAVY_JOBS[@]}"}; do
         is_listed "$job" ${names[@]+"${names[@]}"} || echo "'$job' is in a group but is not a job"
     done
+    ! is_listed changes ${CI_LIGHT_JOBS[@]+"${CI_LIGHT_JOBS[@]}"} ${CI_HEAVY_JOBS[@]+"${CI_HEAVY_JOBS[@]}"} ||
+        echo "the job 'changes' is in a group; it gives the answers and asks for none"
     if ! is_listed changes ${names[@]+"${names[@]}"}; then
         echo "there is no job 'changes'"
         return
     fi
     block="$(job_block "$workflow" changes)" || return 2
-    id="$(sed -n 's/^      light: \${{ steps\.\([A-Za-z_][A-Za-z0-9_-]*\)\.outputs\.light }}$/\1/p' <<< "$block")" || return 2
+    outputs="$(outputs_block "$block")" || return 2
+    id="$(sed -n 's/^      light: \${{ steps\.\([A-Za-z_][A-Za-z0-9_-]*\)\.outputs\.light }}$/\1/p' <<< "$outputs")" || return 2
     id="${id%%$'\n'*}"
     if [ -z "$id" ]; then
-        echo "the job 'changes' does not carry the line \"      light: \${{ steps.<id>.outputs.light }}\""
+        echo "the job 'changes' does not carry the line \"      light: \${{ steps.<id>.outputs.light }}\" under outputs:"
         return
     fi
-    for want in "      heavy: \${{ steps.$id.outputs.heavy }}" "        id: $id"; do
-        has_line "$block" "$want" || echo "the job 'changes' does not carry the line \"$want\""
-    done
+    want="      heavy: \${{ steps.$id.outputs.heavy }}"
+    has_line "$outputs" "$want" || echo "the job 'changes' does not carry the line \"$want\" under outputs:"
+    want="        id: $id"
+    has_line "$block" "$want" || echo "the job 'changes' does not carry the line \"$want\""
 }
 
 # check_workflow <file>
