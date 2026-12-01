@@ -56,8 +56,17 @@ usage() {
     exit 2
 }
 
+# Asked to run, not only looked for: a shim of macOS can be there and fail, with a status that means findings.
+need_python() {
+    python3 -c '' > /dev/null 2>&1 || {
+        echo "check-cli-docs: needs python3, and 'python3' does not run" >&2
+        exit 2
+    }
+}
+
 if [ "${1:-}" = --self-test ]; then
     [ "$#" -eq 1 ] || usage
+    need_python
     exec python3 -B "$DEVKIT_RESOURCES/Scripts/lib/check-cli-docs-self-test.py" "$DEVKIT_RESOURCES"
 fi
 
@@ -93,4 +102,5 @@ for WORD in ${CLI_CATALOG[@]+"${CLI_CATALOG[@]}"}; do
     ARGUMENTS+=("--catalog-word=$WORD")
 done
 
+need_python
 exec python3 -B "$DEVKIT_RESOURCES/Scripts/lib/check-cli-docs.py" "${ARGUMENTS[@]}"

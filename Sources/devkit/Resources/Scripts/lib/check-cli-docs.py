@@ -14,10 +14,17 @@ BEGIN = "<!-- cli:begin -->"
 END = "<!-- cli:end -->"
 REFERENCE = "Documentation/CLI.md"
 RUN = "<!-- cli:run -->"
-# Seconds for the catalog command and for each marked line.
+# A line that means to be the mark, however it is spelt.
+LIKE_RUN = re.compile(r"<!--\s*cli\s*:\s*run", re.IGNORECASE)
+# Seconds for the catalog command, and for each marked line.
+CATALOG_TIMEOUT = 600
 RUN_TIMEOUT = 600
 REFERENCE_OF_DEVKIT = "https://github.com/nikolay-dementiev/DMDevKit/blob/main/Documentation/CLI.md"
-FENCE = re.compile(r"(`{3,}|~{3,})\s*([^`\s]*)")
+# A backtick in what follows backticks makes the line inline code, not a fence.
+FENCE = re.compile(r"(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
+INLINE_CODE = re.compile(r"(`+).*?\1")
+COMMENT = re.compile(r"<!--.*?-->")
+SHELL_MARKS = "();<>|&"
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
 
 
@@ -44,19 +51,41 @@ def read(path):
         raise Refused(f"{path.name} cannot be read: {error}")
 
 
+def bare(line):
+    """The line without its inline code, where a comment or a mark is only named."""
+    return INLINE_CODE.sub("", line)
+
+
+def opens_comment(line):
+    rest = COMMENT.sub("", bare(line))
+    return "<!--" in rest
+
+
 def parse(text):
-    """The lines outside code blocks as (number, text, None), the blocks as (number, None, block)."""
-    items, block, fence = [], None, ""
+    """The lines outside code blocks as (number, text, None), the blocks as (number, None, block).
+
+    What a comment over several lines hides is left out. A line that looks like the mark is kept as it is, so that
+    one which is not closed is named and hides nothing.
+    """
+    items, block, fence, hidden = [], None, "", False
     for number, line in enumerate(text.split("\n"), 1):
         stripped = line.strip()
+        if hidden:
+            if "-->" not in stripped:
+                continue
+            hidden = False
+            stripped = stripped.split("-->", 1)[1].strip()
         if block is None:
             opened = FENCE.match(stripped)
             if opened:
                 fence = opened.group(1)
                 block = Block(number, opened.group(2))
                 items.append((number, None, block))
-            else:
-                items.append((number, stripped, None))
+                continue
+            if opens_comment(stripped) and not LIKE_RUN.search(stripped):
+                hidden = True
+                stripped = stripped[:stripped.rindex("<!--")].strip()
+            items.append((number, stripped, None))
         elif stripped.startswith(fence) and not stripped.strip(fence[0]):
             block = None
         else:
@@ -82,6 +111,13 @@ class Entry:
         self.value = None
 
 
+def shell_words(line):
+    """The words of a line, with the marks of the shell as words of their own. ValueError for an open quote."""
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    return list(lexer)
+
+
 def named_commands(words, tools):
     """The commands that the words of a line run: <tool> <name>, or Scripts/<name>.sh for devkit."""
     found = []
@@ -93,7 +129,8 @@ def named_commands(words, tools):
             for following in words[index + 1:]:
                 if following.startswith("-"):
                     continue
-                if not following.startswith("<"):
+                # <name> stands for a command, and a mark of the shell ends the line of one.
+                if following[:1] not in SHELL_MARKS:
                     found.append((word, following))
                 break
     return found
@@ -103,7 +140,7 @@ def unknown_examples(place, block, known):
     findings = []
     for line in block.commands_text():
         try:
-            words = shlex.split(line, comments=True)
+            words = shell_words(line)
         except ValueError as error:
             findings.append(f"{place} line {block.line}: an example cannot be read as words ({error})")
             continue
@@ -126,7 +163,7 @@ def check_entry(entry, tools):
         words = [shlex.split(line) for line in lines]
     except ValueError as error:
         return [f"{where}: its sh block cannot be read as words ({error})"]
-    commands = named_commands(words[0], tools)
+    commands = named_commands(shell_words(lines[0]), tools)
     if not commands:
         return [f"{where} names no command: write devkit <name> or Scripts/<name>.sh"]
     command = entry.command = commands[0]
@@ -150,9 +187,32 @@ def check_entry(entry, tools):
     return findings
 
 
+def examples_of(entry, known):
+    """The unknown commands in the sh blocks of an entry, apart from its own, which the expected list judges."""
+    own = {entry.command} if entry.command else set()
+    # Without a command, what is wrong with the first block is already said.
+    blocks = entry.blocks if entry.command else entry.blocks[1:]
+    return [finding for block in blocks if block.language == "sh"
+        for finding in unknown_examples("README.md", block, known | own)]
+
+
+def check_marks(items):
+    """The lines that look like the mark and are not one inside an entry of the section."""
+    findings, inside, entry = [], False, False
+    for number, text, block in items:
+        if block is not None:
+            continue
+        inside = text != END and (inside or text == BEGIN)
+        entry = "</details>" not in text and (entry or text.startswith("<details"))
+        if LIKE_RUN.search(bare(text)) and not (text == RUN and inside and entry):
+            wrong = f"{RUN} stands outside an entry" if text == RUN else f"write the line {RUN} inside an entry"
+            findings.append(f"README.md line {number}: a cli:run mark that is not read: {wrong}")
+    return findings
+
+
 def read_entries(items, known):
-    """The entries of the section, the findings, and whether a mark stands where it cannot."""
-    entries, findings, entry, misplaced = [], [], None, False
+    """The entries of the section and the findings."""
+    entries, findings, entry = [], [], None
     tools = {tool for tool, _ in known}
     for number, text, block in items:
         if block is not None:
@@ -166,22 +226,19 @@ def read_entries(items, known):
                 findings.append(f"README.md line {number}: <details> inside an entry")
             else:
                 entry = Entry(number)
-        if text == RUN:
-            if entry is not None:
-                entry.marked = True
-            else:
-                findings.append(f"README.md line {number}: {RUN} stands outside an entry")
-                misplaced = True
+        if text == RUN and entry is not None:
+            entry.marked = True
         if "</details>" in text:
             if entry is None:
                 findings.append(f"README.md line {number}: </details> without an entry")
                 continue
             findings += check_entry(entry, tools)
+            findings += examples_of(entry, known)
             entries.append(entry)
             entry = None
     if entry is not None:
         findings.append(f"README.md line {entry.line}: <details> is not closed")
-    return entries, findings, misplaced
+    return entries, findings
 
 
 def check_reference(root, headings, known):
@@ -200,16 +257,17 @@ def check_reference(root, headings, known):
 
 def links(prose, target):
     """Whether the prose has a Markdown link to the target, with or without an anchor."""
-    return re.search(r"\]\((\./)?" + re.escape(target) + r"(#[^)\s]*)?\)", prose) is not None
+    return re.search(r"\]\((\./)?" + re.escape(target) + r"(#[^)\s]*)?\)", COMMENT.sub("", prose)) is not None
 
 
-def run(words, root):
-    """The status, output and last error line of a command, run without a shell; the status is None when it did not end."""
+def run(words, root, seconds):
+    """The status, output and last error line of a command, run without a shell; the status is None when it did not end
+    within the seconds, and negative when a signal ended it."""
     # Files and not pipes: a child that the command leaves behind cannot hold the check.
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(words, cwd=root, stdin=subprocess.DEVNULL, stdout=output, stderr=errors)
         try:
-            status = process.wait(timeout=RUN_TIMEOUT)
+            status = process.wait(timeout=seconds)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
@@ -223,14 +281,18 @@ def run(words, root):
 def local_commands(catalog, root):
     """The commands (<tool>, <name>) that the catalog command prints."""
     try:
-        status, output, last = run(catalog, root)
+        status, output, last = run(catalog, root, CATALOG_TIMEOUT)
     except OSError as error:
         raise Refused(f"CLI_CATALOG cannot be run: {error}")
+    if status is None:
+        raise Refused(f"CLI_CATALOG did not finish in {CATALOG_TIMEOUT} seconds")
     if status != 0:
         raise Refused(f"CLI_CATALOG ended with status {status}: {last}")
     try:
         value = json.loads(output.decode("utf-8"))
         tool = value["tool"]["name"]
+        if not isinstance(value["commands"], list) or not value["commands"]:
+            raise ValueError("commands is not a list with a command")
         names = [command["name"] for command in value["commands"]]
         if not all(isinstance(text, str) and text for text in [tool] + names):
             raise ValueError("a name is not a text")
@@ -263,9 +325,16 @@ def run_marked(entries, local, catalog, root, misplaced):
     if findings or misplaced:
         return findings
     for where, entry in ready:
-        status, output, last = run(entry.words, root)
+        try:
+            status, output, last = run(entry.words, root, RUN_TIMEOUT)
+        except OSError as error:
+            findings.append(f"{where}: its second line cannot be started ({error})")
+            continue
         if status is None:
             findings.append(f"{where}: its second line did not finish in {RUN_TIMEOUT} seconds")
+            continue
+        if status < 0:
+            findings.append(f"{where}: its second line ended by signal {-status}")
             continue
         try:
             value = json.loads(output.decode("utf-8"))
@@ -303,7 +372,9 @@ def check(options):
     known = {("devkit", name) for name in devkit} | set(expected)
     items, open_block = parse(read(root / "README.md"))
     body = section(items)
-    entries, findings, misplaced = read_entries(body, known)
+    entries, findings = read_entries(body, known)
+    marks = check_marks(items)
+    findings += marks
     if open_block is not None:
         findings.append(f"README.md line {open_block.line}: a code block is not closed")
     seen = set()
@@ -315,7 +386,7 @@ def check(options):
             findings.append(f"README.md line {line}: a second entry for '{label}'")
         seen.add(command)
     findings += [f"README.md: no entry for '{' '.join(command)}'" for command in expected if command not in seen]
-    findings += run_marked(entries, local, catalog, root, misplaced)
+    findings += run_marked(entries, local, catalog, root, bool(marks))
     # With --expect the commands are documented here. In a library DMDevKit documents the wrappers, and the
     # commands of its own tool are here.
     headings = [name for _, name in expected] if options.expect else [" ".join(command) for command in local]
@@ -328,6 +399,12 @@ def check(options):
     return expected, findings
 
 
+def say(text):
+    """One line for the log, in which the runner reads ##[ as a command wherever it stands."""
+    line = text.replace("\r", " ").replace("\n", " ").replace("##[", "## [")
+    print(f"check-cli-docs: {line}", file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True)
@@ -337,7 +414,7 @@ def main():
     parser.add_argument("--catalog-word", action="append", default=[])
     expected, findings = check(parser.parse_args())
     for finding in findings:
-        print(f"check-cli-docs: {finding}", file=sys.stderr)
+        say(finding)
     if findings:
         return 1
     print(f"check-cli-docs: all {len(expected)} commands are documented.")
@@ -349,7 +426,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Refused as error:
-        print(f"check-cli-docs: {error}", file=sys.stderr)
+        say(str(error))
     except Exception as error:
-        print(f"check-cli-docs: the check failed: {error!r}", file=sys.stderr)
+        say(f"the check failed: {error!r}")
     sys.exit(2)
