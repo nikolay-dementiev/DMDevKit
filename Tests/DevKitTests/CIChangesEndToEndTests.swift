@@ -382,12 +382,21 @@ final class CIChangesEndToEndTests: XCTestCase {
                 environment: fixture.shimmedEnvironment(adding: extra))
         }
 
-        func classify(_ list: String, event: String = "pull_request", ref: String = "refs/pull/1/merge") throws -> Captured {
+        func classify(_ list: String, event: String = "pull_request", ref: String = "refs/pull/1/merge",
+            json: Bool = false) throws -> Captured {
+            try classify(Data(list.utf8), event: event, ref: ref, json: json)
+        }
+
+        /// `--classify` with these bytes on standard input.
+        func classify(_ list: Data, event: String = "pull_request", ref: String = "refs/pull/1/merge",
+            json: Bool = false) throws -> Captured {
             let file = fixture.directory.appendingPathComponent("list-\(UUID().uuidString)")
-            try list.write(to: file, atomically: true, encoding: .utf8)
+            try list.write(to: file)
+            let script = "list=\"$1\"; shift; exec \"$@\" < \"$list\""
             return try fixture.capture(
                 "/bin/bash",
-                ["-c", "exec \"$1\" ci-changes --classify \"$2\" \"$3\" < \"$4\"", "bash", devkit.path, event, ref, file.path],
+                ["-c", script, "bash", file.path, devkit.path, "ci-changes"] + (json ? ["--json"] : [])
+                    + ["--classify", event, ref],
                 in: repository,
                 environment: fixture.shimmedEnvironment()
             )
