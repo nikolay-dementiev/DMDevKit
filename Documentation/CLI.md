@@ -136,3 +136,191 @@ devkit check-release --self-test
 swift run --package-path Tools devkit check-release 1.2.0
 ```
 
+### check-wrappers
+
+Proves that the scripts a library keeps at their old paths forward to `devkit` faithfully.
+
+```text
+devkit check-wrappers [<folder>]
+```
+
+- **Options.** The folder of the wrappers, `Scripts/` of the repository unless one is given.
+- **Settings.** `WRAPPERS`, the file names of the wrappers, each a command name and `.sh`.
+- **Output.** One line for each wrapper that holds and a last line with their number; each fault on standard error.
+- **Exit statuses.** 0 all hold; 1 one does not; 2 wrong usage, a setting that is missing or wrong, or a wrapper missing
+  from the folder.
+
+```sh
+swift run --package-path Tools devkit check-wrappers
+```
+
+### check-lint-tool
+
+Proves, with a fake archive and no network, that the SwiftLint helper stays whole when two runs overlap and removes an
+archive with a wrong checksum.
+
+```text
+devkit check-lint-tool
+```
+
+- **Options.** None.
+- **Output.** One `ok` line for each behaviour and a last line.
+- **Exit statuses.** 0 all hold; 1 one does not; 2 a program that the check needs is missing.
+
+```sh
+swift run --package-path Tools devkit check-lint-tool
+```
+
+### check-lint-contract
+
+Proves that the lint rules of the repository fire where the fixtures expect them, and nowhere else.
+
+```text
+devkit check-lint-contract
+```
+
+- **Options.** None.
+- **Settings.** `SOURCE_DIR` and `RULES`; `FIXTURE_DIR` is `Fixtures/Lint` unless it is set. A fixture line that must give
+  a diagnostic ends with `// expect: <rule>`.
+- **Output.** One line with the numbers of rules, expected lines and fixtures; each line that differs on standard error.
+- **Exit statuses.** 0 every rule fires where expected and nowhere else; 1 a line differs; 2 the check could not be made.
+  A tool that fails by itself, such as the fetch of SwiftLint, can end it with its own status.
+- **Needs.** `python3`, and what `lint` needs.
+
+```sh
+swift run --package-path Tools devkit check-lint-contract
+```
+
+### lint
+
+Lints the repository with the SwiftLint version that `.swiftlint.yml` pins. A warning fails the run.
+
+```text
+devkit lint [--analyze <xcodebuild log>]
+```
+
+- **Options.** `--analyze` also runs the analyzer rules on the compiler invocations in the log of a build whose
+  DerivedData is still on disk.
+- **Output.** One summary line; the violations on standard error.
+- **Exit statuses.** 0 no violation; SwiftLint's own status when it reports one; 2 wrong usage, a version that is not in
+  the checksum table of DMDevKit, an included folder that does not exist, or no file linted or analyzed. A download or an
+  unpack that fails ends the run with its own status.
+- **Needs.** `curl` (for the first fetch of a version), `unzip` and `shasum`.
+
+```sh
+swift run --package-path Tools devkit lint
+```
+
+### swiftlint-fetch
+
+Fetches a SwiftLint version into `.build/tools` of the repository, checked against the checksum table of DMDevKit.
+
+```text
+devkit swiftlint-fetch <version>
+```
+
+- **Options.** None.
+- **Output.** The path of the tool on standard output.
+- **Exit statuses.** 0 the tool is there; 2 wrong usage, or a version without a checksum; a download or an unpack that
+  fails ends the run with its own status.
+- **Needs.** `curl` (for the first fetch of a version), `unzip` and `shasum`.
+
+```sh
+swift run --package-path Tools devkit swiftlint-fetch 0.65.1
+```
+
+### ci-changes
+
+Tells a CI workflow which jobs a change needs: the `light` jobs read the sources and the documents, the `heavy` ones
+build and test.
+
+```text
+devkit ci-changes [--json] <event> <base> <ref>
+devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
+devkit ci-changes --check-workflow [<file>]
+devkit ci-changes --self-test
+```
+
+- **Decision.** A pull request and a push to `refs/heads/main` are filtered by the paths that differ between `<base>`,
+  the full name of a commit of the clone, and `HEAD`. Any other event, a list with no path, a base that cannot be used
+  and a diff that fails run every job; a fallback is warned about on standard error.
+- **Classes.** A path under `Sources`, `Tests`, `Examples`, `Fixtures`, `Tools`, `Scripts` or `.github` is code, whatever
+  its name. Elsewhere `.coderabbit.yaml` is inert; a Markdown file, `LICENSE` and a file under `Documentation`,
+  `DocumentationAndBluePrints` or `.agents` is a document; anything else is code. Inert files alone skip both groups;
+  documents, with or without inert files, skip `heavy`; any code runs both.
+- **Options.** `--classify` decides for the paths on standard input. `--check-workflow` proves that every job of a workflow
+  (`.github/workflows/ci.yml` unless a file is named) asks the answer. `--self-test` proves the decisions in repositories
+  that it makes. `--json` must come first.
+- **Settings**, all optional. `CI_DOCUMENT_PATHS` and `CI_INERT_PATHS` add `case` patterns, each in quotes; they never take
+  a file out of a directory of code or lower a default document. `CI_LIGHT_JOBS` and `CI_HEAVY_JOBS` name the jobs of the
+  two groups.
+- **Workflow shape.** Every job but `changes` is in exactly one group and carries the lines `needs: changes` and
+  `if: ${{ !cancelled() && needs.changes.outputs.<group> != 'skip' }}`, with `<group>` as `light` or `heavy`. `changes`
+  hands on both answers of one step, whose id its outputs name. Lines are compared whole and at their indent.
+- **Output.** `light=run|skip` and `heavy=run|skip`, as `$GITHUB_OUTPUT` takes them. The paths that were decided on go to
+  standard error.
+- **Exit statuses.** 0 decided, whatever the answer, the workflow holds, or every case passed; 1 the workflow has a fault
+  or a case failed; 2 wrong usage, a refused `devkit.conf`, a check or a self-test that cannot be made, text for `--json`
+  that is not valid UTF-8, or not run through `devkit` or `run.sh`.
+
+In a workflow job, with a checkout of the repository that holds the base commit, and `DMDEVKIT` set to the folder of the
+checkout of DMDevKit:
+
+```sh
+"$DMDEVKIT/Sources/devkit/Resources/run.sh" ci-changes "$EVENT" "$BASE" "$REF" >> "$GITHUB_OUTPUT"
+```
+
+For paths of your own, without a repository history:
+
+```sh
+printf 'README.md\n' | swift run --package-path Tools devkit ci-changes --json --classify pull_request refs/pull/1/merge
+```
+
+In a repository whose `devkit.conf` names no job, it prints one line:
+
+```json
+{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"paths":[{"path":"README.md","class":"document"}],"groups":{"light":"run","heavy":"skip"},"jobs":[]}
+```
+
+- `reason` is `null` when the paths decided. Else it says why every job runs: `event-not-filtered`, `base-unusable`,
+  `diff-failed` or `no-paths`, with no path listed.
+- `class` is `inert`, `document` or `code`. A path is the line that was decided on: git puts a name with a quote, a
+  backslash or a control character in its own quotes.
+- `jobs` has the jobs that `CI_LIGHT_JOBS` and `CI_HEAVY_JOBS` name, each with `name`, `group` and `decision`.
+- This shape has `schema` 1. Phase 1 of the command line work wraps it in the envelope that every command will share.
+
+### check-cli-docs
+
+Checks that the command line section of `README.md` lists every command that the repository runs, each with a copy-paste
+example.
+
+```text
+devkit check-cli-docs [--expect <name>...]
+devkit check-cli-docs --self-test
+```
+
+- **Section.** It stands between the lines `<!-- cli:begin -->` and `<!-- cli:end -->`. Each command has one `<details>`
+  element with a `sh` block of one line, or of two lines where the second is the first with `--json` added once, followed
+  by a `json` block: one value whose `command` is the name of the command.
+- **Expected commands.** Those that `WRAPPERS` lists in `devkit.conf`, plus the commands of the local command line tool
+  that `CLI_CATALOG` names. `CLI_CATALOG` is the command that prints the catalog of that tool, a JSON object with
+  `tool.name` and `commands[].name`.
+- **Options.** `--expect` names the commands instead, for a repository that documents them itself; each then also needs a
+  heading `### <name>` in `Documentation/CLI.md`, no catalog is read and nothing is run. `--self-test` proves the findings
+  in repositories that it makes.
+- **Marked examples.** In an entry of a local command, a line `<!-- cli:run -->` makes the check run the second line from
+  the repository root, split into words without a shell, with a limit of 600 seconds, and compare what it prints with the
+  `json` block, all but `tool.version`. The line must start with the words of `CLI_CATALOG` without `--help` and
+  `--json`; when one marked entry may not run, none runs. Such a check runs commands that the README and `devkit.conf`
+  name, so run it only on a repository whose changes you would run as code.
+- **Links.** A library links the reference of DMDevKit on its `main` branch, and `Documentation/CLI.md` when it has a
+  tool of its own; a local command needs a heading `### <tool> <name>` there. With `--expect` the section links
+  `Documentation/CLI.md`.
+- **Output.** One line with the number of commands; each finding on standard error.
+- **Exit statuses.** 0 all documented; 1 findings; 2 wrong usage, a refused `devkit.conf`, no `README.md` or markers, no
+  `WRAPPERS` without `--expect`, a catalog that cannot be read, or not run through `devkit` or `run.sh`.
+- **Needs.** `python3`.
+
+```sh
+swift run --package-path Tools devkit check-cli-docs
+```
