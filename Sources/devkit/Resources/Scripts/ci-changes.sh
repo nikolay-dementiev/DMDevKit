@@ -5,6 +5,7 @@
 #
 #   devkit ci-changes <event> <base> <ref>
 #   devkit ci-changes --classify <event> <ref> < <changed paths, one per line>
+#   devkit ci-changes --check-workflow [<file>]
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
 # the light jobs of a workflow read the sources and the documents, the heavy ones build and test.
@@ -28,8 +29,19 @@
 # clone (a new branch, a forced push whose old tip is not fetched) and a diff that fails. The paths that
 # were decided on, and a warning for a fallback, go to standard error.
 #
-# Exit codes: 0 decided, whatever the answer; 2 wrong usage, a devkit.conf that is refused, or run
-# outside devkit.
+# --check-workflow proves that a workflow (default: .github/workflows/ci.yml of the repository) asks
+# the answer in every job. CI_LIGHT_JOBS and CI_HEAVY_JOBS of devkit.conf name the jobs of the two
+# groups. Every job but `changes` is in exactly one of them and carries these two lines:
+#       needs: changes
+#       if: ${{ !cancelled() && needs.changes.outputs.<group> != 'skip' }}
+# and `changes` hands on both answers of one step, whose id is the one its outputs name. Lines are
+# compared whole and at their indent, two spaces for the key of a job, so a comment, the condition of a
+# step or another shape of the same YAML does not pass; a line at two spaces under `jobs:` that is not
+# a plain key is a fault, because the check could not see the job behind it.
+#
+# Exit codes: 0 decided, whatever the answer, or the workflow holds; 1 the workflow has a fault; 2
+# wrong usage, a devkit.conf that is refused, a check that cannot be made (no job list, no file), or
+# run outside devkit.
 
 set -euo pipefail
 export LC_ALL=C
@@ -47,13 +59,16 @@ fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
 usage() {
-    echo "usage: devkit ci-changes <event> <base> <ref> | --classify <event> <ref> < <changed paths>" >&2
+    echo "usage: devkit ci-changes <event> <base> <ref> | --classify <event> <ref> < <changed paths> |" \
+        "--check-workflow [<file>]" >&2
     exit 2
 }
 
-# The two lists of devkit.conf are optional, and so is the file.
+# The lists of devkit.conf are optional, and so is the file.
 load_settings() {
     # A value of the environment is not a setting.
+    CI_LIGHT_JOBS=()
+    CI_HEAVY_JOBS=()
     CI_DOCUMENT_PATHS=()
     CI_INERT_PATHS=()
     # A link that leads nowhere is a file that cannot be read, not a repository without one.
@@ -164,7 +179,116 @@ run_diff() {
     decide <<< "$paths"
 }
 
+# job_names <workflow>: the keys under jobs:, one per line. A line there at two spaces that is not a
+# plain key is printed after a bar.
+job_names() {
+    awk '/^jobs:/ { on = 1; next }
+        on && /^[^ #]/ { exit }
+        on && /^  [A-Za-z_][A-Za-z0-9_-]*:$/ { print substr($0, 3, length($0) - 3); next }
+        on && /^  [^ #]/ { print "|" $0 }' "$1"
+}
+
+# job_block <workflow> <job>: the lines under the key of the job, up to the next job or top-level key.
+job_block() {
+    awk -v key="  $2:" '/^jobs:/ { jobs = 1; next }
+        jobs && /^[^ #]/ { exit }
+        jobs && $0 == key { on = 1; next }
+        on && /^  [^ #]/ { exit }
+        on' "$1"
+}
+
+# has_line <text> <line>
+has_line() {
+    grep -qxF -- "$2" <<< "$1"
+}
+
+# is_listed <name> [<name of the list>...]
+is_listed() {
+    local wanted="$1" name=""
+    shift
+    for name in "$@"; do
+        [ "$name" != "$wanted" ] || return 0
+    done
+    return 1
+}
+
+# job_table_faults <workflow>: one line for each way that a job can run unfiltered, skip without a
+# reason or read the wrong group.
+job_table_faults() {
+    local workflow="$1" found="" job="" names=() group="" block="" want="" id="" light=0 heavy=0
+    found="$(job_names "$workflow")"
+    while IFS= read -r job; do
+        case "$job" in
+            "") ;;
+            "|"*) echo "the line \"${job#|}\" under jobs is not the key of a job" ;;
+            *) names+=("$job") ;;
+        esac
+    done <<< "$found"
+    for job in ${names[@]+"${names[@]}"}; do
+        [ "$job" != changes ] || continue
+        light=0
+        heavy=0
+        ! is_listed "$job" ${CI_LIGHT_JOBS[@]+"${CI_LIGHT_JOBS[@]}"} || light=1
+        ! is_listed "$job" ${CI_HEAVY_JOBS[@]+"${CI_HEAVY_JOBS[@]}"} || heavy=1
+        case "$light$heavy" in
+            10) group=light ;;
+            01) group=heavy ;;
+            00) echo "the job '$job' is in neither group"; continue ;;
+            *) echo "the job '$job' is in both groups"; continue ;;
+        esac
+        block="$(job_block "$workflow" "$job")"
+        for want in "    needs: changes" "    if: \${{ !cancelled() && needs.changes.outputs.$group != 'skip' }}"; do
+            has_line "$block" "$want" || echo "the job '$job' does not carry the line \"$want\""
+        done
+    done
+    for job in ${CI_LIGHT_JOBS[@]+"${CI_LIGHT_JOBS[@]}"} ${CI_HEAVY_JOBS[@]+"${CI_HEAVY_JOBS[@]}"}; do
+        is_listed "$job" ${names[@]+"${names[@]}"} || echo "'$job' is in a group but is not a job"
+    done
+    if ! is_listed changes ${names[@]+"${names[@]}"}; then
+        echo "there is no job 'changes'"
+        return
+    fi
+    block="$(job_block "$workflow" changes)"
+    id="$(sed -n 's/^      light: \${{ steps\.\([A-Za-z_][A-Za-z0-9_-]*\)\.outputs\.light }}$/\1/p' <<< "$block")"
+    id="${id%%$'\n'*}"
+    if [ -z "$id" ]; then
+        echo "the job 'changes' does not carry the line \"      light: \${{ steps.<id>.outputs.light }}\""
+        return
+    fi
+    for want in "      heavy: \${{ steps.$id.outputs.heavy }}" "        id: $id"; do
+        has_line "$block" "$want" || echo "the job 'changes' does not carry the line \"$want\""
+    done
+}
+
+# check_workflow <file>
+check_workflow() {
+    local workflow="$1" faults="" fault=""
+    if [ "${#CI_LIGHT_JOBS[@]}" -eq 0 ] && [ "${#CI_HEAVY_JOBS[@]}" -eq 0 ]; then
+        echo "ci-changes: devkit.conf sets no CI_LIGHT_JOBS and no CI_HEAVY_JOBS, so there is nothing to check" >&2
+        exit 2
+    fi
+    if [ ! -f "$workflow" ] || [ ! -r "$workflow" ]; then
+        echo "ci-changes: $workflow is not a file that can be read" >&2
+        exit 2
+    fi
+    if ! faults="$(job_table_faults "$workflow")"; then
+        echo "ci-changes: $workflow could not be checked" >&2
+        exit 2
+    fi
+    if [ -z "$faults" ]; then
+        echo "ci-changes: every job of $workflow is in one group and asks for the answer of its group."
+        return
+    fi
+    while IFS= read -r fault; do echo "ci-changes: $workflow: $fault" >&2; done <<< "$faults"
+    exit 1
+}
+
 case "${1:-}" in
+    --check-workflow)
+        [ "$#" -le 2 ] || usage
+        load_settings
+        check_workflow "${2:-$DEVKIT_REPO_ROOT/.github/workflows/ci.yml}"
+        ;;
     --classify)
         [ "$#" -eq 3 ] || usage
         load_settings
