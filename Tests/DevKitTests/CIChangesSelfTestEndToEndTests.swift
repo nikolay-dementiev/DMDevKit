@@ -96,7 +96,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static let cases = 117
+    private static let cases = 123
 
     private struct SUT {
         let fixture: EndToEndFixture

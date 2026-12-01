@@ -89,7 +89,8 @@ st_classes() {
     for path in "$source" Tests/XTests/XTests.swift Examples/App/App.swift Fixtures/API/public.txt \
         Scripts/lint.sh Tools/Package.swift Package.swift .github/workflows/ci.yml Sources/NOTES.md \
         Tests/NOTES.md Examples/NOTES.md Fixtures/NOTES.md Tools/NOTES.md Scripts/NOTES.md \
-        .github/NOTES.md new/dir/x.bin '"Documentation/caf\303\251.md"'; do
+        .github/NOTES.md new/dir/x.bin '"Documentation/caf\303\251.md"' tests/XTests/NOTES.md \
+        .GitHub/NOTES.md; do
         st_paths "$path alone runs both groups" "$ST_BOTH" "$path"
     done
     for path in README.md CHANGELOG.md LICENSE Documentation/Review/README.md Documentation/Images/modes.jpeg \
@@ -144,13 +145,15 @@ st_added() {
 st_added_paths() {
     st_repository added
     printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_DOCUMENT_PATHS=('docs/*' 'Sources/*' 'both/*')" \
-        "CI_INERT_PATHS=('assets/*' '*.md' 'both/*')" > "$ST_DIR/added/devkit.conf"
+        "CI_INERT_PATHS=('assets/*' '*.md' 'both/*' '*quoted/*')" > "$ST_DIR/added/devkit.conf"
     st_added "an added document pattern lowers a path that was code" "$ST_DOCS" docs/guide.html
     st_added "an added inert pattern lowers a path that was code" "$ST_NONE" assets/logo.png
     st_added "an added pattern takes no file out of a directory of code" "$ST_BOTH" Sources/X/X.swift
     st_added "an added inert pattern takes nothing from a default document" "$ST_DOCS" README.md
     st_added "a path that both added lists match is a document" "$ST_DOCS" both/x.bin
     st_added "a path that no added pattern matches is still code" "$ST_BOTH" other/x.bin
+    st_added "a name that git quotes runs both groups, whatever an added pattern says" "$ST_BOTH" \
+        '"Sources/quoted/a\tb.swift"'
     echo "BOGUS=1" > "$ST_DIR/added/devkit.conf"
     st_added "a devkit.conf that is refused is status 2" "2 " README.md
 }
@@ -249,6 +252,10 @@ st_real_diff() {
     name=no
     ! grep -qE '^[[:space:]]*::' "$ST_DIR/log" || name=yes
     st_verdict "no line of that log is a workflow command" no "$name"
+    st_change "docs/##[error]x.md" text
+    st_diff "a document with the mark of a command in its name skips the heavy group" "$ST_DOCS" push \
+        "$ST_BASE" "$main"
+    st_logged "the log parts the two marks of such a name" no "##["
 }
 
 # A repository can ask git to leave submodules out of a diff; a moved submodule is a change of code.
@@ -311,6 +318,9 @@ st_json() {
     printf 'a\377.md\n' > "$ST_DIR/input"
     st_run jobs --json --classify pull_request ref
     st_verdict "a path that is not UTF-8 gives no object" "2 " "$(st_answer)"
+    printf 'a\364\220\200\200.md\n' > "$ST_DIR/input"
+    st_run jobs --json --classify pull_request ref
+    st_verdict "a code point past the last one gives no object" "2 " "$(st_answer)"
     : > "$ST_DIR/input"
 }
 

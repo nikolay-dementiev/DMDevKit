@@ -103,6 +103,29 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
         XCTAssertEqual(plain.standardOutput, "light=run\nheavy=skip\n", "the lines of a workflow do not carry paths")
     }
 
+    func test_aCodePointPastTheLastOne_isNotUTF8() throws {
+        let sut = try makeSUT()
+        let list = Data([0x61, 0xf4, 0x90, 0x80, 0x80, 0x2e, 0x6d, 0x64, 0x0a])
+
+        let result = try sut.classify(list, json: true)
+
+        XCTAssertEqual(result.status, 2, "U+110000 is no character: \(result.standardError)")
+        XCTAssertEqual(result.standardOutput, "", "no object that a reader refuses")
+    }
+
+    func test_theObject_carriesNoCommandOfTheRunner() throws {
+        let sut = try makeSUT()
+        let path = "docs/##[error]##[x.md"
+
+        let result = try sut.classify("\(path)\n", json: true)
+
+        XCTAssertFalse(result.standardOutput.contains("##["), "the log shows no command: \(result.standardOutput)")
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any],
+            "valid JSON: \(result.standardOutput)")
+        let listed = try XCTUnwrap(object["paths"] as? [[String: String]], "a list of paths")
+        XCTAssertEqual(listed.compactMap { $0["path"] }, [path], "the value is the path as it was given")
+    }
+
     func test_jsonBelongsToADecision_andComesFirst() throws {
         let sut = try makeSUT(conf: Self.conf)
 

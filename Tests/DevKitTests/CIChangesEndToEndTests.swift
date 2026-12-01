@@ -338,6 +338,42 @@ final class CIChangesEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, Self.both, "only the file sets a path: \(result.standardError)")
     }
 
+    /// git quotes a name with a tab, a quote or a backslash, so it starts with a quote and no directory matches it.
+    func test_aNameThatGitQuotes_runsBothGroups_whateverAPatternSays() throws {
+        let conf = "DEVKIT_CONF_VERSION=1\nCI_INERT_PATHS=(\"*assets/*\")\nCI_DOCUMENT_PATHS=(\"*.sketch*\")\n"
+        let sut = try makeSUT(conf: conf)
+
+        for path in [#""Sources/Lib/assets/A\tb.swift""#, #""Tests/A\"b.sketch""#] {
+            let result = try sut.classify("\(path)\n")
+
+            XCTAssertEqual(result.standardOutput, Self.both, "\(path) may be a source file: \(result.standardError)")
+        }
+    }
+
+    /// A file system that ignores case puts such a file into the directory of code.
+    func test_aDirectoryOfCodeInAnotherCase_isCodeToo() throws {
+        let sut = try makeSUT()
+
+        for path in ["tests/XTests/notes.md", "SOURCES/Lib/Docs.docc/A.md", ".GitHub/notes.md"] {
+            let result = try sut.classify("\(path)\n")
+
+            XCTAssertEqual(result.standardOutput, Self.both, "\(path) is under a directory of code")
+        }
+    }
+
+    func test_aPrintedPath_cannotBeACommandOfTheRunner() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["docs/##[error]x.md": "text\n"])
+
+        let result = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.documentsOnly, "the path decides as before")
+        XCTAssertTrue(result.standardError.contains("  | docs/## [error]x.md\n"),
+            "the two marks are parted: \(result.standardError)")
+        XCTAssertFalse(result.standardError.contains("##["), "the runner finds no command: \(result.standardError)")
+    }
+
     func test_whatTheConfPrints_doesNotReachStandardOutput() throws {
         let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\necho light=skip\n")
 
