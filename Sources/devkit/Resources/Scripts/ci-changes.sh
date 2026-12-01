@@ -180,10 +180,11 @@ run_diff() {
 }
 
 # job_names <workflow>: the keys under jobs:, one per line. A line there at two spaces that is not a
-# plain key is printed after a bar.
+# plain key is printed after a bar. A top-level key ends the jobs; a line that starts with a tab or a
+# carriage return is not one.
 job_names() {
     awk '/^jobs:/ { on = 1; next }
-        on && /^[^ #]/ { exit }
+        on && /^[^ #\t\r]/ { exit }
         on && /^  [A-Za-z_][A-Za-z0-9_-]*:$/ { print substr($0, 3, length($0) - 3); next }
         on && /^  [^ #]/ { print "|" $0 }' "$1"
 }
@@ -191,7 +192,7 @@ job_names() {
 # job_block <workflow> <job>: the lines under the key of the job, up to the next job or top-level key.
 job_block() {
     awk -v key="  $2:" '/^jobs:/ { jobs = 1; next }
-        jobs && /^[^ #]/ { exit }
+        jobs && /^[^ #\t\r]/ { exit }
         jobs && $0 == key { on = 1; next }
         on && /^  [^ #]/ { exit }
         on' "$1"
@@ -213,10 +214,11 @@ is_listed() {
 }
 
 # job_table_faults <workflow>: one line for each way that a job can run unfiltered, skip without a
-# reason or read the wrong group.
+# reason or read the wrong group. Status 2 when the file could not be read through: errexit is off in a
+# function whose status is asked, so each tool is checked by name.
 job_table_faults() {
     local workflow="$1" found="" job="" names=() group="" block="" want="" id="" light=0 heavy=0
-    found="$(job_names "$workflow")"
+    found="$(job_names "$workflow")" || return 2
     while IFS= read -r job; do
         case "$job" in
             "") ;;
@@ -236,7 +238,7 @@ job_table_faults() {
             00) echo "the job '$job' is in neither group"; continue ;;
             *) echo "the job '$job' is in both groups"; continue ;;
         esac
-        block="$(job_block "$workflow" "$job")"
+        block="$(job_block "$workflow" "$job")" || return 2
         for want in "    needs: changes" "    if: \${{ !cancelled() && needs.changes.outputs.$group != 'skip' }}"; do
             has_line "$block" "$want" || echo "the job '$job' does not carry the line \"$want\""
         done
@@ -248,8 +250,8 @@ job_table_faults() {
         echo "there is no job 'changes'"
         return
     fi
-    block="$(job_block "$workflow" changes)"
-    id="$(sed -n 's/^      light: \${{ steps\.\([A-Za-z_][A-Za-z0-9_-]*\)\.outputs\.light }}$/\1/p' <<< "$block")"
+    block="$(job_block "$workflow" changes)" || return 2
+    id="$(sed -n 's/^      light: \${{ steps\.\([A-Za-z_][A-Za-z0-9_-]*\)\.outputs\.light }}$/\1/p' <<< "$block")" || return 2
     id="${id%%$'\n'*}"
     if [ -z "$id" ]; then
         echo "the job 'changes' does not carry the line \"      light: \${{ steps.<id>.outputs.light }}\""
