@@ -26,9 +26,11 @@ FENCE = re.compile(r"(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
 SPANS = re.compile(r"(\\.|<!--.*?-->)|(`+).*?\2")
 # The same over the lines of a paragraph, where a link is looked for.
 HIDDEN = re.compile(r"(\\.)|(`+)(?:(?!\n\n).)*?\2|<!--(?:(?!\n\n).)*?-->", re.DOTALL)
-# A line that starts so, at most behind the markers of a quote or of a list, is raw HTML, in which a comment can go
-# on over several lines.
-OPENING = re.compile(r"(?: {0,3}|[ \t]*(?:(?:>|(?:[-*+]|[0-9]{1,9}[.)])[ \t])[ \t]*)+)<!--")
+# A comment behind nothing but blanks and the markers of a quote or of a list may open raw HTML. Whether it does
+# depends on the blocks around the line, which this reader does not follow, so only one at the margin is certain.
+MAY_OPEN = re.compile(r"(?:[ \t>]|(?:[-*+]|[0-9]{1,9}[.)])[ \t])*<!--")
+LEFT_OPEN = ("a comment that does not end on its line must start at the margin: "
+    "start it there or close it on its line")
 SHELL_MARKS = "();<>|&"
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
 
@@ -68,13 +70,15 @@ def open_comment(line):
 
 
 def parse(text):
-    """The lines outside code blocks as (number, text, None), the blocks as (number, None, block).
+    """The lines outside code blocks as (number, text, None) and the blocks as (number, None, block), the block that
+    is not closed, and the numbers of the lines that leave a comment open where it may not go on.
 
-    What a comment over several lines hides is left out, for a comment that starts a line, at most behind the markers
-    of a quote or of a list. One that opens behind text is text to GitHub unless its paragraph closes it, and it
-    hides no line here. A mark that is not closed is kept as it is, so that it is named and hides nothing.
+    Only a comment that starts at the margin goes on over several lines, and what it hides is left out. Another one
+    that starts its line, behind blanks or markers, or that follows a comment there, hides no line and its line is
+    named. One behind text is text to GitHub unless its paragraph closes it, and it hides no line here. A mark that
+    is not closed is kept as it is, so that it is named and hides nothing.
     """
-    items, block, fence, hidden = [], None, "", False
+    items, block, fence, hidden, left_open = [], None, "", False, []
     for number, line in enumerate(text.split("\n"), 1):
         stripped = line.strip()
         closing = hidden
@@ -90,16 +94,18 @@ def parse(text):
                 block = Block(number, opened.group(2))
                 items.append((number, None, block))
                 continue
-            start = open_comment(stripped) if closing or OPENING.match(line) else -1
-            if start >= 0 and not LIKE_RUN.match(stripped, start):
-                hidden = True
-                stripped = stripped[:start].strip()
+            start = open_comment(stripped) if closing or MAY_OPEN.match(line) else -1
+            if start >= 0:
+                if closing or start > 0 or not line.startswith("<!--"):
+                    left_open.append(number)
+                elif not LIKE_RUN.match(stripped):
+                    hidden, stripped = True, ""
             items.append((number, stripped, None))
         elif stripped.startswith(fence) and not stripped.strip(fence[0]):
             block = None
         else:
             block.text.append(line)
-    return items, block
+    return items, block, left_open
 
 
 def section(items):
@@ -255,8 +261,8 @@ def read_entries(items, known):
 def check_reference(root, headings, known):
     """The findings of the local reference: a heading for each command, and no example of an unknown one."""
     path = root / REFERENCE
-    items, open_block = parse(read(path)) if path.is_file() else ([], None)
-    findings = []
+    items, open_block, left_open = parse(read(path)) if path.is_file() else ([], None, [])
+    findings = [f"{REFERENCE} line {number}: {LEFT_OPEN}" for number in left_open]
     for _, _, block in items:
         if block is not None and block.language == "sh":
             findings += unknown_examples(REFERENCE, block, known)
@@ -382,9 +388,11 @@ def check(options):
     local = local_commands(catalog, root) if catalog else []
     expected = list(dict.fromkeys([("devkit", name) for name in names] + local))
     known = {("devkit", name) for name in devkit} | set(expected)
-    items, open_block = parse(read(root / "README.md"))
+    items, open_block, left_open = parse(read(root / "README.md"))
     body = section(items)
     entries, findings = read_entries(body, known)
+    checked = {number for number, _, _ in body}
+    findings += [f"README.md line {number}: {LEFT_OPEN}" for number in left_open if number in checked]
     marks = check_marks(items)
     findings += marks
     if open_block is not None:

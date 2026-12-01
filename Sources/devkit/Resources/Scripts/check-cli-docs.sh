@@ -35,9 +35,10 @@
 # line that looks like the mark and is not exactly it inside an entry, and a marked line that prints
 # something else or no JSON, cannot be started, does not end in time or is ended by a signal (its exit
 # status is not judged otherwise). A command inside a quoted text is not read, and in the first block of
-# an entry a script path behind a command is its argument. What a comment hides is not read: a comment
-# that starts a line, at most behind the markers of a quote or of a list, may go on over several lines,
-# and one that opens behind text hides no line.
+# an entry a script path behind a command is its argument. What a comment hides is not read. A comment
+# that spans lines must start at the margin: one that does not end on its line is a finding when only
+# blanks and the markers of a quote or of a list stand before it, and when its line starts with another
+# comment or ends one. A comment that opens behind text hides no line.
 #
 # Needs python3. Exit codes: 0 all documented; 1 each finding is named on standard error; 2 wrong
 # usage, a devkit.conf that is refused or has a command that fails, no README.md or no markers, no
