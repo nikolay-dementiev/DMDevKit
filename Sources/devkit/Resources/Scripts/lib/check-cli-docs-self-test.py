@@ -37,6 +37,7 @@ CATALOG = '{"tool": {"name": "mytool"}, "commands": [{"name": "run"}]}'
 OUTPUT = '{"command": "run", "tool": {"name": "mytool", "version": "VERSION"}, "ok": true}'
 MARKED = ("<details>\n<summary>run</summary>\n\n<!-- cli:run -->\n```sh\nsh Tools/tool.sh mytool run\n"
     "sh Tools/tool.sh mytool --json run\n```\n\n```json\n" + OUTPUT.replace("VERSION", "1") + "\n```\n\n</details>\n")
+MARK = "<!-- cli:run -->\n"
 LOCAL = {
     "README.md": README.replace(END, "[Local](Documentation/CLI.md)\n\n" + MARKED + END),
     "devkit.conf": CONF + "CLI_CATALOG=(sh Tools/tool.sh mytool --help --json)\n",
@@ -82,6 +83,11 @@ def library_cases():
         ("a closing details line with no entry is named", END, "</details>\n" + END, "</details> without an entry"),
         ("a section without the link to the reference of DMDevKit is named", "/blob/main/", "/blob/1.0.0/",
             "the section does not link " + OF_DEVKIT),
+        ("an unknown command inside an entry is named", "Scripts/lint.sh\n", "Scripts/lint.sh && devkit nothing\n",
+            "unknown command 'devkit nothing'"),
+        ("a command beside the marks of the shell is read", END, "```sh\nX=$(devkit nothing); true\n```\n" + END,
+            "unknown command 'devkit nothing'"),
+        ("an entry inside a comment documents nothing", LINT, "<!--\n" + LINT + "-->\n", "no entry for 'devkit lint'"),
     ]
     cases = [
         ("a section that lists every wrapper passes", LIBRARY, [], 0, "all 2 commands are documented.", None),
@@ -92,6 +98,8 @@ def library_cases():
         ("a second entry is named", readme(END, LINT + END), [], 1, "a second entry for 'devkit lint'", None),
     ]
     cases += [(name, readme(old, new), [], 1, text, None) for name, old, new, text in wrong_shape]
+    cases.append(("a line that starts with inline code opens no code block", readme(END, "```x``` runs.\n" + END), [], 0,
+        "all 2 commands are documented.", None))
     refused = [
         ("a README without the markers is status 2", dict(LIBRARY, **{"README.md": "# Lib\n"}), "<!-- cli:begin -->"),
         ("a second end marker is status 2", readme(END, END + END), "<!-- cli:end -->"),
@@ -146,6 +154,13 @@ def other_cases():
         ("output that is no catalog is status 2", change(LOCAL, "Tools/catalog.json", CATALOG, "{}"), [], 2,
             "printed no catalog", 1),
         ("--expect reads no catalog and runs nothing", LOCAL, EXPECT, 1, "which is for an entry of two lines", 0),
+        ("a mark with another spelling is named, and nothing runs", readme(MARK, "<!--cli:run-->\n", LOCAL), [], 1,
+            "a cli:run mark", 1),
+        ("a catalog with no command is status 2", change(LOCAL, "Tools/catalog.json", '[{"name": "run"}]', "[]"), [], 2,
+            "printed no catalog", 1),
+        ("a marked line that a signal ends is named",
+            change(LOCAL, "Tools/tool.sh", "cat Tools/out.json; fi", "cat Tools/out.json; kill -KILL $$; fi"), [], 1,
+            "ended by signal 9", 2),
     ]
     return cases + [(name, readme(old, new, LOCAL), [], 1, text, 1) for name, old, new, text in refused_marks]
 

@@ -93,6 +93,77 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
         try assertFindings(sut, ["the example names an unknown command 'devkit nothing'"])
     }
 
+    func test_anUnknownCommandInsideAnEntry_isRefused() throws {
+        let sut = try makeSUT()
+        try sut.replaceInReadme("Scripts/lint.sh\n", "Scripts/lint.sh && devkit nothing\n")
+
+        try assertFindings(sut, ["the example names an unknown command 'devkit nothing'"])
+    }
+
+    func test_aCommandBesideTheMarksOfTheShell_isReadWithoutThem() throws {
+        let sut = try makeSUT()
+        let example = "```sh\ndevkit lint; X=$(devkit nothing)\nScripts/no-such.sh; devkit --help > list.txt\n```\n"
+        try sut.replaceInReadme(Self.sectionEnd, example + Self.sectionEnd)
+
+        let result = try sut.run()
+
+        let findings = result.standardError.split(separator: "\n").map(String.init).sorted()
+        XCTAssertEqual(result.status, 1, "two findings: \(result.standardError)")
+        XCTAssertEqual(findings.count, 2, "lint and --help hold: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("unknown command 'devkit nothing'"), "inside a substitution")
+        XCTAssertTrue(result.standardError.contains("unknown command 'devkit no-such'"), "before a semicolon")
+    }
+
+    func test_aLineThatStartsWithInlineCode_opensNoCodeBlock() throws {
+        let sut = try makeSUT()
+        try sut.replaceInReadme(Self.sectionEnd, "```devkit lint``` runs it.\n" + Self.sectionEnd)
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 0, "the markers behind the line are read: \(result.standardError)")
+    }
+
+    func test_whatStandsInAComment_documentsNothing() throws {
+        let hidden = try makeSUT()
+        try hidden.replaceInReadme(Self.lintEntry, "<!--\n" + Self.lintEntry + "-->\n")
+        let unlinked = try makeSUT()
+        try unlinked.replaceInReadme(Self.sectionEnd, Self.sectionEnd)
+        try unlinked.replaceInReadme("/blob/main/", "/blob/0.7.0/")
+        try unlinked.replaceInReadme(Self.sectionEnd, "<!-- [old](\(Self.reference)) -->\n" + Self.sectionEnd)
+        let heading = try makeSUT()
+        try heading.replaceInReadme(Self.reference, "Documentation/CLI.md")
+        try heading.write("Documentation/CLI.md", "### lint\n\n<!-- old\n### count-tests\n-->\n")
+
+        try assertFindings(hidden, ["no entry for 'devkit lint'"])
+        try assertFindings(unlinked, ["the section does not link " + Self.reference])
+        let result = try heading.run(["--expect", "lint", "count-tests"])
+        XCTAssertTrue(result.standardError.contains("no heading '### count-tests'"),
+            "a heading in a comment: \(result.standardError)")
+    }
+
+    func test_aFinding_carriesNoCommandOfTheRunner() throws {
+        let sut = try makeSUT()
+        try sut.replaceInReadme(Self.sectionEnd, "```sh\ndevkit '##[error]x'\n```\n" + Self.sectionEnd)
+
+        let result = try sut.run()
+
+        XCTAssertTrue(result.standardError.contains("unknown command 'devkit ## [error]x'"),
+            "the two marks are parted: \(result.standardError)")
+        XCTAssertFalse(result.standardError.contains("##["), "the runner finds no command: \(result.standardError)")
+    }
+
+    func test_withoutAPython3ThatRuns_isStatus2() throws {
+        let sut = try makeSUT()
+        try sut.fixture.writeShim(named: "python3", body: "exit 1\n")
+
+        for arguments in [[], ["--self-test"]] {
+            let result = try sut.run(arguments)
+
+            XCTAssertEqual(result.status, 2, "\(arguments): not a finding: \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("python3"), "\(arguments): why: \(result.standardError)")
+        }
+    }
+
     func test_aSectionWithoutTheLinkToTheReference_isRefused() throws {
         let sut = try makeSUT()
         try sut.replaceInReadme("/blob/main/", "/blob/0.7.0/")

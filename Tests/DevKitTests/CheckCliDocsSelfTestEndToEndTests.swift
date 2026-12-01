@@ -143,7 +143,7 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static let cases = 45
+    private static let cases = 52
 
     private struct SUT {
         let fixture: EndToEndFixture
