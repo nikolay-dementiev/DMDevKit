@@ -80,7 +80,10 @@ CLI_CATALOG=()
 if [ -e "$DEVKIT_CONF" ] || [ -L "$DEVKIT_CONF" ]; then
     # shellcheck source=SCRIPTDIR/lib/devkit-conf.sh
     . "$DEVKIT_RESOURCES/Scripts/lib/devkit-conf.sh"
-    devkit_conf_load >&2 || exit 2
+    # A command of the file that fails ends the check: a list it left short would pass.
+    trap 'echo "check-cli-docs: $DEVKIT_CONF did not load" >&2; exit 2' EXIT
+    devkit_conf_load --errexit >&2
+    trap - EXIT
 fi
 for WRAPPER in ${WRAPPERS[@]+"${WRAPPERS[@]}"}; do
     ARGUMENTS+=("--wrapper=$WRAPPER")

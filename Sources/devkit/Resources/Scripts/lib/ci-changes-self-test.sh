@@ -158,6 +158,7 @@ st_added_paths() {
     st_added "a devkit.conf that is refused is status 2" "2 " README.md
     printf '%s\n' DEVKIT_CONF_VERSION=1 false "CI_INERT_PATHS=('*')" > "$ST_DIR/added/devkit.conf"
     st_added "a devkit.conf with a command that fails is status 2" "2 " Package.swift
+    # shellcheck disable=SC2016 # the lines are code of the file
     printf '%s\n' DEVKIT_CONF_VERSION=1 'RULES="$(cat missing-file)"' 'CI_INERT_PATHS=("${RULES}*")' \
         > "$ST_DIR/added/devkit.conf"
     st_added "a devkit.conf with a substitution that fails is status 2" "2 " Package.swift

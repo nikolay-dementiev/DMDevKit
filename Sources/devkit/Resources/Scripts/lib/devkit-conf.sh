@@ -2,7 +2,7 @@
 #
 # Loads the settings of a repository. Scripts source this file; it is not run on its own.
 #
-#   devkit_conf_load     reads $DEVKIT_CONF into the shell of the caller
+#   devkit_conf_load [--errexit]     reads $DEVKIT_CONF into the shell of the caller
 #
 # devkit.conf is shell code that runs with the rights of the caller: review a change to it like any
 # other code. Schema version 1 has these names, and no other:
@@ -28,7 +28,9 @@
 # unquoted multi-line array, that looks like such an assignment is refused too. Any other command of
 # the file that fails is not reliably reported: the bash of macOS ends the load of a caller under
 # errexit with the status of that command, and newer versions can go on and run the checks above on
-# what the file set.
+# what the file set. --errexit is for a caller that must not go on: it runs under errexit, calls this
+# function as a plain command (after no `if`, `&&` or `||`) and turns the end of the shell into its own
+# status with a trap on EXIT, which also catches a file that runs `exit`.
 
 _DEVKIT_CONF_SCALARS="MODULE SOURCE_DIR RULES FIXTURE_DIR LIBRARY_EVOLUTION PODSPEC FROZEN_POD_VERSION COCOAPODS"
 _DEVKIT_CONF_ARRAYS="SWIFT_FLAGS DEPENDENCIES PREPARE WRAPPERS CI_LIGHT_JOBS CI_HEAVY_JOBS CI_DOCUMENT_PATHS CI_INERT_PATHS CLI_CATALOG"
@@ -53,6 +55,7 @@ devkit_conf_load() {
     # The loops below split on blanks whatever the caller set IFS to.
     local IFS=$' \t\n'
     local conf="${DEVKIT_CONF:-}" name="" before="" after="" kind="" root0="${DEVKIT_REPO_ROOT-}" res0="${DEVKIT_RESOURCES-}" conf0="${DEVKIT_CONF-}" work0="${DEVKIT_WORK-}"
+    local _devkit_errexit="${1-}"
     if [ -z "$conf" ]; then
         echo "devkit-conf: DEVKIT_CONF is not set; run the script through devkit" >&2
         return 2
@@ -66,8 +69,12 @@ devkit_conf_load() {
         unset "$name"
     done
     before=" $(compgen -v | tr '\n' ' ') "
+    # With --errexit the file is a plain command: asked for its status, it would run on past a command
+    # that fails.
     # shellcheck source=/dev/null
-    if ! . "$conf"; then
+    if [ "$_devkit_errexit" = --errexit ]; then
+        . "$conf"
+    elif ! . "$conf"; then
         echo "devkit-conf: $conf failed to load" >&2
         return 2
     fi

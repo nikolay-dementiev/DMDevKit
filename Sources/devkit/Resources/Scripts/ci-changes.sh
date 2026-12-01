@@ -92,8 +92,12 @@ load_settings() {
     [ -e "$DEVKIT_CONF" ] || [ -L "$DEVKIT_CONF" ] || return 0
     # shellcheck source=SCRIPTDIR/lib/devkit-conf.sh
     . "$DEVKIT_RESOURCES/Scripts/lib/devkit-conf.sh"
-    # What the file prints must not reach standard output, which a workflow reads as the answer.
-    devkit_conf_load >&2 || exit 2
+    # A command of the file that fails ends the run: a setting that depends on it would be wrong, and a
+    # wrong pattern skips a job. What the file prints must not reach standard output, which a workflow
+    # reads as the answer.
+    trap 'echo "ci-changes: $DEVKIT_CONF did not load" >&2; exit 2' EXIT
+    devkit_conf_load --errexit >&2
+    trap - EXIT
 }
 
 # matches_any <path> [<pattern>...]
