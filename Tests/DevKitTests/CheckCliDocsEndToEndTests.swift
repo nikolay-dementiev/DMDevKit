@@ -127,7 +127,6 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
         let hidden = try makeSUT()
         try hidden.replaceInReadme(Self.lintEntry, "<!--\n" + Self.lintEntry + "-->\n")
         let unlinked = try makeSUT()
-        try unlinked.replaceInReadme(Self.sectionEnd, Self.sectionEnd)
         try unlinked.replaceInReadme("/blob/main/", "/blob/0.7.0/")
         try unlinked.replaceInReadme(Self.sectionEnd, "<!-- [old](\(Self.reference)) -->\n" + Self.sectionEnd)
         let heading = try makeSUT()

@@ -35,6 +35,27 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
         }
     }
 
+    func test_aMarkBehindAnOpenerInTheText_isStillRead() throws {
+        let sut = try makeSUT()
+        try sut.base.replaceInReadme("<!-- cli:run -->\n", "Shows how a <!-- is printed.\n<!-- cli:run -->\n")
+        try sut.base.write("Tools/out.json", "{}")
+
+        try assertFindings(sut, ["'mytool run': its second line prints another JSON value than its json block"])
+        XCTAssertEqual(sut.calls().count, 2, "the marked line is run")
+    }
+
+    func test_aScriptPathAmongTheArgumentsOfALocalCommand_isNoCommand() throws {
+        let sut = try makeSUT()
+        for words in ["mytool run", "mytool --json run"] {
+            try sut.base.replaceInReadme("sh Tools/tool.sh \(words) 'a b; echo no'",
+                "sh Tools/tool.sh \(words) Scripts/build.sh")
+        }
+
+        let result = try sut.base.run()
+
+        XCTAssertEqual(result.status, 0, "build is no command of devkit here: \(result.standardError)")
+    }
+
     func test_aLineThatPrintsNoJSON_isAFinding_withItsStatus() throws {
         let sut = try makeSUT()
         try sut.base.write("Tools/out.json", "broken")

@@ -113,6 +113,20 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, "", "no object that a reader refuses")
     }
 
+    /// macOS iconv drops a byte order mark on a way through UTF-16 that does not name the byte order.
+    func test_aByteOrderMarkAndANoncharacter_areUTF8() throws {
+        let sut = try makeSUT()
+        let paths = ["docs/\u{FEFF}x.md", "docs/\u{FFFE}.md"]
+
+        let result = try sut.classify(paths.joined(separator: "\n") + "\n", json: true)
+
+        XCTAssertEqual(result.status, 0, "both are valid UTF-8: \(result.standardError)")
+        for path in paths {
+            XCTAssertTrue(result.standardOutput.contains(#""path":""# + path + #"""#),
+                "the path as it was given: \(result.standardOutput)")
+        }
+    }
+
     func test_theObject_carriesNoCommandOfTheRunner() throws {
         let sut = try makeSUT()
         let path = "docs/##[error]##[x.md"

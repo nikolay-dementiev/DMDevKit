@@ -100,6 +100,16 @@ def library_cases():
     cases += [(name, readme(old, new), [], 1, text, None) for name, old, new, text in wrong_shape]
     cases.append(("a line that starts with inline code opens no code block", readme(END, "```x``` runs.\n" + END), [], 0,
         "all 2 commands are documented.", None))
+    cases += [
+        ("an opener in the middle of a line hides nothing",
+            readme(END, "Type <!-- here.\n\n```sh\ndevkit nothing\n```\n\n-->\n" + END), [], 1,
+            "unknown command 'devkit nothing'", None),
+        ("a backtick in a closed comment hides nothing", readme(BEGIN, "<!-- a ` b --> `x`\n\n" + BEGIN), [], 0,
+            "all 2 commands are documented.", None),
+        ("a script path behind a command is an argument",
+            readme("Scripts/lint.sh\n", "Scripts/lint.sh --config Scripts/my-config.sh\n"), [], 0,
+            "all 2 commands are documented.", None),
+    ]
     refused = [
         ("a README without the markers is status 2", dict(LIBRARY, **{"README.md": "# Lib\n"}), "<!-- cli:begin -->"),
         ("a second end marker is status 2", readme(END, END + END), "<!-- cli:end -->"),

@@ -165,6 +165,23 @@ final class CIChangesWorkflowEndToEndTests: XCTestCase {
             reports: "the job 'changes' does not carry the line \"      heavy: ${{ steps.decide.outputs.heavy }}\"")
     }
 
+    func test_outputsWithABlankOrAComment_andTheEndOfTheDocument_hold() throws {
+        let cases = [
+            Self.workflow().replacingOccurrences(of: "    outputs:\n", with: "    outputs: \n"),
+            Self.workflow().replacingOccurrences(of: "    outputs:\n", with: "    outputs:  # the answers\n"),
+            Self.workflow() + "...\n"
+        ]
+
+        for workflow in cases {
+            XCTAssertNotEqual(workflow, Self.workflow(), "the case changes the workflow")
+            let sut = try makeSUT(workflow: workflow)
+
+            let result = try sut.run(["--check-workflow"])
+
+            XCTAssertEqual(result.status, 0, "YAML reads it as the plain shape: \(result.standardError)")
+        }
+    }
+
     func test_aFileNameWithAnEqualsSign_isReadAsAFile() throws {
         let sut = try makeSUT(workflow: nil)
         try sut.write("a=b.yml", Self.workflow())

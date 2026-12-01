@@ -329,6 +329,9 @@ st_json() {
     printf 'a\364\220\200\200.md\n' > "$ST_DIR/input"
     st_run jobs --json --classify pull_request ref
     st_verdict "a code point past the last one gives no object" "2 " "$(st_answer)"
+    printf 'a\357\273\277.md\n' > "$ST_DIR/input"
+    st_run jobs --json --classify pull_request ref
+    st_verdict "a path with a byte order mark gives an object" 0 "$ST_STATUS"
     : > "$ST_DIR/input"
 }
 
@@ -412,6 +415,9 @@ YAML
         "    needs: changes"
     st_edit "answers that are not outputs are found" "s/^    outputs:\$/    env:/" \
         "the job 'changes' does not carry the line \"      light: "
+    sed -e 's/^    outputs:$/    outputs:  # both answers/' "$ST_DIR/jobs/good.yml" > "$ST_DIR/jobs/faulty.yml"
+    st_check "outputs with a comment hold" 0 "$passes"
+    st_append "the end of the document is no fault" 0 "$passes" "..."
     cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/a=b.yml"
     st_run jobs --check-workflow a=b.yml
     st_verdict "a file name with an equals sign is read as a file" 0 "$ST_STATUS"
