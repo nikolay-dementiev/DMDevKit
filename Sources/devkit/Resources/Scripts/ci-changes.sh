@@ -3,12 +3,20 @@
 # Tells a CI workflow which jobs a change needs, so that a change of documents only does not use the
 # runners of the jobs that build and test the code.
 #
-#   devkit ci-changes <event> <base> <ref>
-#   devkit ci-changes --classify <event> <ref> < <changed paths, one per line>
+#   devkit ci-changes [--json] <event> <base> <ref>
+#   devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 #   devkit ci-changes --check-workflow [<file>]
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
 # the light jobs of a workflow read the sources and the documents, the heavy ones build and test.
+# --json, which must come first, prints one object instead, on one line:
+#   {"schema":1,"command":"ci-changes","event":..,"ref":..,"reason":..,
+#    "paths":[{"path":..,"class":"inert|document|code"}],"groups":{"light":..,"heavy":..},
+#    "jobs":[{"name":..,"group":"light|heavy","decision":"run|skip"}]}
+# reason is null when the paths decided, and else says why every job runs: "event-not-filtered",
+# "base-unusable", "diff-failed" or "no-paths", with no path listed. A path is the line that was
+# decided on: git puts a name with a quote, a backslash or a control character in its own quotes. jobs
+# are those that CI_LIGHT_JOBS and CI_HEAVY_JOBS name.
 #
 # A path is inert when no job reads it (.coderabbit.yaml); code when a directory of code holds it
 # (Sources, Tests, Examples, Fixtures, Tools, Scripts, .github), whatever its name; a document when it
@@ -40,8 +48,8 @@
 # a plain key is a fault, because the check could not see the job behind it.
 #
 # Exit codes: 0 decided, whatever the answer, or the workflow holds; 1 the workflow has a fault; 2
-# wrong usage, a devkit.conf that is refused, a check that cannot be made (no job list, no file), or
-# run outside devkit.
+# wrong usage, a devkit.conf that is refused, a check that cannot be made (no job list, no file), text
+# for --json that is not valid UTF-8 (nothing is printed), or run outside devkit.
 
 set -euo pipefail
 export LC_ALL=C
@@ -59,8 +67,8 @@ fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
 usage() {
-    echo "usage: devkit ci-changes <event> <base> <ref> | --classify <event> <ref> < <changed paths> |" \
-        "--check-workflow [<file>]" >&2
+    echo "usage: devkit ci-changes [--json] <event> <base> <ref> | [--json] --classify <event> <ref> < <changed" \
+        "paths> | --check-workflow [<file>]" >&2
     exit 2
 }
 
@@ -116,26 +124,91 @@ is_filtered() {
     [ "$1" = pull_request ] || { [ "$1" = push ] && [ "$2" = refs/heads/main ]; }
 }
 
-# decide, with the changed paths on standard input, one per line. Only an answer of inert or document,
-# spelt as classify spells it, lowers the answer: any other word stands for code, so that a mistake in
-# classify cannot skip a job. A list with no path runs every job.
+# json_string <text>: sets JSON_STRING to the text as a JSON string. Bytes past ASCII go in as they are.
+json_string() {
+    local text="$1" out="" char="" index=0
+    case "$text" in
+        *[\"\\]* | *[[:cntrl:]]*)
+            while [ "$index" -lt "${#text}" ]; do
+                char="${text:$index:1}"
+                case "$char" in
+                    \" | \\) out="$out\\$char" ;;
+                    [[:cntrl:]])
+                        printf -v char '\\u%04x' "'$char"
+                        out="$out$char"
+                        ;;
+                    *) out="$out$char" ;;
+                esac
+                index=$((index + 1))
+            done
+            ;;
+        *) out="$text" ;;
+    esac
+    JSON_STRING="\"$out\""
+}
+
+# decide, with the changed paths on standard input, one per line: sets LIGHT and HEAVY. Only an answer
+# of inert or document, spelt as classify spells it, lowers the answer: any other word stands for
+# code, so that a mistake in classify cannot skip a job. A list with no path runs every job.
 decide() {
-    local path="" count=0 mode=inert
+    local path="" class="" count=0 mode=inert
     while IFS= read -r path || [ -n "$path" ]; do
         [ -n "$path" ] || continue
         count=$((count + 1))
-        case "$(classify "$path")" in
+        class="$(classify "$path")"
+        case "$class" in
             inert) ;;
             document) [ "$mode" = code ] || mode=document ;;
             *) mode=code ;;
         esac
+        if [ "$JSON" -eq 1 ]; then
+            json_string "$path"
+            PATH_ENTRIES="$PATH_ENTRIES${PATH_ENTRIES:+,}{\"path\":$JSON_STRING,\"class\":\"$class\"}"
+        fi
     done
-    [ "$count" -gt 0 ] || mode=code
+    if [ "$count" -eq 0 ]; then
+        mode=code
+        REASON="${REASON:-no-paths}"
+    fi
     case "$mode" in
-        code) printf 'light=run\nheavy=run\n' ;;
-        document) printf 'light=run\nheavy=skip\n' ;;
-        *) printf 'light=skip\nheavy=skip\n' ;;
+        code) LIGHT=run HEAVY=run ;;
+        document) LIGHT=run HEAVY=skip ;;
+        *) LIGHT=skip HEAVY=skip ;;
     esac
+}
+
+# job_entries <group> <decision> [<job>...]: adds the jobs to JOB_ENTRIES.
+job_entries() {
+    local group="$1" decision="$2" job=""
+    shift 2
+    for job in "$@"; do
+        json_string "$job"
+        JOB_ENTRIES="$JOB_ENTRIES${JOB_ENTRIES:+,}{\"name\":$JSON_STRING,\"group\":\"$group\",\"decision\":\"$decision\"}"
+    done
+}
+
+# report <event> <ref>: the answer, the only thing on standard output.
+report() {
+    if [ "$JSON" -eq 0 ]; then
+        printf 'light=%s\nheavy=%s\n' "$LIGHT" "$HEAVY"
+        return
+    fi
+    local object="" event="" ref="" reason=null
+    json_string "$1"
+    event="$JSON_STRING"
+    json_string "$2"
+    ref="$JSON_STRING"
+    [ -z "$REASON" ] || reason="\"$REASON\""
+    job_entries light "$LIGHT" ${CI_LIGHT_JOBS[@]+"${CI_LIGHT_JOBS[@]}"}
+    job_entries heavy "$HEAVY" ${CI_HEAVY_JOBS[@]+"${CI_HEAVY_JOBS[@]}"}
+    object="{\"schema\":1,\"command\":\"ci-changes\",\"event\":$event,\"ref\":$ref,\"reason\":$reason,"
+    object="$object\"paths\":[$PATH_ENTRIES],\"groups\":{\"light\":\"$LIGHT\",\"heavy\":\"$HEAVY\"},"
+    object="$object\"jobs\":[$JOB_ENTRIES]}"
+    if ! printf '%s' "$object" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1; then
+        echo "ci-changes: --json needs paths, an event and a ref in valid UTF-8, checked with iconv" >&2
+        exit 2
+    fi
+    printf '%s\n' "$object"
 }
 
 # is_commit_name <text>: a full commit name, 40 hex digits (SHA-1) or 64 (SHA-256), in lower case.
@@ -148,35 +221,41 @@ is_commit_name() {
     [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
 }
 
-# run_diff <event> <base> <ref>. Only the answer goes to standard output.
+# run_diff <event> <base> <ref>
 run_diff() {
     local event="$1" base="$2" ref="$3" paths=""
-    if ! is_filtered "$event" "$ref"; then
-        decide < /dev/null
-        return
-    fi
     # Two dots compare the tree of the base with the one of HEAD, so the change is listed whether or not
     # the base is an ancestor of HEAD: three dots list less after a forced push of main. --no-renames
     # lists both paths of a moved file, so a source file moved into Documentation is still a source
     # change; core.quotePath=false keeps a non-ASCII path as it is; a repository can ask git to leave
     # submodules out of a diff, and a moved submodule is a change of code.
-    if ! is_commit_name "$base" ||
-        ! git -C "$DEVKIT_REPO_ROOT" rev-parse --verify --quiet "$base^{commit}" > /dev/null ||
-        ! paths="$(git -C "$DEVKIT_REPO_ROOT" -c core.quotePath=false diff --no-renames --ignore-submodules=none \
-            --name-only "$base..HEAD" --)"; then
-        echo "::warning title=Change filter::The diff against the base failed, so every job runs." >&2
-        decide < /dev/null
-        return
+    if ! is_filtered "$event" "$ref"; then
+        REASON="event-not-filtered"
+    elif ! is_commit_name "$base" ||
+        ! git -C "$DEVKIT_REPO_ROOT" rev-parse --verify --quiet "$base^{commit}" > /dev/null; then
+        REASON="base-unusable"
+    elif ! paths="$(git -C "$DEVKIT_REPO_ROOT" -c core.quotePath=false diff --no-renames --ignore-submodules=none \
+        --name-only "$base..HEAD" --)"; then
+        REASON="diff-failed"
+        paths=""
     fi
-    if [ -z "$paths" ]; then
-        echo "::warning title=Change filter::The change lists no path, so every job runs." >&2
-    else
-        # Each path stands after a bar: the runner reads a workflow command after the blanks at the start
-        # of a line, so a file whose name starts with :: would be one.
-        echo "Changed paths:" >&2
-        printf '%s\n' "$paths" | sed 's/^/  | /' >&2
-    fi
+    case "$REASON" in
+        base-unusable | diff-failed)
+            echo "::warning title=Change filter::The diff against the base failed, so every job runs." >&2
+            ;;
+        "")
+            if [ -z "$paths" ]; then
+                echo "::warning title=Change filter::The change lists no path, so every job runs." >&2
+            else
+                # Each path stands after a bar: the runner reads a workflow command after the blanks at
+                # the start of a line, so a file whose name starts with :: would be one.
+                echo "Changed paths:" >&2
+                printf '%s\n' "$paths" | sed 's/^/  | /' >&2
+            fi
+            ;;
+    esac
     decide <<< "$paths"
+    report "$event" "$ref"
 }
 
 # job_names <workflow>: the keys under jobs:, one per line. A line there at two spaces that is not a
@@ -285,6 +364,19 @@ check_workflow() {
     exit 1
 }
 
+JSON=0
+if [ "${1:-}" = --json ]; then
+    JSON=1
+    shift
+    # Only a decision has an object; any other option here is wrong usage.
+    case "${1:-}" in
+        --classify) ;;
+        -*) usage ;;
+    esac
+fi
+# What decide and report read and write.
+REASON="" LIGHT=run HEAVY=run PATH_ENTRIES="" JOB_ENTRIES="" JSON_STRING=""
+
 case "${1:-}" in
     --check-workflow)
         [ "$#" -le 2 ] || usage
@@ -295,7 +387,13 @@ case "${1:-}" in
         [ "$#" -eq 3 ] || usage
         load_settings
         # An event that is not filtered reads no path.
-        if is_filtered "$2" "$3"; then decide; else decide < /dev/null; fi
+        if is_filtered "$2" "$3"; then
+            decide
+        else
+            REASON="event-not-filtered"
+            decide < /dev/null
+        fi
+        report "$2" "$3"
         ;;
     "" | -*) usage ;;
     *)
