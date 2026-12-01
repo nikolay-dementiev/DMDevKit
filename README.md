@@ -18,6 +18,9 @@ swift run --package-path Tools devkit <command> [arguments]
 swift run --package-path Tools devkit --help
 ```
 
+A job without Swift, such as a filter job on Linux, starts a command whose script is Bash from a checkout of DMDevKit with
+`Sources/devkit/Resources/run.sh <command>`; see [run.sh](Documentation/CLI.md#without-swift-runsh) in the reference.
+
 | Command | What it does |
 |---|---|
 | `prepare-simulator <device type name> <version> [iOS\|watchOS]` | Boots a simulator for the device type and OS version and prints its UDID on standard output; progress goes to standard error. |
@@ -30,13 +33,137 @@ swift run --package-path Tools devkit --help
 | `check-wrappers [<folder>]` | Proves that the scripts a library keeps at their old paths, which only forward to a `devkit` command, forward faithfully. The wrappers are the files that `WRAPPERS` lists in `devkit.conf` (names relative to the folder, which is `Scripts/` of the repository unless one is given; each the name of a command and `.sh`); no list is status 2, so a pass always means that named files were checked. Each wrapper runs in a scratch repository whose path holds a space, with a `swift` that records its call, and must: call `run --quiet --package-path Tools devkit <command> <arguments>` once from the repository root, whatever directory it was started in, with the arguments as given and none added; pass the status, standard output and standard error of `swift` through unchanged; end in `exec`; leave `DEVELOPER_DIR` as the caller had it, set or not set; pass standard input on byte for byte; and start with `#!/bin/bash`. Only `.sh` wrappers are checked. A `*.sh` file of the folder that `WRAPPERS` does not list fails the check when a line that is not a comment runs `devkit` (the word, then the name of one of its commands): list it, or stop it from running devkit. Exit statuses: 0 all hold, 1 one does not, 2 usage, a setting that is missing or wrong, or a wrapper missing from the folder. |
 | `check-lint-tool` | Proves, with a fake archive and no network, that the SwiftLint helper stays whole when two runs overlap and removes an archive with a wrong checksum. |
 | `swiftlint-fetch <version>` | Fetches a SwiftLint version into `.build/tools` of the repository, checked against the checksum table of DMDevKit, and prints the path of the tool. A version that is not in the table is status 2. |
+| `ci-changes [--json] <event> <base> <ref>` (also `--classify`, `--check-workflow`, `--self-test`) | Tells a CI workflow whether a change needs the jobs that read the sources and documents (`light`) and the jobs that build and test (`heavy`), from the paths of a pull request or a push to `main`; anything it cannot decide runs every job. `--check-workflow` proves that every job of the workflow asks. Optional in `devkit.conf`: `CI_LIGHT_JOBS`, `CI_HEAVY_JOBS`, `CI_DOCUMENT_PATHS`, `CI_INERT_PATHS`. Needs Bash and `git` only. Exit statuses: 0 decided or all hold, 1 a fault of the workflow or a failed case, 2 usage or a check that cannot be made. |
+| `check-cli-docs [--expect <name>...] \| --self-test` | Checks that the command line section of `README.md` has an entry with an example for every command of `WRAPPERS` and of the local tool that `CLI_CATALOG` names, or for the names of `--expect`, and runs the examples marked `cli:run` to compare their JSON. Needs `python3`. Exit statuses: 0 all documented, 1 findings, 2 usage or a check that cannot be made. |
+
+<!-- cli:begin -->
+> [!TIP]
+> One copy-paste example for each command. Usage, options, output and exit statuses are in the
+> [command reference](Documentation/CLI.md), and `devkit --help` lists the commands. `ci-changes` has a `--json` form;
+> for the other commands it comes with phase 1 of the command line work, in a later release.
+
+<details>
+<summary><code>devkit prepare-simulator</code>: boots a simulator and prints its UDID</summary>
+
+```sh
+swift run --package-path Tools devkit prepare-simulator "iPhone 17" 26.5
+```
+
+</details>
+
+<details>
+<summary><code>devkit lint</code>: lints the repository with the pinned SwiftLint</summary>
+
+```sh
+swift run --package-path Tools devkit lint
+```
+
+</details>
+
+<details>
+<summary><code>devkit check-lint-contract</code>: proves that the lint rules of the repository fire</summary>
+
+```sh
+swift run --package-path Tools devkit check-lint-contract
+```
+
+</details>
+
+<details>
+<summary><code>devkit check-lint-tool</code>: proves that the SwiftLint helper stays whole</summary>
+
+```sh
+swift run --package-path Tools devkit check-lint-tool
+```
+
+</details>
+
+<details>
+<summary><code>devkit swiftlint-fetch</code>: fetches one SwiftLint version</summary>
+
+```sh
+swift run --package-path Tools devkit swiftlint-fetch 0.65.1
+```
+
+</details>
+
+<details>
+<summary><code>devkit check-api</code>: compares the public interface with its baseline</summary>
+
+```sh
+swift run --package-path Tools devkit check-api
+```
+
+</details>
+
+<details>
+<summary><code>devkit check-release</code>: checks a release version before the tag</summary>
+
+```sh
+swift run --package-path Tools devkit check-release 1.2.0
+```
+
+</details>
+
+<details>
+<summary><code>devkit export-coverage</code>: exports line coverage to LCOV</summary>
+
+```sh
+swift run --package-path Tools devkit export-coverage tests.xcresult MyLibrary coverage.lcov
+```
+
+</details>
+
+<details>
+<summary><code>devkit count-tests</code>: checks that every test ran and passed</summary>
+
+```sh
+swift run --package-path Tools devkit count-tests --label iOS tests.xcresult 'Tests/*.swift'
+```
+
+</details>
+
+<details>
+<summary><code>devkit check-wrappers</code>: proves that the wrapper scripts forward faithfully</summary>
+
+```sh
+swift run --package-path Tools devkit check-wrappers
+```
+
+</details>
+
+<details>
+<summary><code>devkit ci-changes</code>: tells a workflow which job groups a change needs</summary>
+
+```sh
+printf 'README.md\n' | swift run --package-path Tools devkit ci-changes --classify pull_request refs/pull/1/merge
+printf 'README.md\n' | swift run --package-path Tools devkit ci-changes --json --classify pull_request refs/pull/1/merge
+```
+
+What the second line prints in a repository whose `devkit.conf` names no job:
+
+```json
+{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"paths":[{"path":"README.md","class":"document"}],"groups":{"light":"run","heavy":"skip"},"jobs":[]}
+```
+
+</details>
+
+<details>
+<summary><code>devkit check-cli-docs</code>: checks this section in a repository</summary>
+
+```sh
+swift run --package-path Tools devkit check-cli-docs
+```
+
+</details>
+<!-- cli:end -->
 
 The SwiftLint commands need `curl` (only for the first fetch of a version), `unzip` and `shasum`. Every script clears the shell functions it inherits before it runs, and `devkit` does not pass `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4` or an exported function (`BASH_FUNC_*`) to a script at all, so these cannot make bash run the caller's code or replace `shasum`, `unzip`, `git` or another tool before the script starts. The caller is trusted otherwise: `PATH`, the other variables (`GIT_*` among them), and the repository and its `devkit.conf`, are the caller's to choose.
 
 A command reads the settings of the repository from `devkit.conf` at the repository root (schema version 1) and gets the
 paths it needs from `DEVKIT_REPO_ROOT`, `DEVKIT_RESOURCES`, `DEVKIT_CONF` and `DEVKIT_WORK`. A name the schema does not
-have is status 2, so a repository adds a new setting such as `COCOAPODS` (since 0.6.0) in the change that moves its pin
-to a release that knows it.
+have is status 2, so a repository adds a new setting such as `COCOAPODS` (since 0.6.0) or `CLI_CATALOG` (since 0.7.0) in the
+change that moves its pin to a release that knows it. A line with a blank beside the `=` of an assignment is status 2 too.
 
 ## Exit statuses
 
