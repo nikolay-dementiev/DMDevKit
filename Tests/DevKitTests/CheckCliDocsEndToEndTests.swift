@@ -123,21 +123,32 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 0, "the markers behind the line are read: \(result.standardError)")
     }
 
-    func test_aCommentHidesTheTextOfItsLine_andOneOverSeveralLinesIsAFinding() throws {
+    func test_aCommentHidesALinkOfItsLine_andOneOverSeveralLinesIsAFinding() throws {
         let unlinked = try makeSUT()
         try unlinked.replaceInReadme("/blob/main/", "/blob/0.7.0/")
         try unlinked.replaceInReadme(Self.sectionEnd, "<!-- [old](\(Self.reference)) -->\n" + Self.sectionEnd)
         let around = try makeSUT()
         try around.replaceInReadme(Self.lintEntry, "<!--\n" + Self.lintEntry + "-->\n")
-        let heading = try makeSUT()
-        try heading.replaceInReadme(Self.reference, "Documentation/CLI.md")
-        try heading.write("Documentation/CLI.md", "### lint\n\n<!-- ### count-tests -->\n")
 
         try assertFindings(unlinked, ["the section does not link " + Self.reference])
         try assertFindings(around, ["a comment must end on its line"])
+    }
+
+    /// Apart from links, a line is read as it stands, a comment of it included.
+    func test_aCommentOnItsLine_staysPartOfThatLine() throws {
+        let ended = try makeSUT()
+        try ended.replaceInReadme(Self.lintEntry,
+            Self.lintEntry.replacingOccurrences(of: "</details>", with: "<!-- </details> -->"))
+        let heading = try makeSUT()
+        try heading.replaceInReadme(Self.reference, "Documentation/CLI.md")
+        try heading.write("Documentation/CLI.md", "### lint\n\n### count-tests <!-- note -->\n")
+
+        let entry = try ended.run()
         let result = try heading.run(["--expect", "lint", "count-tests"])
+
+        XCTAssertEqual(entry.status, 0, "the tag ends the entry: \(entry.standardError)")
         XCTAssertTrue(result.standardError.contains("no heading '### count-tests'"),
-            "a heading in a comment: \(result.standardError)")
+            "a heading with a comment behind it: \(result.standardError)")
     }
 
     func test_aFinding_carriesNoCommandOfTheRunner() throws {

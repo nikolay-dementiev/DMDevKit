@@ -16,7 +16,8 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
             ("<p><!--\n", 0), ("<div>\nold: <!--\n", 1), ("<!--\n--> ```text\n```sh\ndevkit nothing\n```\n", 0),
             ("> ```html\n> <!--\n> ```\n", 1), ("Text.\n\n    - <!--\n", 2), ("Text.\n\n    > <!--\n", 2),
             ("Text.\n\n\t- <!--\n", 2), ("Text.\n\n    <!--\n", 2), ("-     <!--\n", 0), (">     <!--\n", 0),
-            ("Steps\n2. <!--\n", 1)]
+            ("Steps\n2. <!--\n", 1), ("Type ` before <!-- and ``x`` too.\n", 0), ("Type ` <!-- ``\n", 0),
+            ("a ``` b <!-- c `` d\n", 0), ("<!-- a --`x`>\n", 0)]
         for (snippet, offset) in snippets {
             let sut = try makeSUT()
             try sut.replaceInReadme(Self.end, snippet + Self.unknown + "A --> B\n" + Self.end)
@@ -85,7 +86,8 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
 
     func test_aCommentThatEndsOnItsLine_orStandsInCode_isNoFinding() throws {
         let texts = ["- <!-- a -->", "    <!-- a -->", "> <!-- a --> text", "  1. <!-- a --> <!-- b -->",
-            "<!-- a ` b --> see `x`", "Use `<!--` to open.", "<!-->", "```text\n<!--\n```"]
+            "<!-- a ` b --> see `x`", "Use `<!--` to open.", "<!-->", "```text\n<!--\n```", "`x```y <!-- z`",
+            "`` ` <!-- ``", "<`x`!-- a"]
         for text in texts {
             let sut = try makeSUT()
             try sut.replaceInReadme(Self.end, text + "\n" + Self.end)
@@ -142,6 +144,33 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
         let result = try sut.run()
 
         XCTAssertEqual(result.status, 0, "GitHub shows the link: \(result.standardError)")
+    }
+
+    /// Backticks pair only with a run of the same length, and `<!-->` is a whole comment.
+    func test_aLinkBesideBackticksOrAnEmptyComment_isALink() throws {
+        let link = "[reference](\(CheckCliDocsEndToEndTests.reference))"
+        for text in ["Type ` here\n\(link) and ``x`` there.", "<!--> \(link) <!-- x -->"] {
+            let sut = try makeSUT()
+            try sut.replaceInReadme("/blob/main/", "/blob/0.7.0/")
+            try sut.replaceInReadme(Self.end, "\n" + text + "\n\n" + Self.end)
+
+            let result = try sut.run()
+
+            XCTAssertEqual(result.status, 0, "'\(text)': \(result.standardError)")
+        }
+    }
+
+    func test_inlineCodeBetweenTheBracketAndTheTarget_makesNoLink() throws {
+        let sut = try makeSUT()
+        try sut.replaceInReadme("/blob/main/", "/blob/0.7.0/")
+        let parted = "[reference]`x`(\(CheckCliDocsEndToEndTests.reference))\n"
+        try sut.replaceInReadme(Self.end, parted + Self.end)
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 1, "GitHub shows no link: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the section does not link"),
+            "the link is missing: \(result.standardError)")
     }
 
     func test_aScriptPathBehindACommand_isItsArgument() throws {

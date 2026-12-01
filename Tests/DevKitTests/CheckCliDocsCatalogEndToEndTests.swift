@@ -141,6 +141,15 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
         }
     }
 
+    func test_aMarkedEntryInACommentThatIsLeftOpen_runsNothing() throws {
+        let sut = try makeSUT()
+        let entry = Self.entry("run")
+        try sut.base.replaceInReadme(entry, "<!--\n" + entry + "-->\n")
+
+        try assertFindings(sut, ["a comment must end on its line"])
+        XCTAssertEqual(sut.calls(), ["[--help][--json]"], "no line of the README is run")
+    }
+
     func test_theMarkNamedInInlineCode_isText() throws {
         let sut = try makeSUT()
         try sut.base.replaceInReadme(CheckCliDocsEndToEndTests.sectionEnd,
