@@ -1,0 +1,236 @@
+import XCTest
+import Foundation
+
+/// `devkit check-cli-docs` in a library with a command line tool of its own: `CLI_CATALOG` names its commands, and an
+/// entry marked `cli:run` is run to compare its JSON. The tool here is a shell script that records each call.
+final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
+    func test_theCommandsOfTheCatalog_areDocumented_andAMarkedExampleIsRun() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.base.run()
+
+        XCTAssertEqual(result.status, 0, "only the version of the tool differs: \(result.standardError)")
+        XCTAssertEqual(result.standardOutput, "check-cli-docs: all 3 commands are documented.\n", "both lists")
+        XCTAssertEqual(sut.calls(), ["[--help][--json]", "[--json][run][a b; echo no]"],
+            "the catalog, then the second line, split into words without a shell")
+    }
+
+    func test_anEntryWithoutTheMark_isNotRun() throws {
+        let sut = try makeSUT()
+        try sut.base.replaceInReadme("<!-- cli:run -->\n", "")
+
+        let result = try sut.base.run()
+
+        XCTAssertEqual(result.status, 0, "nothing to compare: \(result.standardError)")
+        XCTAssertEqual(sut.calls(), ["[--help][--json]"], "only the catalog is asked")
+    }
+
+    func test_anotherJSONValue_isAFinding() throws {
+        for (old, new) in [(#""count": 1"#, #""count": 2"#), (#""flag": true"#, #""flag": 1"#),
+            (#""name": "mytool", "#, ""), (#", "flag": true"#, "")] {
+            let sut = try makeSUT()
+            try sut.base.replaceInReadme(old, new)
+
+            try assertFindings(sut, ["'mytool run': its second line prints another JSON value than its json block"])
+        }
+    }
+
+    func test_aLineThatPrintsNoJSON_isAFinding_withItsStatus() throws {
+        let sut = try makeSUT()
+        try sut.base.write("Tools/out.json", "broken")
+
+        try assertFindings(sut, ["'mytool run': its second line printed no JSON value (status 0)"])
+    }
+
+    func test_aCommandOfTheCatalog_needsAnEntryAndAHeading() throws {
+        let sut = try makeSUT()
+        try sut.base.write("Tools/catalog.json", Self.catalog(["run", "extra"]))
+
+        try assertFindings(sut, ["README.md: no entry for 'mytool extra'",
+            "Documentation/CLI.md: no heading '### mytool extra'"])
+    }
+
+    func test_theSectionLinksTheLocalReferenceToo() throws {
+        let sut = try makeSUT()
+        try sut.base.replaceInReadme("(Documentation/CLI.md)", "(Other.md)")
+
+        try assertFindings(sut, ["README.md: the section does not link Documentation/CLI.md"])
+    }
+
+    func test_aMarkedLineThatDoesNotStartWithTheWordsOfTheCatalog_runsNothing() throws {
+        let sut = try makeSUT()
+        try sut.base.replaceInReadme("sh Tools/tool.sh mytool run", "sh Tools/other.sh mytool run")
+        try sut.base.replaceInReadme("sh Tools/tool.sh mytool --json run", "sh Tools/other.sh mytool --json run")
+        // A second marked entry that would pass on its own.
+        try sut.base.replaceInReadme(CheckCliDocsEndToEndTests.sectionEnd,
+            Self.entry("other") + CheckCliDocsEndToEndTests.sectionEnd)
+        try sut.base.write("Tools/catalog.json", Self.catalog(["run", "other"]))
+        try sut.base.write("Documentation/CLI.md", "### mytool run\n\n### mytool other\n")
+
+        try assertFindings(sut, ["'mytool run' is marked cli:run, so its second line must start with: "
+            + "sh Tools/tool.sh mytool"])
+        XCTAssertEqual(sut.calls(), ["[--help][--json]"], "no line of the README is run")
+    }
+
+    func test_theMark_belongsToATwoLineEntryOfTheLocalCLI() throws {
+        let twoLines = "is marked cli:run, which is for an entry of two lines for a command of the local CLI"
+        let cases = [
+            ("<summary><code>devkit lint</code>: lints the repository</summary>\n",
+                "<summary>lint</summary>\n<!-- cli:run -->\n", "'devkit lint' " + twoLines),
+            ("sh Tools/tool.sh mytool --json run 'a b; echo no'\n```\n\n```json\n" + Self.output("0.0.9") + "\n```\n",
+                "```\n", "'mytool run' " + twoLines),
+            (CheckCliDocsEndToEndTests.sectionEnd, "<!-- cli:run -->\n" + CheckCliDocsEndToEndTests.sectionEnd,
+                "<!-- cli:run --> stands outside an entry")
+        ]
+
+        for (old, new, message) in cases {
+            let sut = try makeSUT()
+            try sut.base.replaceInReadme(old, new)
+
+            try assertFindings(sut, [message])
+            XCTAssertEqual(sut.calls(), ["[--help][--json]"], "\(message): no line of the README is run")
+        }
+    }
+
+    func test_withExpect_theCatalogIsNotAsked_andNothingRuns() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.base.run(["--expect", "lint", "count-tests"])
+
+        XCTAssertEqual(result.status, 1, "a finding: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("names no command"), "the local entry: \(result.standardError)")
+        XCTAssertEqual(sut.calls(), [], "nothing of the local CLI runs")
+    }
+
+    func test_aCatalogThatFailsOrPrintsNoCatalog_isStatus2() throws {
+        let cases = [
+            ("Tools/catalog.json", "not json", "printed no catalog"),
+            ("Tools/catalog.json", #"{"commands": [{"name": "run"}]}"#, "printed no catalog"),
+            ("Tools/catalog.json", #"{"tool": {"name": "mytool"}, "commands": ["run"]}"#, "printed no catalog"),
+            ("Tools/catalog.json", #"{"tool": {"name": "mytool"}}"#, "printed no catalog"),
+            ("Tools/tool.sh", "echo broken-tool >&2\nexit 3\n", "broken-tool"),
+            ("devkit.conf", CheckCliDocsEndToEndTests.conf(wrappers: "lint.sh") + "CLI_CATALOG=(no-such-tool)\n",
+                "CLI_CATALOG")
+        ]
+
+        for (file, content, named) in cases {
+            let sut = try makeSUT()
+            try sut.base.write(file, content)
+
+            let result = try sut.base.run()
+
+            XCTAssertEqual(result.status, 2, "\(content): \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains(named), "the message says '\(named)': \(result.standardError)")
+        }
+    }
+
+    func test_aMarkedLineThatDoesNotEnd_isStopped() throws {
+        let sut = try makeSUT()
+        try sut.base.write("Tools/tool.sh", Self.tool.replacingOccurrences(of: "cat Tools/out.json", with: "exec sleep 30"))
+        let resources = sut.base.fixture.directory.appendingPathComponent("resources", isDirectory: true)
+        try FileManager.default.copyItem(at: EndToEndFixture.resourceFolder(for: Self.self).resolvingSymlinksInPath(),
+            to: resources)
+        let reader = resources.appendingPathComponent("Scripts/lib/check-cli-docs.py")
+        let source = try String(contentsOf: reader, encoding: .utf8)
+        XCTAssertTrue(source.contains("RUN_TIMEOUT = 600\n"), "a line gets ten minutes")
+        try source.replacingOccurrences(of: "RUN_TIMEOUT = 600\n", with: "RUN_TIMEOUT = 2\n")
+            .write(to: reader, atomically: false, encoding: .utf8)
+
+        let result = try sut.base.fixture.capture(resources.appendingPathComponent("run.sh").path, ["check-cli-docs"],
+            in: sut.base.repository, environment: sut.base.fixture.shimmedEnvironment(), timeout: 60)
+
+        XCTAssertEqual(result.status, 1, "a finding: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("did not finish in 2 seconds"), "why: \(result.standardError)")
+    }
+
+    // MARK: - Fixtures
+
+    private static let tool = """
+        shift
+        { printf '[%s]' "$@"; echo; } >> Tools/calls.log
+        if [ "$1" = --help ]; then cat Tools/catalog.json; else cat Tools/out.json; fi
+
+        """
+
+    private static func catalog(_ names: [String]) -> String {
+        let commands = names.map { #"{"name": "\#($0)", "summary": "s"}"# }.joined(separator: ", ")
+        return #"{"schema": 1, "tool": {"name": "mytool", "version": "0.1.0"}, "commands": [\#(commands)]}"#
+    }
+
+    private static func output(_ version: String) -> String {
+        #"{"schema": 1, "tool": {"name": "mytool", "version": "\#(version)"}, "command": "run", "#
+            + #""result": {"count": 1, "flag": true}}"#
+    }
+
+    private static func entry(_ name: String) -> String {
+        let json = output("0.0.9").replacingOccurrences(of: #""command": "run""#, with: #""command": "\#(name)""#)
+        return """
+            <details>
+            <summary><code>mytool \(name)</code></summary>
+
+            <!-- cli:run -->
+            ```sh
+            sh Tools/tool.sh mytool \(name) 'a b; echo no'
+            sh Tools/tool.sh mytool --json \(name) 'a b; echo no'
+            ```
+
+            ```json
+            \(json)
+            ```
+
+            </details>
+
+            """
+    }
+
+    // MARK: - Helpers
+
+    private struct SUT {
+        let base: CheckCliDocsEndToEndTests.SUT
+
+        func calls() -> [String] {
+            let log = base.repository.appendingPathComponent("Tools/calls.log")
+            // No file is no call.
+            guard FileManager.default.fileExists(atPath: log.path) else { return [] }
+            do {
+                return try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+            } catch {
+                XCTFail("the log of the calls cannot be read: \(error)")
+                return []
+            }
+        }
+    }
+
+    private func assertFindings(_ sut: SUT, _ findings: [String], file: StaticString = #filePath,
+        line: UInt = #line) throws {
+        let result = try sut.base.run()
+
+        XCTAssertEqual(result.status, 1, "a finding is status 1: \(result.standardError)", file: file, line: line)
+        for finding in findings {
+            XCTAssertTrue(result.standardError.contains(finding), "'\(finding)' is named: \(result.standardError)",
+                file: file, line: line)
+        }
+    }
+
+    private func makeSUT() throws -> SUT {
+        let fixture = try EndToEndFixture()
+        let directory = fixture.directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let base = CheckCliDocsEndToEndTests.SUT(
+            fixture: fixture,
+            repository: try fixture.makeRepository(),
+            devkit: EndToEndFixture.devkitURL(for: Self.self)
+        )
+        try base.write("devkit.conf", CheckCliDocsEndToEndTests.conf(wrappers: "lint.sh count-tests.sh")
+            + "CLI_CATALOG=(sh Tools/tool.sh mytool --help --json)\n")
+        let readme = CheckCliDocsEndToEndTests.readme.replacingOccurrences(of: "#lint).",
+            with: "#lint) and in the [local one](Documentation/CLI.md).")
+        try base.write("README.md", readme.replacingOccurrences(of: CheckCliDocsEndToEndTests.sectionEnd,
+            with: Self.entry("run") + CheckCliDocsEndToEndTests.sectionEnd))
+        try base.write("Documentation/CLI.md", "### mytool run\n\n```sh\nsh Tools/tool.sh mytool run a\n```\n")
+        try base.write("Tools/tool.sh", Self.tool)
+        try base.write("Tools/catalog.json", Self.catalog(["run"]))
+        try base.write("Tools/out.json", Self.output("0.1.0") + "\n")
+        return SUT(base: base)
+    }
+}
