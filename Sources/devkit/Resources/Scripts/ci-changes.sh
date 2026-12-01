@@ -19,11 +19,12 @@
 # decided on: git puts a name with a quote, a backslash or a control character in its own quotes. jobs
 # are those that CI_LIGHT_JOBS and CI_HEAVY_JOBS name.
 #
-# A path is inert when no job reads it (.coderabbit.yaml); code when a directory of code holds it
-# (Sources, Tests, Examples, Fixtures, Tools, Scripts, .github), whatever its name; a document when it
-# is a Markdown file, the LICENSE or a file under Documentation, DocumentationAndBluePrints or .agents;
-# and code otherwise: a path that no rule lists runs every job. A change of inert files alone skips
-# both groups, a change of documents and inert files skips the heavy group, and any code runs both.
+# A path is inert when no job reads it (.coderabbit.yaml); code when git quotes it, or when a directory
+# of code holds it (Sources, Tests, Examples, Fixtures, Tools, Scripts, .github, in any case of the
+# letters), whatever its name; a document when it is a Markdown file, the LICENSE or a file under
+# Documentation, DocumentationAndBluePrints or .agents; and code otherwise: a path that no rule lists
+# runs every job. A change of inert files alone skips both groups, a change of documents and inert files
+# skips the heavy group, and any code runs both.
 #
 # devkit.conf, which is optional, can add paths to two classes: CI_DOCUMENT_PATHS and CI_INERT_PATHS,
 # arrays of patterns as case reads them (* also matches /), each in quotes. They apply to a path that
@@ -36,7 +37,9 @@
 # another branch or of a tag (a workflow that another one calls sees the event of its caller), schedule,
 # workflow_dispatch. So does a list with no path, a base that is not the full name of a commit of this
 # clone (a new branch, a forced push whose old tip is not fetched) and a diff that fails. The paths that
-# were decided on, and a warning for a fallback, go to standard error.
+# were decided on, and a warning for a fallback, go to standard error. A log can show what is printed,
+# and the runner reads ##[ there as a command: the listed paths have a blank in it, and the object of
+# --json spells the bracket as an escape, which leaves the value as it was.
 #
 # --check-workflow proves that a workflow (default: .github/workflows/ci.yml of the repository) asks
 # the answer in every job. CI_LIGHT_JOBS and CI_HEAVY_JOBS of devkit.conf name the jobs of the two
@@ -105,12 +108,22 @@ matches_any() {
     return 1
 }
 
-# inert, document or code; the first rule that matches decides. A directory of code wins over the
-# extension: a Markdown file under Sources is a DocC article, and .github holds the workflows.
+# inert, document or code; the first rule that matches decides. A name that git quotes starts with a
+# quote and so matches no directory: it is code before a pattern can take a source file out. A directory
+# of code wins over the extension: a Markdown file under Sources is a DocC article, and .github holds the
+# workflows. It is found in any case of its letters, because a file system that ignores case puts tests/
+# into Tests/. It runs in a subshell, so the option it sets ends with it.
 classify() {
     case "$1" in
-        .coderabbit.yaml) echo inert ;;
-        Sources/* | Tests/* | Examples/* | Fixtures/* | Tools/* | Scripts/* | .github/*) echo code ;;
+        \"*) echo code; return ;;
+        .coderabbit.yaml) echo inert; return ;;
+    esac
+    shopt -s nocasematch
+    case "$1" in
+        Sources/* | Tests/* | Examples/* | Fixtures/* | Tools/* | Scripts/* | .github/*) echo code; return ;;
+    esac
+    shopt -u nocasematch
+    case "$1" in
         *.md | LICENSE | Documentation/* | DocumentationAndBluePrints/* | .agents/*) echo document ;;
         *)
             if matches_any "$1" ${CI_DOCUMENT_PATHS[@]+"${CI_DOCUMENT_PATHS[@]}"}; then
@@ -131,7 +144,7 @@ is_filtered() {
 
 # json_string <text>: sets JSON_STRING to the text as a JSON string. Bytes past ASCII go in as they are.
 json_string() {
-    local text="$1" out="" char="" index=0
+    local text="$1" out="" char="" index=0 mark='##[' escaped='##\u005b'
     case "$text" in
         *[\"\\]* | *[[:cntrl:]]*)
             while [ "$index" -lt "${#text}" ]; do
@@ -149,6 +162,7 @@ json_string() {
             ;;
         *) out="$text" ;;
     esac
+    out=${out//"$mark"/$escaped}
     JSON_STRING="\"$out\""
 }
 
@@ -209,11 +223,19 @@ report() {
     object="{\"schema\":1,\"command\":\"ci-changes\",\"event\":$event,\"ref\":$ref,\"reason\":$reason,"
     object="$object\"paths\":[$PATH_ENTRIES],\"groups\":{\"light\":\"$LIGHT\",\"heavy\":\"$HEAVY\"},"
     object="$object\"jobs\":[$JOB_ENTRIES]}"
-    if ! printf '%s' "$object" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1; then
+    if ! is_utf8 "$object"; then
         echo "ci-changes: --json needs paths, an event and a ref in valid UTF-8, checked with iconv" >&2
         exit 2
     fi
     printf '%s\n' "$object"
+}
+
+# is_utf8 <text>: whether it comes back the same through UTF-16. The iconv of macOS takes a code point
+# past U+10FFFF, which no reader of JSON does, and cannot carry it there and back.
+is_utf8() {
+    local back=""
+    back="$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16 2> /dev/null | iconv -f UTF-16 -t UTF-8 2> /dev/null)" &&
+        [ "$back" = "$1" ]
 }
 
 # is_commit_name <text>: a full commit name, 40 hex digits (SHA-1) or 64 (SHA-256), in lower case.
@@ -255,7 +277,7 @@ run_diff() {
                 # Each path stands after a bar: the runner reads a workflow command after the blanks at
                 # the start of a line, so a file whose name starts with :: would be one.
                 echo "Changed paths:" >&2
-                printf '%s\n' "$paths" | sed 's/^/  | /' >&2
+                printf '%s\n' "$paths" | sed -e 's/##\[/## [/g' -e 's/^/  | /' >&2
             fi
             ;;
     esac
