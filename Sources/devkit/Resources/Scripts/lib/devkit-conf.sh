@@ -30,7 +30,9 @@
 # errexit with the status of that command, and newer versions can go on and run the checks above on
 # what the file set. --errexit is for a caller that must not go on: it runs under errexit, calls this
 # function as a plain command (after no `if`, `&&` or `||`) and turns the end of the shell into its own
-# status with a trap on EXIT, which also catches a file that runs `exit`.
+# status with a trap on EXIT, which also catches a file that runs `exit`. errexit does not see a
+# failing substitution behind `export`, `readonly` or `local`, nor a failing [[ ]] or (( )) in bash
+# 3.2, and a file that sets its own EXIT trap replaces the one of the caller.
 
 _DEVKIT_CONF_SCALARS="MODULE SOURCE_DIR RULES FIXTURE_DIR LIBRARY_EVOLUTION PODSPEC FROZEN_POD_VERSION COCOAPODS"
 _DEVKIT_CONF_ARRAYS="SWIFT_FLAGS DEPENDENCIES PREPARE WRAPPERS CI_LIGHT_JOBS CI_HEAVY_JOBS CI_DOCUMENT_PATHS CI_INERT_PATHS CLI_CATALOG"

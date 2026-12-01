@@ -22,8 +22,12 @@ RUN_TIMEOUT = 600
 REFERENCE_OF_DEVKIT = "https://github.com/nikolay-dementiev/DMDevKit/blob/main/Documentation/CLI.md"
 # A backtick in what follows backticks makes the line inline code, not a fence.
 FENCE = re.compile(r"(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
-INLINE_CODE = re.compile(r"(`+).*?\1")
-COMMENT = re.compile(r"<!--.*?-->")
+# A backslash escape, a comment on one line, or backticks up to the same backticks: the one that starts first wins.
+SPANS = re.compile(r"(\\.|<!--.*?-->)|(`+).*?\2")
+# The same over the lines of a paragraph, where a link is looked for.
+HIDDEN = re.compile(r"(\\.)|(`+)(?:(?!\n\n).)*?\2|<!--(?:(?!\n\n).)*?-->", re.DOTALL)
+# A line that starts so is raw HTML, in which a comment can go on over several lines.
+OPENING = re.compile(r" {0,3}<!--")
 SHELL_MARKS = "();<>|&"
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
 
@@ -53,23 +57,26 @@ def read(path):
 
 def bare(line):
     """The line without its inline code, where a comment or a mark is only named."""
-    return INLINE_CODE.sub("", line)
+    return SPANS.sub(lambda found: found.group(1) or "", line)
 
 
-def opens_comment(line):
-    rest = COMMENT.sub("", bare(line))
-    return "<!--" in rest
+def open_comment(line):
+    """Where the first comment starts that the raw HTML of the line leaves open, or -1."""
+    closed = line.rfind("-->")
+    return line.find("<!--", closed + 3 if closed >= 0 else 0)
 
 
 def parse(text):
     """The lines outside code blocks as (number, text, None), the blocks as (number, None, block).
 
-    What a comment over several lines hides is left out. A line that looks like the mark is kept as it is, so that
-    one which is not closed is named and hides nothing.
+    What a comment over several lines hides is left out, for a comment that starts a line. One that opens further in
+    a line is text to GitHub unless its paragraph closes it, and it hides no line here. A mark that is not closed is
+    kept as it is, so that it is named and hides nothing.
     """
     items, block, fence, hidden = [], None, "", False
     for number, line in enumerate(text.split("\n"), 1):
         stripped = line.strip()
+        closing = hidden
         if hidden:
             if "-->" not in stripped:
                 continue
@@ -82,9 +89,10 @@ def parse(text):
                 block = Block(number, opened.group(2))
                 items.append((number, None, block))
                 continue
-            if opens_comment(stripped) and not LIKE_RUN.search(stripped):
+            start = open_comment(stripped) if closing or OPENING.match(line) else -1
+            if start >= 0 and not LIKE_RUN.match(stripped, start):
                 hidden = True
-                stripped = stripped[:stripped.rindex("<!--")].strip()
+                stripped = stripped[:start].strip()
             items.append((number, stripped, None))
         elif stripped.startswith(fence) and not stripped.strip(fence[0]):
             block = None
@@ -118,13 +126,15 @@ def shell_words(line):
     return list(lexer)
 
 
-def named_commands(words, tools):
-    """The commands that the words of a line run: <tool> <name>, or Scripts/<name>.sh for devkit."""
+def named_commands(words, tools, in_entry=False):
+    """The commands that the words of a line run: <tool> <name>, or Scripts/<name>.sh for devkit. In the first block
+    of an entry a script path behind a command is its argument, unless a mark of the shell stands before it."""
     found = []
     for index, word in enumerate(words):
         script = SCRIPT.search(word)
         if script:
-            found.append(("devkit", script.group(1)))
+            if not (in_entry and found and words[index - 1][:1] not in SHELL_MARKS):
+                found.append(("devkit", script.group(1)))
         elif word in tools:
             for following in words[index + 1:]:
                 if following.startswith("-"):
@@ -136,7 +146,7 @@ def named_commands(words, tools):
     return found
 
 
-def unknown_examples(place, block, known):
+def unknown_examples(place, block, known, in_entry=False):
     findings = []
     for line in block.commands_text():
         try:
@@ -144,10 +154,10 @@ def unknown_examples(place, block, known):
         except ValueError as error:
             findings.append(f"{place} line {block.line}: an example cannot be read as words ({error})")
             continue
-        for tool, name in named_commands(words, {tool for tool, _ in known}):
+        for tool, name in named_commands(words, {tool for tool, _ in known}, in_entry):
             if (tool, name) not in known:
                 findings.append(f"{place} line {block.line}: the example names an unknown command '{tool} {name}'")
-    return findings
+    return list(dict.fromkeys(findings))
 
 
 def check_entry(entry, tools):
@@ -193,7 +203,7 @@ def examples_of(entry, known):
     # Without a command, what is wrong with the first block is already said.
     blocks = entry.blocks if entry.command else entry.blocks[1:]
     return [finding for block in blocks if block.language == "sh"
-        for finding in unknown_examples("README.md", block, known | own)]
+        for finding in unknown_examples("README.md", block, known | own, block is entry.blocks[0])]
 
 
 def check_marks(items):
@@ -257,7 +267,8 @@ def check_reference(root, headings, known):
 
 def links(prose, target):
     """Whether the prose has a Markdown link to the target, with or without an anchor."""
-    return re.search(r"\]\((\./)?" + re.escape(target) + r"(#[^)\s]*)?\)", COMMENT.sub("", prose)) is not None
+    shown = HIDDEN.sub(lambda found: found.group(1) or "", prose)
+    return re.search(r"\]\((\./)?" + re.escape(target) + r"(#[^)\s]*)?\)", shown) is not None
 
 
 def run(words, root, seconds):

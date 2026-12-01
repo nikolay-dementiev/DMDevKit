@@ -50,7 +50,8 @@
 # is the one those outputs name. Lines are compared whole and at their indent, two spaces for the key of
 # a job, so a comment, the condition of a step or another shape of the same YAML does not pass. A line
 # under `jobs:` at two spaces that is not a plain key, or at column 0 that is not a plain top-level key,
-# is a fault, because the check could not see the jobs behind it.
+# is a fault, because the check could not see the jobs behind it. The line `outputs:` alone may end in
+# blanks or a comment, and `...`, which ends the document, ends the jobs.
 #
 # --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
 # case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
@@ -92,9 +93,9 @@ load_settings() {
     [ -e "$DEVKIT_CONF" ] || [ -L "$DEVKIT_CONF" ] || return 0
     # shellcheck source=SCRIPTDIR/lib/devkit-conf.sh
     . "$DEVKIT_RESOURCES/Scripts/lib/devkit-conf.sh"
-    # A command of the file that fails ends the run: a setting that depends on it would be wrong, and a
-    # wrong pattern skips a job. What the file prints must not reach standard output, which a workflow
-    # reads as the answer.
+    # A command of the file that fails ends the run, within the limits that lib/devkit-conf.sh names: a
+    # setting that depends on it would be wrong, and a wrong pattern skips a job. What the file prints
+    # must not reach standard output, which a workflow reads as the answer.
     trap 'echo "ci-changes: $DEVKIT_CONF did not load" >&2; exit 2' EXIT
     devkit_conf_load --errexit >&2
     trap - EXIT
@@ -236,10 +237,11 @@ report() {
 }
 
 # is_utf8 <text>: whether it comes back the same through UTF-16. The iconv of macOS takes a code point
-# past U+10FFFF, which no reader of JSON does, and cannot carry it there and back.
+# past U+10FFFF, which no reader of JSON does, and cannot carry it there and back. The byte order is
+# named, because without a name that iconv drops a byte order mark on the way back.
 is_utf8() {
     local back=""
-    back="$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16 2> /dev/null | iconv -f UTF-16 -t UTF-8 2> /dev/null)" &&
+    back="$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16BE 2> /dev/null | iconv -f UTF-16BE -t UTF-8 2> /dev/null)" &&
         [ "$back" = "$1" ]
 }
 
@@ -292,11 +294,12 @@ run_diff() {
 
 # job_names <workflow>: the keys under jobs:, one per line. A line there that could hide a job, one at
 # two spaces that is not a plain key or one at column 0 that is not a top-level key, is printed after a
-# bar. A top-level key ends the jobs. The file is read from standard input, because awk takes a name
-# with an '=' for an assignment.
+# bar. A top-level key or the end of the document ends the jobs. The file is read from standard input,
+# because awk takes a name with an '=' for an assignment.
 job_names() {
     awk '/^jobs:/ { on = 1; next }
         on && /^[A-Za-z_][A-Za-z0-9_-]*:([ \t\r]|$)/ { exit }
+        on && /^\.\.\.[ \t\r]*$/ { exit }
         on && /^[^ #\t\r]/ { print "|" $0; next }
         on && /^  [A-Za-z_][A-Za-z0-9_-]*:$/ { print substr($0, 3, length($0) - 3); next }
         on && /^  [^ #]/ { print "|" $0 }' < "$1"
@@ -313,7 +316,7 @@ job_block() {
 
 # outputs_block <block of a job>: the lines under its `outputs:`, up to the next key of the job.
 outputs_block() {
-    awk '$0 == "    outputs:" { on = 1; next }
+    awk '/^    outputs:([ \t]+#.*)?[ \t\r]*$/ { on = 1; next }
         on && !/^      / && !/^[ \t\r]*(#.*)?$/ { exit }
         on' <<< "$1"
 }
