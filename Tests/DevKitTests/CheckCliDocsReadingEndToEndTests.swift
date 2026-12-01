@@ -83,7 +83,8 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
     }
 
     func test_aCommentLeftOpenBehindAnotherComment_isAFinding_andHidesNothing() throws {
-        for (opener, offset) in [("<!-- a --> <!-- b\n", 0), ("<!--\na --> <!-- b\n", 1)] {
+        let openers = [("<!-- a --> <!-- b\n", 0), ("<!--\na --> <!-- b\n", 1), ("<!--\n<!-- a --> <!-- b\n", 1)]
+        for (opener, offset) in openers {
             let sut = try makeSUT()
             try sut.replaceInReadme(Self.end, opener + Self.unknown + "A --> B\n" + Self.end)
             let finding = "README.md line \(try lineNumber(of: Self.end) + offset): \(Self.leftOpen)"
