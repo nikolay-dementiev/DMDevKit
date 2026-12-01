@@ -22,12 +22,13 @@ RUN_TIMEOUT = 600
 REFERENCE_OF_DEVKIT = "https://github.com/nikolay-dementiev/DMDevKit/blob/main/Documentation/CLI.md"
 # A backtick in what follows backticks makes the line inline code, not a fence.
 FENCE = re.compile(r"(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
-# A backslash escape or a comment on one line (<!--> is a whole one), or a run of backticks and what follows it up to
-# a run of the same length: the one that starts first wins. A run without such a partner is text.
-SPANS = re.compile(r"(\\.|<!--(?:-?>|.*?-->))|(`+)(?!`)(.*?(?<!`)\2(?!`))?")
+# A backslash escape or a comment on one line (<!--> is a whole one), or a run of backticks with what follows it up to
+# a run of the same length: the one that starts first wins. A run without such a partner is matched alone, so it hides
+# nothing and none of its backticks starts a shorter run.
+SPANS = re.compile(r"(\\.|<!--(?:-?>|.*?-->))|(`+)(?:.*?(?<!`)\2(?!`))?")
 # Where a link is looked for, in the lines of a paragraph: inline code may go over them, a comment hides only what
 # stands on its own line.
-HIDDEN = re.compile(r"(\\.)|(`+)(?!`)((?:(?!\n\n)[\s\S])*?(?<!`)\2(?!`))?|<!--(?:-?>|.*?-->)")
+HIDDEN = re.compile(r"(\\.)|(`+)(?:(?:(?!\n\n)[\s\S])*?(?<!`)\2(?!`))?|<!--(?:-?>|.*?-->)")
 LEFT_OPEN = "a comment must end on its line: close it there, or put the text in backticks"
 SHELL_MARKS = "();<>|&"
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
@@ -57,12 +58,9 @@ def read(path):
 
 
 def hide(pattern, text):
-    """The text with a NUL for each match of the pattern that hides something, so that what stands around it does not
-    join. An escape, a run of backticks without a partner and a comment that SPANS keeps stay as they are."""
-    def replace(found):
-        unpaired = found.group(2) and found.group(3) is None
-        return found.group(0) if found.group(1) or unpaired else "\0"
-    return pattern.sub(replace, text)
+    """The text with a NUL for each match of the pattern but those of its first group, so that what stands around a
+    match does not join."""
+    return pattern.sub(lambda found: found.group(1) or "\0", text)
 
 
 def bare(line):
