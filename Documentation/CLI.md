@@ -257,12 +257,16 @@ devkit ci-changes --self-test
   that it makes. `--json` must come first.
 - **Settings**, all optional. `CI_DOCUMENT_PATHS` and `CI_INERT_PATHS` add `case` patterns, each in quotes; they never take
   a file out of a directory of code or lower a default document. `CI_LIGHT_JOBS` and `CI_HEAVY_JOBS` name the jobs of the
-  two groups. A command of the file that fails ends the run with status 2.
+  two groups. A command of the file that fails ends the run with status 2, as far as `errexit` of the shell sees it. It
+  does not see a failing substitution behind `export`, `readonly` or `local` (assign first, then export), nor a failing
+  `[[ ]]` or `(( ))` in the bash of macOS (3.2), and a file that sets its own `EXIT` trap replaces the one that reports
+  the failure. Keep the file to plain assignments.
 - **Workflow shape.** Every job but `changes` is in exactly one group and carries the lines `needs: changes` and
   `if: ${{ !cancelled() && needs.changes.outputs.<group> != 'skip' }}`, with `<group>` as `light` or `heavy`. `changes`
   is in no group and hands on, under its `outputs:`, both answers of one step, whose id those outputs name. Lines are
-  compared whole and at their indent. A line under `jobs:` that could hide a job, at two spaces and no plain key or at
-  column 0 and no top-level key, is a fault.
+  compared whole and at their indent; the line `outputs:` alone may end in blanks or a comment. A line under `jobs:`
+  that could hide a job, at two spaces and no plain key or at column 0 and no top-level key, is a fault; `...`, which
+  ends the document, ends the jobs.
 - **Output.** `light=run|skip` and `heavy=run|skip`, as `$GITHUB_OUTPUT` takes them. A decision from a diff lists the
   paths it decided on, on standard error. The runner reads `##[` in a log as a command, so a listed path has a space
   after the `##`, and the object of `--json` writes the bracket as `\u005b`, which leaves the value as it was.
@@ -316,7 +320,9 @@ devkit check-cli-docs --self-test
   heading `### <name>` in `Documentation/CLI.md`, and no catalog command and no line of the README is run. `--self-test`
   proves the findings in repositories that it makes.
 - **Examples.** Every `sh` block of the section and of the reference, those inside entries too, is read for commands that
-  do not exist. A command inside a quoted text is not read. What a comment over several lines hides counts for nothing.
+  do not exist. A command inside a quoted text is not read, and in the first block of an entry a script path behind a
+  command is its argument. What a comment hides counts for nothing: a comment that starts a line may go on over several
+  lines, and one that opens further in a line hides no line.
 - **Marked examples.** In an entry of a local command, a line `<!-- cli:run -->` makes the check run the second line from
   the repository root, split into words without a shell, with a limit of 600 seconds, and compare what it prints with the
   `json` block, all but `tool.version`. The line must start with the words of `CLI_CATALOG` without `--help` and
@@ -331,7 +337,7 @@ devkit check-cli-docs --self-test
   `Documentation/CLI.md`.
 - **Output.** One line with the number of commands; each finding on standard error.
 - **Exit statuses.** 0 all documented; 1 findings; 2 wrong usage, a `devkit.conf` that is refused or has a command that
-  fails, no `README.md` or markers, no `WRAPPERS` without `--expect`, a catalog that cannot be read, no `python3` that
+  fails (with the limits named under `ci-changes`), no `README.md` or markers, no `WRAPPERS` without `--expect`, a catalog that cannot be read, no `python3` that
   runs, or not run through `devkit` or `run.sh`.
 - **Needs.** `python3`.
 

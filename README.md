@@ -163,7 +163,7 @@ The SwiftLint commands need `curl` (only for the first fetch of a version), `unz
 A command reads the settings of the repository from `devkit.conf` at the repository root (schema version 1) and gets the
 paths it needs from `DEVKIT_REPO_ROOT`, `DEVKIT_RESOURCES`, `DEVKIT_CONF` and `DEVKIT_WORK`. A name the schema does not
 have is status 2, so a repository adds a new setting such as `COCOAPODS` (since 0.6.0) or `CLI_CATALOG` (since 0.7.0) in the
-change that moves its pin to a release that knows it. A line that starts with a name and has a blank beside the `=` of its assignment is status 2 too.
+change that moves its pin to a release that knows it. A line that starts with a name and has a blank before `=` or `+=`, or a blank after it with a word behind, is status 2 too.
 
 ## Exit statuses
 
