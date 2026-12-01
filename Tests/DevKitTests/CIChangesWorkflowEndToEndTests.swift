@@ -129,6 +129,51 @@ final class CIChangesWorkflowEndToEndTests: XCTestCase {
         }
     }
 
+    /// A quoted scalar can go on at column 0; the check cannot see a job behind such a line, so it says so.
+    func test_aLineAtColumnZeroThatIsNoTopLevelKey_isAFault_andHidesNoJob() throws {
+        let broken = "      - run: \"echo one\ntwo\"\n  stranger:\n    needs: changes\n"
+        let changed = Self.workflow() + broken
+        let sut = try makeSUT(workflow: changed)
+
+        let result = try sut.run(["--check-workflow"])
+
+        XCTAssertEqual(result.status, 1, "the job behind the line is not filtered: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the line \"two\"\" under jobs is not the key of a job"),
+            "the line is named: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the job 'stranger' is in neither group"),
+            "the job behind it is seen: \(result.standardError)")
+        XCTAssertFalse(result.standardError.contains("'thread-sanitizer'"), "the jobs before it hold")
+    }
+
+    func test_theJobChanges_belongsToNoGroup() throws {
+        let sut = try makeSUT(workflow: Self.workflow(),
+            conf: "DEVKIT_CONF_VERSION=1\nCI_LIGHT_JOBS=(changes lint)\nCI_HEAVY_JOBS=(test thread-sanitizer)\n")
+
+        let result = try sut.run(["--check-workflow"])
+
+        XCTAssertEqual(result.status, 1, "the job that answers is not filtered: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the job 'changes' is in a group"),
+            "the fault names it: \(result.standardError)")
+    }
+
+    func test_anAnswerThatIsNotAnOutput_isAFault() throws {
+        let noLight = "the job 'changes' does not carry the line \"      light: ${{ steps.<id>.outputs.light }}\""
+
+        try assertFault("the answers under env", replacing: "    outputs:\n", with: "    env:\n", reports: noLight)
+        try assertFault("one answer after the outputs", replacing: "      heavy: ${{ steps.decide.outputs.heavy }}\n",
+            with: "    env:\n      heavy: ${{ steps.decide.outputs.heavy }}\n",
+            reports: "the job 'changes' does not carry the line \"      heavy: ${{ steps.decide.outputs.heavy }}\"")
+    }
+
+    func test_aFileNameWithAnEqualsSign_isReadAsAFile() throws {
+        let sut = try makeSUT(workflow: nil)
+        try sut.write("a=b.yml", Self.workflow())
+
+        let result = try sut.run(["--check-workflow", "a=b.yml"])
+
+        XCTAssertEqual(result.status, 0, "the file holds: \(result.standardError)")
+    }
+
     func test_aWorkflowThatCannotBeRead_throughAFailingTool_isStatus2_andNotAPass() throws {
         for tool in ["awk", "sed"] {
             let sut = try makeSUT(workflow: Self.workflow())

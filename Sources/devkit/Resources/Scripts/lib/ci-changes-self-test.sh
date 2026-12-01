@@ -399,8 +399,19 @@ YAML
     st_append "a job after a line with a tab is found" 1 "the job 'extra' is in neither group" \
         "$(printf '\t')" "  extra:" "    needs: changes"
     st_append "a line under jobs that is no key is found" 1 "is not the key of a job" '  "quoted": {}'
+    st_append "a line at column 0 that is no key is found" 1 'the line "two" under jobs' two
+    st_append "a job after such a line is found" 1 "the job 'extra' is in neither group" two "  extra:" \
+        "    needs: changes"
+    st_edit "answers that are not outputs are found" "s/^    outputs:\$/    env:/" \
+        "the job 'changes' does not carry the line \"      light: "
+    cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/a=b.yml"
+    st_run jobs --check-workflow a=b.yml
+    st_verdict "a file name with an equals sign is read as a file" 0 "$ST_STATUS"
     printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint test)" "CI_HEAVY_JOBS=(test)" > "$ST_DIR/jobs/devkit.conf"
     st_append "a job in both groups is found" 1 "the job 'test' is in both groups" ""
+    printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(changes lint)" "CI_HEAVY_JOBS=(test)" \
+        > "$ST_DIR/jobs/devkit.conf"
+    st_append "the job changes in a group is found" 1 "the job 'changes' is in a group" ""
     mkdir -p "$ST_DIR/jobs/.github/workflows"
     cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/.github/workflows/ci.yml"
     printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint)" "CI_HEAVY_JOBS=(test)" > "$ST_DIR/jobs/devkit.conf"
