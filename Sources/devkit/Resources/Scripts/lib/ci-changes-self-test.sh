@@ -130,9 +130,10 @@ st_events() {
     st_classify "a push to main with a Swift file runs both groups" "$ST_BOTH" plain push \
         refs/heads/main Sources/X/X.swift
     for ref in refs/heads/feature/x refs/heads/feature/main refs/heads/main2 refs/heads/mainline \
-        refs/tags/v1.2.3 refs/tags/main main ""; do
+        refs/tags/v1.2.3 refs/tags/main ""; do
         st_classify "a push to ${ref:-an empty ref} runs both groups" "$ST_BOTH" plain push "$ref" README.md
     done
+    st_classify "a ref that is only the word main runs both groups" "$ST_BOTH" plain push main README.md
 }
 
 # st_added <case> <expected> <path>
