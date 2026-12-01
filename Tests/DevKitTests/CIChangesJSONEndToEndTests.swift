@@ -58,7 +58,8 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
 
         XCTAssertEqual(result.standardOutput,
             Self.everything(event: "push", ref: "refs/heads/main", reason: "diff-failed"), result.standardError)
-        XCTAssertTrue(result.standardError.contains("::warning title=Change filter::"), "the log still warns")
+        XCTAssertTrue(result.standardError.contains("::warning title=Change filter::"),
+            "a failed diff warns in the log as the text form does")
     }
 
     func test_classify_givesTheObjectToo() throws {

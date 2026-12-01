@@ -211,9 +211,10 @@ final class CIChangesEndToEndTests: XCTestCase {
         let sut = try makeSUT()
         let base = try sut.commitBase()
         let tree = try sut.revision("HEAD^{tree}")
+        try sut.git(["branch", "trunk", base])
         try sut.change(from: base, ["README.md": "changed\n"])
         let written = sut.fixture.directory.appendingPathComponent("written").path
-        let bases = ["", String(repeating: "0", count: 40), String(repeating: "1", count: 40), "main", "HEAD", tree,
+        let bases = ["", String(repeating: "0", count: 40), String(repeating: "1", count: 40), "trunk", "HEAD", tree,
             String(base.prefix(12)), base.uppercased(), "--output=\(written)"]
 
         for unusable in bases {
@@ -221,7 +222,7 @@ final class CIChangesEndToEndTests: XCTestCase {
 
             XCTAssertEqual(result.status, 0, "'\(unusable)': falling back is a decision: \(result.standardError)")
             XCTAssertEqual(result.standardOutput, Self.both, "'\(unusable)' is not a commit this clone can compare")
-            XCTAssertTrue(result.standardError.contains("::warning title=Change filter::"),
+            XCTAssertTrue(result.standardError.contains("::warning title=Change filter::The diff against the base failed"),
                 "'\(unusable)': the log says why every job runs: \(result.standardError)")
         }
         let files = try FileManager.default.contentsOfDirectory(atPath: sut.fixture.directory.path)
@@ -382,14 +383,16 @@ final class CIChangesEndToEndTests: XCTestCase {
                 environment: fixture.shimmedEnvironment(adding: extra))
         }
 
-        func classify(_ list: String, event: String = "pull_request", ref: String = "refs/pull/1/merge",
-            json: Bool = false) throws -> Captured {
+        func classify(
+            _ list: String, event: String = "pull_request", ref: String = "refs/pull/1/merge", json: Bool = false
+        ) throws -> Captured {
             try classify(Data(list.utf8), event: event, ref: ref, json: json)
         }
 
         /// `--classify` with these bytes on standard input.
-        func classify(_ list: Data, event: String = "pull_request", ref: String = "refs/pull/1/merge",
-            json: Bool = false) throws -> Captured {
+        func classify(
+            _ list: Data, event: String = "pull_request", ref: String = "refs/pull/1/merge", json: Bool = false
+        ) throws -> Captured {
             let file = fixture.directory.appendingPathComponent("list-\(UUID().uuidString)")
             try list.write(to: file)
             let script = "list=\"$1\"; shift; exec \"$@\" < \"$list\""

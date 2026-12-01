@@ -108,8 +108,10 @@ final class CheckCliDocsReferenceEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func assertFindings(_ sut: CheckCliDocsEndToEndTests.SUT, _ arguments: [String], _ findings: [String],
-        file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertFindings(
+        _ sut: CheckCliDocsEndToEndTests.SUT, _ arguments: [String], _ findings: [String],
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let result = try sut.run(arguments)
 
         XCTAssertEqual(result.status, 1, "a finding is status 1: \(result.standardError)", file: file, line: line)

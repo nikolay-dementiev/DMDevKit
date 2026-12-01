@@ -143,7 +143,7 @@ final class CIChangesWorkflowEndToEndTests: XCTestCase {
         }
     }
 
-    func test_theJobsEndAtTheNextTopLevelKey() throws {
+    func test_theJobs_endAtTheNextTopLevelKey() throws {
         let sut = try makeSUT(workflow: Self.workflow() + "env:\n  NAME: value\n")
         let borrowed = Self.workflow().replacingOccurrences(of: "    name: TSan\n    needs: changes\n",
             with: "    name: TSan\n") + "env:\n    needs: changes\n"
@@ -176,28 +176,39 @@ final class CIChangesWorkflowEndToEndTests: XCTestCase {
         let noConf = try makeSUT(workflow: Self.workflow(), conf: nil)
         let noFile = try makeSUT(workflow: nil)
         let ready = try makeSUT(workflow: Self.workflow())
-        let cases: [(String, CIChangesEndToEndTests.SUT, [String], String)] = [
-            ("no job list", noLists, ["--check-workflow"], "CI_LIGHT_JOBS"),
-            ("no devkit.conf", noConf, ["--check-workflow"], "CI_LIGHT_JOBS"),
-            ("no workflow", noFile, ["--check-workflow"], "ci.yml"),
-            ("a folder", ready, ["--check-workflow", ".github"], ".github"),
-            ("two files", ready, ["--check-workflow", "a", "b"], "usage:")
+        let cases = [
+            Unchecked(name: "no job list", sut: noLists, named: "CI_LIGHT_JOBS"),
+            Unchecked(name: "no devkit.conf", sut: noConf, named: "CI_LIGHT_JOBS"),
+            Unchecked(name: "no workflow", sut: noFile, named: "ci.yml"),
+            Unchecked(name: "a folder", sut: ready, extra: [".github"], named: ".github"),
+            Unchecked(name: "two files", sut: ready, extra: ["a", "b"], named: "usage:")
         ]
 
-        for (name, sut, arguments, named) in cases {
-            let result = try sut.run(arguments)
+        for item in cases {
+            let result = try item.sut.run(["--check-workflow"] + item.extra)
 
-            XCTAssertEqual(result.status, 2, "\(name): \(result.standardError)")
-            XCTAssertEqual(result.standardOutput, "", "\(name): nothing passed")
-            XCTAssertTrue(result.standardError.contains(named), "\(name): the message names \(named): \(result.standardError)")
+            XCTAssertEqual(result.status, 2, "\(item.name): \(result.standardError)")
+            XCTAssertEqual(result.standardOutput, "", "\(item.name): nothing passed")
+            XCTAssertTrue(result.standardError.contains(item.named),
+                "\(item.name): the message names \(item.named): \(result.standardError)")
         }
     }
 
     // MARK: - Helpers
 
+    /// A check that cannot be made: the arguments after `--check-workflow` and what the message names.
+    private struct Unchecked {
+        let name: String
+        let sut: CIChangesEndToEndTests.SUT
+        var extra: [String] = []
+        let named: String
+    }
+
     /// One change to the passing workflow: status 1 and the fault on standard error.
-    private func assertFault(_ name: String, replacing old: String, with new: String, reports fault: String,
-        file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertFault(
+        _ name: String, replacing old: String, with new: String, reports fault: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let passing = Self.workflow()
         let changed = passing.replacingOccurrences(of: old, with: new)
         XCTAssertNotEqual(changed, passing, "\(name): the change applies", file: file, line: line)

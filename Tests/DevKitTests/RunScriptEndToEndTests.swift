@@ -69,7 +69,8 @@ final class RunScriptEndToEndTests: XCTestCase {
             let result = try sut.run(arguments)
 
             XCTAssertEqual(result.status, 64, "\(arguments): \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains(named), "\(arguments): the message says '\(named)': \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains(named),
+                "\(arguments): the message says '\(named)': \(result.standardError)")
             XCTAssertEqual(result.standardOutput, "", "\(arguments): nothing on standard output")
         }
     }

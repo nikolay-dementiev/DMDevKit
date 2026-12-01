@@ -20,7 +20,7 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
         XCTAssertEqual(passed, Self.cases, "no case is lost")
     }
 
-    func test_theSelfTestTakesNoArgument() throws {
+    func test_selfTest_givenAnArgument_isRefused() throws {
         let sut = try makeSUT()
 
         for arguments in [["--self-test", "more"], ["--expect", "lint", "--self-test"]] {
@@ -167,8 +167,9 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
         }
     }
 
-    private func assertSelfTestFails(_ old: String, _ new: String, failingCase: String, file: StaticString = #filePath,
-        line: UInt = #line) throws {
+    private func assertSelfTestFails(
+        _ old: String, _ new: String, failingCase: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let sut = try makeSUT()
         try sut.rewrite(old, new, file: file, line: line)
 

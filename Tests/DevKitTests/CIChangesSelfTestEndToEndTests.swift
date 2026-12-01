@@ -24,7 +24,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
         XCTAssertEqual(swift.standardOutput, shell.standardOutput, "the same cases both ways")
     }
 
-    func test_theSelfTestTakesNoArgument() throws {
+    func test_selfTest_givenAnArgument_isRefused() throws {
         let sut = try makeSUT()
 
         let result = try sut.fixture.capture(sut.runScript.path, ["ci-changes", "--self-test", "more"], in: sut.repository,
@@ -120,8 +120,9 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
         }
     }
 
-    private func assertSelfTestFails(_ old: String, _ new: String, failingCase: String, file: StaticString = #filePath,
-        line: UInt = #line) throws {
+    private func assertSelfTestFails(
+        _ old: String, _ new: String, failingCase: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let sut = try makeSUT()
         try sut.rewrite(old, new, file: file, line: line)
 

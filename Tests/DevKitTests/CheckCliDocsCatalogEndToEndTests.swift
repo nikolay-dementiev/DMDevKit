@@ -57,7 +57,7 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
         try assertFindings(sut, ["the example names an unknown command 'mytool walk'"])
     }
 
-    func test_theSectionLinksTheLocalReferenceToo() throws {
+    func test_theSection_linksTheLocalReferenceToo() throws {
         let sut = try makeSUT()
         try sut.base.replaceInReadme("(Documentation/CLI.md)", "(Other.md)")
 
@@ -209,8 +209,9 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
         }
     }
 
-    private func assertFindings(_ sut: SUT, _ findings: [String], file: StaticString = #filePath,
-        line: UInt = #line) throws {
+    private func assertFindings(
+        _ sut: SUT, _ findings: [String], file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let result = try sut.base.run()
 
         XCTAssertEqual(result.status, 1, "a finding is status 1: \(result.standardError)", file: file, line: line)

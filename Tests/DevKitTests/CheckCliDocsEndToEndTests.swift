@@ -127,31 +127,32 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
     }
 
     func test_whatCannotBeChecked_isStatus2() throws {
-        let cases: [(String, String?, String)] = [
-            ("README.md", nil, "README.md"),
-            ("README.md", "# Lib\n", "<!-- cli:begin -->"),
-            ("README.md", Self.readme + Self.sectionEnd, "<!-- cli:end -->"),
-            ("README.md", Self.sectionEnd + "<!-- cli:begin -->\n", "<!-- cli:begin -->"),
-            ("devkit.conf", nil, "WRAPPERS"),
-            ("devkit.conf", "DEVKIT_CONF_VERSION=1\n", "WRAPPERS"),
-            ("devkit.conf", Self.conf(wrappers: "lint"), "WRAPPERS entry 'lint'"),
-            ("devkit.conf", Self.conf(wrappers: "other.sh"), "no command 'other'"),
-            ("devkit.conf", "DEVKIT_CONF_VERSION=1\nBOGUS=1\n", "BOGUS")
+        let cases = [
+            Unchecked("README.md", nil, "README.md"),
+            Unchecked("README.md", "# Lib\n", "<!-- cli:begin -->"),
+            Unchecked("README.md", Self.readme + Self.sectionEnd, "<!-- cli:end -->"),
+            Unchecked("README.md", Self.sectionEnd + "<!-- cli:begin -->\n", "<!-- cli:begin -->"),
+            Unchecked("devkit.conf", nil, "WRAPPERS"),
+            Unchecked("devkit.conf", "DEVKIT_CONF_VERSION=1\n", "WRAPPERS"),
+            Unchecked("devkit.conf", Self.conf(wrappers: "lint"), "WRAPPERS entry 'lint'"),
+            Unchecked("devkit.conf", Self.conf(wrappers: "other.sh"), "no command 'other'"),
+            Unchecked("devkit.conf", "DEVKIT_CONF_VERSION=1\nBOGUS=1\n", "BOGUS")
         ]
 
-        for (file, content, named) in cases {
+        for item in cases {
             let sut = try makeSUT()
-            if let content {
-                try sut.write(file, content)
+            if let content = item.content {
+                try sut.write(item.file, content)
             } else {
-                try FileManager.default.removeItem(at: sut.repository.appendingPathComponent(file))
+                try FileManager.default.removeItem(at: sut.repository.appendingPathComponent(item.file))
             }
 
             let result = try sut.run()
 
-            XCTAssertEqual(result.status, 2, "\(file) \(named): \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains(named), "the message names '\(named)': \(result.standardError)")
-            XCTAssertEqual(result.standardOutput, "", "\(named): no verdict")
+            XCTAssertEqual(result.status, 2, "\(item.file) \(item.named): \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains(item.named),
+                "the message names '\(item.named)': \(result.standardError)")
+            XCTAssertEqual(result.standardOutput, "", "\(item.named): no verdict")
         }
     }
 
@@ -214,6 +215,19 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// A repository that cannot be checked: one file replaced, or removed when there is no content.
+    private struct Unchecked {
+        let file: String
+        let content: String?
+        let named: String
+
+        init(_ file: String, _ content: String?, _ named: String) {
+            self.file = file
+            self.content = content
+            self.named = named
+        }
+    }
+
     struct SUT {
         let fixture: EndToEndFixture
         let repository: URL
@@ -238,8 +252,9 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
         }
     }
 
-    private func assertFindings(_ sut: SUT, _ findings: [String], file: StaticString = #filePath,
-        line: UInt = #line) throws {
+    private func assertFindings(
+        _ sut: SUT, _ findings: [String], file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let result = try sut.run()
 
         XCTAssertEqual(result.status, 1, "a finding is status 1: \(result.standardError)", file: file, line: line)
