@@ -1,58 +1,20 @@
 import XCTest
 import Foundation
 
-/// What `devkit check-cli-docs` reads as a comment and as a command: only what GitHub hides is left out, and a script
-/// path behind a command is its argument.
+/// What `devkit check-cli-docs` reads as a comment and as a command: a comment must end on its line, and a script path
+/// behind a command is its argument.
 final class CheckCliDocsReadingEndToEndTests: XCTestCase {
     private static let unknown = "\n```sh\ndevkit nothing\n```\n\n"
     private static let noSuchCommand = "unknown command 'devkit nothing'"
     private static let end = CheckCliDocsEndToEndTests.sectionEnd
-    private static let leftOpen = "a comment that does not end on its line must start at the margin"
+    private static let leftOpen = "a comment must end on its line"
 
-    func test_anOpenerThatStartsNoLine_hidesNothing() throws {
-        for opener in ["Type <!-- to open a comment.", "Type \\<!-- here.", "-<!-- open"] {
-            let sut = try makeSUT()
-            try sut.replaceInReadme(Self.end, opener + "\n" + Self.unknown + "A --> B\n" + Self.end)
-
-            let result = try sut.run()
-
-            XCTAssertEqual(result.status, 1, "'\(opener)': the block is read: \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains(Self.noSuchCommand), "'\(opener)': \(result.standardError)")
-            XCTAssertFalse(result.standardError.contains(Self.leftOpen), "'\(opener)': it opens behind text")
-        }
-    }
-
-    func test_anOpenerBeforeTheSection_leavesTheMarkers() throws {
-        let begin = "<!-- cli:begin -->\n"
-        let lines = ["Comments start with <!-- in HTML.", "    <!-- open", "- <!-- open", "\\<!-- escaped",
-            "<!-- a ` b --> see `x`"]
-        for line in lines {
-            let sut = try makeSUT()
-            try sut.replaceInReadme(begin, line + "\n\n" + begin)
-
-            let result = try sut.run()
-
-            XCTAssertEqual(result.status, 0, "'\(line)': the section is found: \(result.standardError)")
-        }
-    }
-
-    /// GitHub may or may not hide the lines behind such a comment, so the line that opens it is named.
-    func test_anOpenCommentBehindTheMarkersOfAListOrAQuote_isAFindingThatNamesItsLine() throws {
-        let entry = CheckCliDocsEndToEndTests.lintEntry
-        let finding = "README.md line \(try lineNumber(of: entry)): \(Self.leftOpen)"
-        for marker in ["- ", "* ", "+ ", "1. ", "1) ", "> ", ">", "> - "] {
-            let sut = try makeSUT()
-            try sut.replaceInReadme(entry, marker + "<!--\n" + entry + "  -->\n")
-
-            let result = try sut.run()
-
-            XCTAssertEqual(result.status, 1, "'\(marker)': \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains(finding), "'\(marker)': \(result.standardError)")
-        }
-    }
-
-    func test_anOpenCommentThatGitHubShows_isAFinding_andWhatFollowsIsRead() throws {
-        let snippets = [("> ```html\n> <!--\n> ```\n", 1), ("Text.\n\n    - <!--\n", 2), ("Text.\n\n    > <!--\n", 2),
+    /// Where GitHub ends such a comment depends on Markdown, so the line is named and nothing behind it is left out.
+    func test_aCommentLeftOpenOnItsLine_isAFinding_andHidesNothing() throws {
+        let snippets = [("<!--\n", 0), ("<!-- cli:run\n", 0), ("Type <!-- to open a comment.\n", 0),
+            ("Type \\<!-- here.\n", 0), ("-<!-- open\n", 0), ("<!-- a --> <!-- b\n", 0), ("<!--\na --> <!-- b\n", 1),
+            ("<p><!--\n", 0), ("<div>\nold: <!--\n", 1), ("<!--\n--> ```text\n```sh\ndevkit nothing\n```\n", 0),
+            ("> ```html\n> <!--\n> ```\n", 1), ("Text.\n\n    - <!--\n", 2), ("Text.\n\n    > <!--\n", 2),
             ("Text.\n\n\t- <!--\n", 2), ("Text.\n\n    <!--\n", 2), ("-     <!--\n", 0), (">     <!--\n", 0),
             ("Steps\n2. <!--\n", 1)]
         for (snippet, offset) in snippets {
@@ -68,7 +30,21 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
         }
     }
 
-    func test_anOpenCommentOnAnIndentedLineOfAListItem_isAFinding() throws {
+    func test_aCommentAroundAnEntry_isAFindingThatNamesItsLine() throws {
+        let entry = CheckCliDocsEndToEndTests.lintEntry
+        let finding = "README.md line \(try lineNumber(of: entry)): \(Self.leftOpen)"
+        for marker in ["", "- ", "* ", "+ ", "1. ", "1) ", "> ", ">", "> - "] {
+            let sut = try makeSUT()
+            try sut.replaceInReadme(entry, marker + "<!--\n" + entry + "  -->\n")
+
+            let result = try sut.run()
+
+            XCTAssertEqual(result.status, 1, "'\(marker)': \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains(finding), "'\(marker)': \(result.standardError)")
+        }
+    }
+
+    func test_aCommentOnAnIndentedLineOfAListItem_isAFinding() throws {
         let sut = try makeSUT()
         let entry = CheckCliDocsEndToEndTests.lintEntry
         let indented = entry.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
@@ -82,51 +58,56 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
         XCTAssertTrue(result.standardError.contains(finding), "the line is named: \(result.standardError)")
     }
 
-    func test_aCommentLeftOpenBehindAnotherComment_isAFinding_andHidesNothing() throws {
-        let openers = [("<!-- a --> <!-- b\n", 0), ("<!--\na --> <!-- b\n", 1), ("<!--\n<!-- a --> <!-- b\n", 1)]
-        for (opener, offset) in openers {
+    func test_aCommentLeftOpenBeforeTheSection_isAFinding() throws {
+        let begin = "<!-- cli:begin -->\n"
+        let finding = "README.md line \(try lineNumber(of: begin)): \(Self.leftOpen)"
+        for text in ["Comments start with <!-- in HTML.", "    <!-- open", "- <!-- open", " <!--\n```x\n-->\n```"] {
             let sut = try makeSUT()
-            try sut.replaceInReadme(Self.end, opener + Self.unknown + "A --> B\n" + Self.end)
-            let finding = "README.md line \(try lineNumber(of: Self.end) + offset): \(Self.leftOpen)"
+            try sut.replaceInReadme(begin, text + "\n\n" + begin)
 
             let result = try sut.run()
 
-            XCTAssertEqual(result.status, 1, "'\(opener)': \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains(finding), "'\(opener)': \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains(Self.noSuchCommand), "'\(opener)': \(result.standardError)")
+            XCTAssertEqual(result.status, 1, "'\(text)': \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains(finding), "'\(text)': \(result.standardError)")
         }
     }
 
-    func test_aCommentThatStartsAtTheMargin_mayGoOnOverSeveralLines() throws {
+    func test_aCommentLeftOpenBehindTheSection_isAFinding() throws {
         let sut = try makeSUT()
-        try sut.replaceInReadme(Self.end, "<!--\n" + Self.unknown + "-->\n" + Self.end)
+        try sut.replaceInReadme(Self.end, Self.end + "<!-- open\n")
+        let finding = "README.md line \(try lineNumber(of: Self.end) + 1): \(Self.leftOpen)"
 
         let result = try sut.run()
 
-        XCTAssertEqual(result.status, 0, "the block is hidden and nothing is named: \(result.standardError)")
+        XCTAssertEqual(result.status, 1, "the whole README is read: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains(finding), "the line is named: \(result.standardError)")
     }
 
-    func test_aCommentThatEndsOnItsLine_isNoFinding() throws {
-        for line in ["- <!-- a -->", "    <!-- a -->", "> <!-- a --> text", "  1. <!-- a --> <!-- b -->"] {
+    func test_aCommentThatEndsOnItsLine_orStandsInCode_isNoFinding() throws {
+        let texts = ["- <!-- a -->", "    <!-- a -->", "> <!-- a --> text", "  1. <!-- a --> <!-- b -->",
+            "<!-- a ` b --> see `x`", "Use `<!--` to open.", "<!-->", "```text\n<!--\n```"]
+        for text in texts {
             let sut = try makeSUT()
-            try sut.replaceInReadme(Self.end, line + "\n" + Self.end)
+            try sut.replaceInReadme(Self.end, text + "\n" + Self.end)
 
             let result = try sut.run()
 
-            XCTAssertEqual(result.status, 0, "'\(line)': \(result.standardError)")
+            XCTAssertEqual(result.status, 0, "'\(text)': \(result.standardError)")
         }
     }
 
-    func test_anOpenCommentBehindBlanksInTheReference_isAFinding() throws {
-        let sut = try makeSUT()
-        try sut.replaceInReadme(CheckCliDocsEndToEndTests.reference, "Documentation/CLI.md")
-        try sut.write("Documentation/CLI.md", "### lint\n\n### count-tests\n\n  <!--\n")
+    func test_aCommentLeftOpenInTheReference_isAFinding() throws {
+        for (text, line) in [("  <!--", 5), ("<!--", 5), ("<!-- cli:run", 5), ("<div>\nold: <!--", 6)] {
+            let sut = try makeSUT()
+            try sut.replaceInReadme(CheckCliDocsEndToEndTests.reference, "Documentation/CLI.md")
+            try sut.write("Documentation/CLI.md", "### lint\n\n### count-tests\n\n" + text + "\n")
 
-        let result = try sut.run(["--expect", "lint", "count-tests"])
+            let result = try sut.run(["--expect", "lint", "count-tests"])
 
-        XCTAssertEqual(result.status, 1, "a heading may be hidden: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("Documentation/CLI.md line 5: \(Self.leftOpen)"),
-            "the line of the reference is named: \(result.standardError)")
+            XCTAssertEqual(result.status, 1, "'\(text)': \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("Documentation/CLI.md line \(line): \(Self.leftOpen)"),
+                "'\(text)': \(result.standardError)")
+        }
     }
 
     func test_aBacktickInAClosedComment_doesNotHideWhatFollows() throws {
@@ -139,19 +120,7 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
         XCTAssertTrue(result.standardError.contains(Self.noSuchCommand), "the block is read: \(result.standardError)")
     }
 
-    func test_aCommentThatOnlyNamesTheMark_hidesWhatItEncloses() throws {
-        let sut = try makeSUT()
-        let entry = CheckCliDocsEndToEndTests.lintEntry
-        try sut.replaceInReadme(entry, "<!-- a `<!-- cli:run` b\n" + entry + "-->\n")
-
-        let result = try sut.run()
-
-        XCTAssertEqual(result.status, 1, "the entry is hidden: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("no entry for 'devkit lint'"),
-            "the hidden entry counts for nothing: \(result.standardError)")
-    }
-
-    func test_aLinkInACommentWithinAParagraph_isNoLink() throws {
+    func test_aLinkBetweenTheLinesOfAComment_isNotHidden() throws {
         let sut = try makeSUT()
         try sut.replaceInReadme("/blob/main/", "/blob/0.7.0/")
         let old = "Text <!-- old\n[old](\(CheckCliDocsEndToEndTests.reference)) --> goes on.\n"
@@ -159,9 +128,9 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
 
         let result = try sut.run()
 
-        XCTAssertEqual(result.status, 1, "a hidden link is no link: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("the section does not link"),
-            "the finding names the link: \(result.standardError)")
+        XCTAssertEqual(result.status, 1, "the comment is a finding: \(result.standardError)")
+        XCTAssertFalse(result.standardError.contains("the section does not link"),
+            "nothing is hidden across lines: \(result.standardError)")
     }
 
     func test_aLinkBehindAnEscapedOpener_isALink() throws {

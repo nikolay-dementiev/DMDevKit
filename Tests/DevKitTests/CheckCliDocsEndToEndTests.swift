@@ -123,18 +123,18 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 0, "the markers behind the line are read: \(result.standardError)")
     }
 
-    func test_whatStandsInAComment_documentsNothing() throws {
-        let hidden = try makeSUT()
-        try hidden.replaceInReadme(Self.lintEntry, "<!--\n" + Self.lintEntry + "-->\n")
+    func test_aCommentHidesTheTextOfItsLine_andOneOverSeveralLinesIsAFinding() throws {
         let unlinked = try makeSUT()
         try unlinked.replaceInReadme("/blob/main/", "/blob/0.7.0/")
         try unlinked.replaceInReadme(Self.sectionEnd, "<!-- [old](\(Self.reference)) -->\n" + Self.sectionEnd)
+        let around = try makeSUT()
+        try around.replaceInReadme(Self.lintEntry, "<!--\n" + Self.lintEntry + "-->\n")
         let heading = try makeSUT()
         try heading.replaceInReadme(Self.reference, "Documentation/CLI.md")
-        try heading.write("Documentation/CLI.md", "### lint\n\n<!-- old\n### count-tests\n-->\n")
+        try heading.write("Documentation/CLI.md", "### lint\n\n<!-- ### count-tests -->\n")
 
-        try assertFindings(hidden, ["no entry for 'devkit lint'"])
         try assertFindings(unlinked, ["the section does not link " + Self.reference])
+        try assertFindings(around, ["a comment must end on its line"])
         let result = try heading.run(["--expect", "lint", "count-tests"])
         XCTAssertTrue(result.standardError.contains("no heading '### count-tests'"),
             "a heading in a comment: \(result.standardError)")

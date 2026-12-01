@@ -87,7 +87,7 @@ def library_cases():
             "unknown command 'devkit nothing'"),
         ("a command beside the marks of the shell is read", END, "```sh\nX=$(devkit nothing); true\n```\n" + END,
             "unknown command 'devkit nothing'"),
-        ("an entry inside a comment documents nothing", LINT, "<!--\n" + LINT + "-->\n", "no entry for 'devkit lint'"),
+        ("a comment around an entry is named", LINT, "<!--\n" + LINT + "-->\n", "a comment must end on its line"),
     ]
     cases = [
         ("a section that lists every wrapper passes", LIBRARY, [], 0, "all 2 commands are documented.", None),
@@ -102,7 +102,7 @@ def library_cases():
         "all 2 commands are documented.", None))
     cases += [
         ("an open comment behind a list marker is named", readme(LINT, "- <!--\n" + LINT + "-->\n"), [], 1,
-            "must start at the margin", None),
+            "a comment must end on its line", None),
         ("an opener in the middle of a line hides nothing",
             readme(END, "Type <!-- here.\n\n```sh\ndevkit nothing\n```\n\n-->\n" + END), [], 1,
             "unknown command 'devkit nothing'", None),
