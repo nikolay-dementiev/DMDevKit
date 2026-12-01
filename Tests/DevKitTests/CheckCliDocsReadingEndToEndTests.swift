@@ -9,7 +9,7 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
     private static let end = CheckCliDocsEndToEndTests.sectionEnd
 
     func test_anOpenerThatStartsNoLine_hidesNothing() throws {
-        for opener in ["Type <!-- to open a comment.", "    <!-- open", "Type \\<!-- here."] {
+        for opener in ["Type <!-- to open a comment.", "    <!-- open", "Type \\<!-- here.", "-<!-- open"] {
             let sut = try makeSUT()
             try sut.replaceInReadme(Self.end, opener + "\n" + Self.unknown + "A --> B\n" + Self.end)
 
@@ -29,6 +29,21 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
             let result = try sut.run()
 
             XCTAssertEqual(result.status, 0, "'\(line)': the section is found: \(result.standardError)")
+        }
+    }
+
+    func test_aCommentBehindTheMarkersOfAListOrAQuote_hidesWhatItEncloses() throws {
+        let entry = CheckCliDocsEndToEndTests.lintEntry
+        for marker in ["- ", "* ", "+ ", "1. ", "1) ", "> ", "> - ", "    - "] {
+            let sut = try makeSUT()
+            let closer = marker.hasPrefix(">") ? "> -->\n" : "  -->\n"
+            try sut.replaceInReadme(entry, marker + "<!--\n" + entry + closer)
+
+            let result = try sut.run()
+
+            XCTAssertEqual(result.status, 1, "'\(marker)': the entry is hidden: \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("no entry for 'devkit lint'"),
+                "'\(marker)': \(result.standardError)")
         }
     }
 
@@ -96,6 +111,19 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 1, "a second command of the line: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains(Self.noSuchCommand),
             "the second command is read: \(result.standardError)")
+    }
+
+    /// Only the first block of an entry is its command line; a later block is an example like any other.
+    func test_aScriptPathBehindACommand_inALaterBlockOfAnEntry_isACommand() throws {
+        let sut = try makeSUT()
+        let first = "Scripts/lint.sh\n```\n"
+        try sut.replaceInReadme(first, first + "\n```sh\nScripts/lint.sh Scripts/nothing.sh\n```\n")
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 1, "the second block is read in full: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains(Self.noSuchCommand),
+            "the script path is a command there: \(result.standardError)")
     }
 
     func test_anUnknownCommandOnBothLinesOfAnEntry_isNamedOnce() throws {

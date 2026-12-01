@@ -101,6 +101,8 @@ def library_cases():
     cases.append(("a line that starts with inline code opens no code block", readme(END, "```x``` runs.\n" + END), [], 0,
         "all 2 commands are documented.", None))
     cases += [
+        ("a comment behind a list marker hides its entry", readme(LINT, "- <!--\n" + LINT + "-->\n"), [], 1,
+            "no entry for 'devkit lint'", None),
         ("an opener in the middle of a line hides nothing",
             readme(END, "Type <!-- here.\n\n```sh\ndevkit nothing\n```\n\n-->\n" + END), [], 1,
             "unknown command 'devkit nothing'", None),
