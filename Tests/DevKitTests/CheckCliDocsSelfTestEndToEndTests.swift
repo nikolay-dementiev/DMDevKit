@@ -113,7 +113,7 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
     }
 
     func test_dismissingAMarkOutsideAnEntry_failsTheSelfTest() throws {
-        try assertSelfTestFails("local, catalog, root, bool(marks))", "local, catalog, root, False)",
+        try assertSelfTestFails("local, catalog, root, bool(marks or left_open))", "local, catalog, root, False)",
             failingCase: "a mark outside an entry is named, and nothing runs")
     }
 

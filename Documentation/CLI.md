@@ -324,17 +324,20 @@ devkit check-cli-docs --self-test
   command is its argument.
 - **Comments.** The check reads `README.md` and the local reference as plain lines and does not parse Markdown. Outside
   code blocks a comment must end on its line: a `<!--` outside inline code that is not closed there is a finding,
-  wherever it stands in a file that the check reads. A comment that ends on its line hides its own text.
+  wherever it stands in a file that the check reads. A comment that ends on its line stays part of that line: a link
+  inside it does not count, a `</details>` inside it still ends an entry, and a heading with a comment behind it is not
+  that heading.
 - **Limits.** Without a Markdown parser the check and GitHub can differ. A line that GitHub shows as indented code, or
   keeps inside HTML such as `<pre>`, is read like any other, headings and entries too. A code fence counts at any
   indent, and one behind the marker of a list or of a quote is not seen. Inline code is recognised inside HTML too, and
-  is not recognised when it goes over lines.
+  from one cell of a table to another. Code that goes over lines is recognised where links are looked for, within a
+  paragraph, and not where open comments and marks are.
 - **Marked examples.** In an entry of a local command, a line `<!-- cli:run -->` makes the check run the second line from
   the repository root, split into words without a shell, with a limit of 600 seconds, and compare what it prints with the
   `json` block, all but `tool.version`. The line must start with the words of `CLI_CATALOG` without `--help` and
   `--json`. A line that looks like the mark and is not exactly it inside an entry is a finding, and when one mark may not
-  run, none runs. A line that cannot be started, does not end in time or is ended by a signal is a finding; its exit
-  status is not judged otherwise.
+  run, none runs; none runs either while a comment of `README.md` is left open. A line that cannot be started, does not
+  end in time or is ended by a signal is a finding; its exit status is not judged otherwise.
 - **Trust.** `devkit.conf` is shell code, and `CLI_CATALOG` and the marked lines are commands that run with the rights of
   the job. Run the check only on changes that you would run as code; in CI, give its job no secrets and a token that can
   only read.

@@ -24,9 +24,10 @@
 # in Documentation/CLI.md. A line `<!-- cli:run -->` in such an entry makes the check run its second
 # line from the repository root, split into words without a shell, and compare what it prints with the
 # json block, all but tool.version. The line must start with the words of CLI_CATALOG without --help
-# and --json, and nothing runs when one mark may not run. The catalog command and each marked line
-# have 600 seconds. devkit.conf is shell code and these are commands that run with the rights of the
-# caller: run the check only on changes that you would run as code, in a job with no secrets.
+# and --json. Nothing runs when one mark may not run, or while a comment of README.md is left open.
+# The catalog command and each marked line have 600 seconds. devkit.conf is shell code and these are
+# commands that run with the rights of the caller: run the check only on changes that you would run
+# as code, in a job with no secrets.
 #
 # A finding is: a command with no entry, an entry for another command, a second entry, an entry of
 # another shape, an sh example in the section (inside an entry too) or in that reference that names a
@@ -37,7 +38,7 @@
 # status is not judged otherwise). A command inside a quoted text is not read, and in the first block of
 # an entry a script path behind a command is its argument. The files are read as plain lines, without
 # parsing Markdown (Documentation/CLI.md of DMDevKit names the limits): outside code blocks a comment
-# that does not end on its line is a finding, and one that does hides its own text.
+# that does not end on its line is a finding, and a link inside one that does is not counted.
 #
 # Needs python3. Exit codes: 0 all documented; 1 each finding is named on standard error; 2 wrong
 # usage, a devkit.conf that is refused or has a command that fails, no README.md or no markers, no

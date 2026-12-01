@@ -22,11 +22,12 @@ RUN_TIMEOUT = 600
 REFERENCE_OF_DEVKIT = "https://github.com/nikolay-dementiev/DMDevKit/blob/main/Documentation/CLI.md"
 # A backtick in what follows backticks makes the line inline code, not a fence.
 FENCE = re.compile(r"(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
-# A backslash escape, a comment on one line, or backticks up to the same backticks: the one that starts first wins.
-SPANS = re.compile(r"(\\.|<!--.*?-->)|(`+).*?\2")
+# A backslash escape or a comment on one line (<!--> is a whole one), or a run of backticks and what follows it up to
+# a run of the same length: the one that starts first wins. A run without such a partner is text.
+SPANS = re.compile(r"(\\.|<!--(?:-?>|.*?-->))|(`+)(?!`)(.*?(?<!`)\2(?!`))?")
 # Where a link is looked for, in the lines of a paragraph: inline code may go over them, a comment hides only what
 # stands on its own line.
-HIDDEN = re.compile(r"(\\.)|(`+)(?:(?!\n\n)[\s\S])*?\2|<!--.*?-->")
+HIDDEN = re.compile(r"(\\.)|(`+)(?!`)((?:(?!\n\n)[\s\S])*?(?<!`)\2(?!`))?|<!--(?:-?>|.*?-->)")
 LEFT_OPEN = "a comment must end on its line: close it there, or put the text in backticks"
 SHELL_MARKS = "();<>|&"
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
@@ -55,9 +56,18 @@ def read(path):
         raise Refused(f"{path.name} cannot be read: {error}")
 
 
+def hide(pattern, text):
+    """The text with a NUL for each match of the pattern that hides something, so that what stands around it does not
+    join. An escape, a run of backticks without a partner and a comment that SPANS keeps stay as they are."""
+    def replace(found):
+        unpaired = found.group(2) and found.group(3) is None
+        return found.group(0) if found.group(1) or unpaired else "\0"
+    return pattern.sub(replace, text)
+
+
 def bare(line):
     """The line without its inline code, where a comment or a mark is only named."""
-    return SPANS.sub(lambda found: found.group(1) or "", line)
+    return hide(SPANS, line)
 
 
 def open_comment(line):
@@ -259,7 +269,7 @@ def check_reference(root, headings, known):
 
 def links(prose, target):
     """Whether the prose has a Markdown link to the target, with or without an anchor."""
-    shown = HIDDEN.sub(lambda found: found.group(1) or "", prose)
+    shown = hide(HIDDEN, prose)
     return re.search(r"\]\((\./)?" + re.escape(target) + r"(#[^)\s]*)?\)", shown) is not None
 
 
@@ -311,8 +321,9 @@ def comparable(value):
     return json.dumps(value, sort_keys=True)
 
 
-def run_marked(entries, local, catalog, root, misplaced):
-    """The findings of the marked entries. No line runs unless every marked one may."""
+def run_marked(entries, local, catalog, root, held):
+    """The findings of the marked entries. No line runs unless every marked one may, and none while the README is held
+    back: a mark of it is not read, or a comment of it is left open and may hide an entry."""
     findings, ready = [], []
     prefix = [word for word in catalog if word not in ("--help", "--json")]
     for entry in (entry for entry in entries if entry.marked):
@@ -325,7 +336,7 @@ def run_marked(entries, local, catalog, root, misplaced):
             findings.append(f"{where} is marked cli:run, so its second line must start with: {' '.join(prefix)}")
         else:
             ready.append((where, entry))
-    if findings or misplaced:
+    if findings or held:
         return findings
     for where, entry in ready:
         try:
@@ -390,7 +401,7 @@ def check(options):
             findings.append(f"README.md line {line}: a second entry for '{label}'")
         seen.add(command)
     findings += [f"README.md: no entry for '{' '.join(command)}'" for command in expected if command not in seen]
-    findings += run_marked(entries, local, catalog, root, bool(marks))
+    findings += run_marked(entries, local, catalog, root, bool(marks or left_open))
     # With --expect the commands are documented here. In a library DMDevKit documents the wrappers, and the
     # commands of its own tool are here.
     headings = [name for _, name in expected] if options.expect else [" ".join(command) for command in local]
