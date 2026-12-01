@@ -17,17 +17,36 @@
 # COCOAPODS="none", which says that the repository has no pod (check-release reads it); a relative
 # PODSPEC is relative to $DEVKIT_REPO_ROOT. Status 2 and a line on standard error when the file is
 # missing, has no DEVKIT_CONF_VERSION=1, sets another name, sets a name with the wrong kind, or
-# changes one of the four DEVKIT_* paths that devkit gave.
+# changes one of the four DEVKIT_* paths that devkit gave. The same for a line with a blank beside
+# the '=' of an assignment (MODULE = "x"): the shell reads it as a command, and what follows differs
+# between versions of bash, so the line is named and the file is not run.
 #
 # Limits: a name that already exists in the caller's shell (PATH, a variable of the calling script) is
-# not found by the snapshot of the names, so a file can change it without an error. A command of the
-# file that fails does not stop the load (errexit is off while it is sourced); the checks above still
-# run on what it set.
+# not found by the snapshot of the names, so a file can change it without an error. The check for
+# blanks reads lines, not shell syntax: a line of a multi-line string or here-document, or of an
+# unquoted multi-line array, that looks like such an assignment is refused too. Any other command of
+# the file that fails is not reliably reported: the bash of macOS ends the load of a caller under
+# errexit with the status of that command, and newer versions can go on and run the checks above on
+# what the file set.
 
 _DEVKIT_CONF_SCALARS="MODULE SOURCE_DIR RULES FIXTURE_DIR LIBRARY_EVOLUTION PODSPEC FROZEN_POD_VERSION COCOAPODS"
 _DEVKIT_CONF_ARRAYS="SWIFT_FLAGS DEPENDENCIES PREPARE WRAPPERS"
 # Names of the function below and the shell's own, which a snapshot of the variables can differ in.
 _DEVKIT_CONF_INTERNAL=" conf name before after kind root0 res0 conf0 work0 _ OLDPWD PIPESTATUS LINENO RANDOM SECONDS FUNCNAME "
+
+# $1 is the file. A line that starts with a name and has a blank before '=' or '+=', or a blank after
+# it with a word behind, is not an assignment. An empty value before a comment or ';' is one.
+_devkit_conf_refuse_spaced_assignment() {
+    local match="" status=0
+    match="$(LC_ALL=C grep -n -m 1 -E \
+        '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*([[:space:]]+[+]?=|[+]?=[[:space:]]+[^[:space:]#;&|>])' -- "$1")" || status=$?
+    case "$status" in
+        1) return 0 ;;
+        0) echo "devkit-conf: $1 line ${match%%:*}: no blank may stand beside the '=' of an assignment" >&2 ;;
+        *) echo "devkit-conf: $1 could not be checked (grep status $status)" >&2 ;;
+    esac
+    return 2
+}
 
 devkit_conf_load() {
     # The loops below split on blanks whatever the caller set IFS to.
@@ -41,6 +60,7 @@ devkit_conf_load() {
         echo "devkit-conf: $conf is missing or not readable" >&2
         return 2
     fi
+    _devkit_conf_refuse_spaced_assignment "$conf" || return 2
     for name in $_DEVKIT_CONF_SCALARS $_DEVKIT_CONF_ARRAYS DEVKIT_CONF_VERSION; do
         unset "$name"
     done
