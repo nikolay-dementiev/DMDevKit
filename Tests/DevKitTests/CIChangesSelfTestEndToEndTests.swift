@@ -1,0 +1,136 @@
+import XCTest
+import Foundation
+
+/// `ci-changes --self-test` is the proof of the decisions that runs wherever the script runs, with devkit or through
+/// `run.sh`. Each mutant changes one decision in a copy of the script and expects the self-test of that copy to fail in the
+/// case that names the decision. A control with a comment-only change shows that the copy runs like the original.
+final class CIChangesSelfTestEndToEndTests: XCTestCase {
+    func test_theSelfTest_passes_underDevkitAndThroughRunSh_andCountsItsCases() throws {
+        let sut = try makeSUT()
+        // A devkit.conf of the repository that would be refused: the self-test brings its own repositories.
+        try "BOGUS=1\n".write(to: sut.repository.appendingPathComponent("devkit.conf"), atomically: true, encoding: .utf8)
+
+        let swift = try sut.fixture.capture(sut.devkit.path, ["ci-changes", "--self-test"], in: sut.repository,
+            environment: sut.fixture.shimmedEnvironment(), timeout: 300)
+        let shell = try sut.runSelfTest()
+
+        for (name, result) in [("devkit", swift), ("run.sh", shell)] {
+            XCTAssertEqual(result.status, 0, "\(name): \(result.standardError.prefix(600))")
+            let lines = result.standardOutput.split(separator: "\n")
+            let passed = lines.filter { $0.hasPrefix("ok: ") }.count
+            XCTAssertEqual(lines.last.map(String.init), "ci-changes: all \(passed) cases passed.", "\(name): the last line")
+            XCTAssertEqual(passed, Self.cases, "\(name): no case is lost")
+        }
+        XCTAssertEqual(swift.standardOutput, shell.standardOutput, "the same cases both ways")
+    }
+
+    func test_theSelfTestTakesNoArgument() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.fixture.capture(sut.runScript.path, ["ci-changes", "--self-test", "more"], in: sut.repository,
+            environment: sut.fixture.shimmedEnvironment())
+
+        XCTAssertEqual(result.status, 2, "wrong usage: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("usage: devkit ci-changes"), "the usage is shown: \(result.standardError)")
+    }
+
+    // MARK: - Mutants
+
+    func test_aDiffWithThreeDots_failsTheSelfTest() throws {
+        try assertSelfTestFails("\"$base..HEAD\"", "\"$base...HEAD\"",
+            failingCase: "a forced push of main that drops a source change runs both groups")
+    }
+
+    func test_followingRenames_failsTheSelfTest() throws {
+        try assertSelfTestFails("diff --no-renames ", "diff ",
+            failingCase: "a source file moved into Documentation runs both groups")
+    }
+
+    func test_lettingADocumentRuleBeatADirectoryOfCode_failsTheSelfTest() throws {
+        try assertSelfTestFails("Sources/* | Tests/* |", "Sources/* |",
+            failingCase: "Tests/NOTES.md alone runs both groups")
+    }
+
+    func test_lettingCodeLowerNothing_failsTheSelfTest() throws {
+        try assertSelfTestFails("            *) mode=code ;;", "            *) ;;",
+            failingCase: "a document and a Swift file run both groups")
+    }
+
+    func test_handingAnyBaseToGit_failsTheSelfTest() throws {
+        try assertSelfTestFails("! is_commit_name \"$base\" ||", "false ||",
+            failingCase: "a base that is a branch name runs both groups")
+    }
+
+    func test_filteringEveryPush_failsTheSelfTest() throws {
+        try assertSelfTestFails("[ \"$2\" = refs/heads/main ]", "[ -n \"$2\" ]",
+            failingCase: "a push to refs/tags/v1.2.3 runs both groups")
+    }
+
+    func test_notAskingForTheNeedsLine_failsTheSelfTest() throws {
+        try assertSelfTestFails("for want in \"    needs: changes\" ", "for want in ",
+            failingCase: "a job without its needs line is found")
+    }
+
+    /// The control: a copy that differs from the script only by a comment passes, so a mutant fails because of its mutation.
+    func test_aCopyChangedOnlyByAComment_stillPassesTheSelfTest() throws {
+        let sut = try makeSUT()
+        try sut.rewrite("set -euo pipefail\n", "set -euo pipefail\n# a comment that changes nothing\n")
+
+        let result = try sut.runSelfTest()
+
+        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(300))")
+    }
+
+    // MARK: - Helpers
+
+    private static let cases = 0
+
+    private struct SUT {
+        let fixture: EndToEndFixture
+        let repository: URL
+        let devkit: URL
+        /// A copy of the resource folder, which a test can change.
+        let resources: URL
+        var runScript: URL { resources.appendingPathComponent("run.sh") }
+
+        func runSelfTest() throws -> Captured {
+            try fixture.capture(runScript.path, ["ci-changes", "--self-test"], in: repository,
+                environment: fixture.shimmedEnvironment(), timeout: 300)
+        }
+
+        func rewrite(_ old: String, _ new: String, file: StaticString = #filePath, line: UInt = #line) throws {
+            let script = resources.appendingPathComponent("Scripts/ci-changes.sh")
+            let original = try String(contentsOf: script, encoding: .utf8)
+            XCTAssertEqual(original.components(separatedBy: old).count, 2, "'\(old)' is in the script once",
+                file: file, line: line)
+            try original.replacingOccurrences(of: old, with: new).write(to: script, atomically: false, encoding: .utf8)
+        }
+    }
+
+    private func assertSelfTestFails(_ old: String, _ new: String, failingCase: String, file: StaticString = #filePath,
+        line: UInt = #line) throws {
+        let sut = try makeSUT()
+        try sut.rewrite(old, new, file: file, line: line)
+
+        let result = try sut.runSelfTest()
+
+        XCTAssertEqual(result.status, 1, "the self-test fails: \(result.standardError.prefix(300))", file: file, line: line)
+        XCTAssertTrue(result.standardError.contains("FAIL: \(failingCase)\n"),
+            "the case that names the decision fails: \(result.standardError.prefix(900))", file: file, line: line)
+    }
+
+    private func makeSUT() throws -> SUT {
+        let fixture = try EndToEndFixture()
+        let directory = fixture.directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let resources = directory.appendingPathComponent("resources", isDirectory: true)
+        try FileManager.default.copyItem(at: EndToEndFixture.resourceFolder(for: Self.self).resolvingSymlinksInPath(),
+            to: resources)
+        return SUT(
+            fixture: fixture,
+            repository: try fixture.makeRepository(),
+            devkit: EndToEndFixture.devkitURL(for: Self.self),
+            resources: resources
+        )
+    }
+}
