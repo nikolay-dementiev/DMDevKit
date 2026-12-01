@@ -111,6 +111,177 @@ final class CIChangesEndToEndTests: XCTestCase {
         }
     }
 
+    // MARK: - The diff against the base
+
+    func test_pullRequestAndPushOfMain_filterTheDiffAgainstTheBase() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["README.md": "changed\n"])
+
+        let pullRequest = try sut.run(["pull_request", base, "refs/pull/1/merge"])
+        let push = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(pullRequest.standardOutput, Self.documentsOnly, "pull request: \(pullRequest.standardError)")
+        XCTAssertEqual(push.standardOutput, Self.documentsOnly, "push of main: \(push.standardError)")
+        XCTAssertEqual(push.status, 0, "a decision is status 0")
+        XCTAssertEqual(push.standardError, "Changed paths:\n  | README.md\n", "the log lists what was decided on")
+    }
+
+    func test_aChangeOfTheInertFileAlone_skipsBothGroups_andASourceChangeRunsBoth() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+
+        try sut.change(from: base, [".coderabbit.yaml": "changed\n"])
+        let inert = try sut.run(["push", base, "refs/heads/main"])
+        try sut.change(from: base, ["Sources/Lib/Lib.swift": "let a = 2\n"])
+        let code = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(inert.standardOutput, Self.nothing, "no job reads the inert file: \(inert.standardError)")
+        XCTAssertEqual(code.standardOutput, Self.both, "a source change runs every job: \(code.standardError)")
+    }
+
+    func test_aForcedPushOfMainThatDropsASourceChange_runsBothGroups() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["Sources/Lib/Lib.swift": "let a = 2\n"])
+        let oldTip = try sut.head()
+        try sut.change(from: base, ["README.md": "changed\n"])
+
+        let result = try sut.run(["push", oldTip, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.both,
+            "the trees differ in a source file, though the new branch did not touch it: \(result.standardError)")
+    }
+
+    func test_aSourceFileMovedIntoDocumentation_runsBothGroups() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.git(["checkout", "-q", "-B", "scratch", base])
+        try sut.write("Documentation/keep.md", "text\n")
+        try sut.git(["mv", "Sources/Lib/Lib.swift", "Documentation/Lib.md"])
+        try sut.git(["add", "-A"])
+        try sut.git(["commit", "-q", "-m", "moved"])
+
+        let result = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.both, "the old path of the move is listed: \(result.standardError)")
+    }
+
+    func test_aDocumentWithANonASCIIName_skipsTheHeavyGroup() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["Documentation/R\u{e9}sum\u{e9}.md": "text\n"])
+
+        let result = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.documentsOnly, "the path is not quoted: \(result.standardError)")
+    }
+
+    func test_aPathThatStartsWithTwoColons_isNotAWorkflowCommandInTheLog() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["::notice::x.md": "text\n"])
+
+        let result = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.documentsOnly, "it is a document: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("  | ::notice::x.md\n"), "the path is listed: \(result.standardError)")
+        XCTAssertFalse(result.standardError.split(separator: "\n").contains { $0.drop(while: { $0 == " " }).hasPrefix("::") },
+            "no line of the log starts with ::")
+    }
+
+    func test_aChangedSubmodule_runsBothGroups_evenWhenTheRepositoryAsksToIgnoreIt() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.git(["update-index", "--add", "--cacheinfo", "160000,\(base),Vendor/lib"])
+        try sut.git(["commit", "-q", "-m", "a submodule"])
+        let withSubmodule = try sut.head()
+        try sut.git(["update-index", "--cacheinfo", "160000,\(withSubmodule),Vendor/lib"])
+        try sut.write("README.md", "changed\n")
+        try sut.git(["add", "README.md"])
+        try sut.git(["commit", "-q", "-m", "moved the submodule"])
+        try sut.git(["config", "diff.ignoreSubmodules", "all"])
+
+        let result = try sut.run(["push", withSubmodule, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.both, "the submodule is part of the change: \(result.standardError)")
+    }
+
+    func test_aBaseThatCannotBeUsed_runsBothGroups_andWarns() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        let tree = try sut.revision("HEAD^{tree}")
+        try sut.change(from: base, ["README.md": "changed\n"])
+        let written = sut.fixture.directory.appendingPathComponent("written").path
+        let bases = ["", String(repeating: "0", count: 40), String(repeating: "1", count: 40), "main", "HEAD", tree,
+            String(base.prefix(12)), base.uppercased(), "--output=\(written)"]
+
+        for unusable in bases {
+            let result = try sut.run(["push", unusable, "refs/heads/main"])
+
+            XCTAssertEqual(result.status, 0, "'\(unusable)': falling back is a decision: \(result.standardError)")
+            XCTAssertEqual(result.standardOutput, Self.both, "'\(unusable)' is not a commit this clone can compare")
+            XCTAssertTrue(result.standardError.contains("::warning title=Change filter::"),
+                "'\(unusable)': the log says why every job runs: \(result.standardError)")
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: sut.fixture.directory.path)
+        XCTAssertFalse(files.contains { $0.hasPrefix("written") }, "a base that is an option never reaches git")
+    }
+
+    func test_aChangeThatListsNoPath_runsBothGroups_andWarns() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+
+        let result = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(result.standardOutput, Self.both, "nothing listed is not nothing changed")
+        XCTAssertTrue(result.standardError.contains("::warning title=Change filter::The change lists no path"),
+            "the log says why: \(result.standardError)")
+    }
+
+    func test_aDiffThatFails_runsBothGroups_andWarns() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["README.md": "changed\n"])
+        try sut.fixture.writeShim(named: "git", body: """
+            for argument in "$@"; do [ "$argument" != diff ] || { echo "fatal: no diff today" >&2; exit 128; }; done
+            exec /usr/bin/git "$@"
+            """)
+
+        let result = try sut.run(["push", base, "refs/heads/main"])
+
+        XCTAssertEqual(result.status, 0, "falling back is a decision: \(result.standardError)")
+        XCTAssertEqual(result.standardOutput, Self.both, "a diff that fails proves nothing")
+        XCTAssertTrue(result.standardError.contains("::warning title=Change filter::The diff against the base failed"),
+            "the log says why: \(result.standardError)")
+    }
+
+    func test_anEventThatIsNotFiltered_runsBothGroups_withoutAWarning() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["README.md": "changed\n"])
+        let cases = [("push", "refs/tags/v1.0.0"), ("push", "refs/heads/feature/x"), ("schedule", "refs/heads/main")]
+
+        for (event, ref) in cases {
+            let result = try sut.run([event, base, ref])
+
+            XCTAssertEqual(result.standardOutput, Self.both, "\(event) on \(ref) runs every job")
+            XCTAssertEqual(result.standardError, "", "\(event) on \(ref): that is the rule, not a fallback")
+        }
+    }
+
+    func test_gitVariablesOfTheCaller_doNotAimTheDiffAtAnotherRepository() throws {
+        let sut = try makeSUT()
+        let base = try sut.commitBase()
+        try sut.change(from: base, ["README.md": "changed\n"])
+        let other = try sut.fixture.makeRepository(named: "other")
+
+        let result = try sut.run(["push", base, "refs/heads/main"],
+            adding: ["GIT_DIR": other.appendingPathComponent(".git").path, "GIT_WORK_TREE": other.path])
+
+        XCTAssertEqual(result.standardOutput, Self.documentsOnly, "the repository devkit found is read: \(result.standardError)")
+    }
+
     // MARK: - Helpers
 
     struct SUT {
@@ -132,6 +303,52 @@ final class CIChangesEndToEndTests: XCTestCase {
                 in: repository,
                 environment: fixture.shimmedEnvironment()
             )
+        }
+
+        func git(_ arguments: [String], file: StaticString = #filePath, line: UInt = #line) throws {
+            _ = try gitOutput(arguments, file: file, line: line)
+        }
+
+        @discardableResult
+        func gitOutput(_ arguments: [String], file: StaticString = #filePath, line: UInt = #line) throws -> String {
+            let result = try fixture.capture(
+                "/usr/bin/env",
+                [
+                    "git", "-c", "init.defaultBranch=main", "-c", "user.name=probe", "-c", "user.email=probe@example.invalid",
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"
+                ] + arguments,
+                in: repository
+            )
+            XCTAssertEqual(result.status, 0, "git \(arguments) works: \(result.standardError)", file: file, line: line)
+            return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        func revision(_ name: String) throws -> String {
+            try gitOutput(["rev-parse", name])
+        }
+
+        func head() throws -> String {
+            try revision("HEAD")
+        }
+
+        /// One commit with a source file, a document and the inert file; returns its name.
+        func commitBase() throws -> String {
+            try write("Sources/Lib/Lib.swift", "let a = 1\n")
+            try write("README.md", "text\n")
+            try write(".coderabbit.yaml", "text\n")
+            try git(["add", "-A", "-f"])
+            try git(["commit", "-q", "-m", "base"])
+            return try head()
+        }
+
+        /// HEAD becomes one commit on top of `base` that writes the files.
+        func change(from base: String, _ files: [String: String]) throws {
+            try git(["checkout", "-q", "-B", "scratch", base])
+            for (path, text) in files {
+                try write(path, text)
+            }
+            try git(["add", "-A", "-f"])
+            try git(["commit", "-q", "-m", "change"])
         }
 
         func write(_ path: String, _ text: String) throws {
