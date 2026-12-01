@@ -125,8 +125,9 @@ final class RunScriptEndToEndTests: XCTestCase {
         let sut = try makeSUT()
         try sut.replaceScript("ci-changes.sh", with: "#!/bin/bash\n/usr/bin/env\n")
 
-        let result = try sut.fixture.capture("/bin/bash",
-            ["-c", "ulimit -f 0; exec \"$0\" ci-changes", sut.runScript.path], in: sut.repository,
+        // The output goes through a pipe: the limit would end a script that writes it to a file.
+        let script = "set -o pipefail; (ulimit -f 0; exec \"$0\" ci-changes 2>&1) | cat"
+        let result = try sut.fixture.capture("/bin/bash", ["-c", script, sut.runScript.path], in: sut.repository,
             environment: sut.fixture.shimmedEnvironment(adding: ["BASH_FUNC_probe%%": "() { :; }"]))
 
         XCTAssertEqual(result.status, 0, "the script runs: \(result.standardError)")
