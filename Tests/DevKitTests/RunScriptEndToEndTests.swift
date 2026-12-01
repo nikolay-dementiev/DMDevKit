@@ -104,6 +104,36 @@ final class RunScriptEndToEndTests: XCTestCase {
         XCTAssertEqual(withoutScripts.status, 70, "no scripts beside run.sh: \(withoutScripts.standardError)")
     }
 
+    /// `cd` into an empty name stays where it is, so a folder found with a failing tool would be the caller's.
+    func test_aFailingDirname_neverRunsAScriptOfTheRepository() throws {
+        let sut = try makeSUT()
+        try sut.fixture.writeShim(named: "dirname", body: "exit 1\n")
+        let own = sut.repository.appendingPathComponent("Scripts", isDirectory: true)
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        try "#!/bin/bash\necho of-the-repository\n".write(to: own.appendingPathComponent("ci-changes.sh"), atomically: true,
+            encoding: .utf8)
+
+        let result = try sut.fixture.capture("/bin/bash",
+            ["-c", "echo README.md | \"$0\" ci-changes --classify pull_request ref", sut.runScript.path],
+            in: sut.repository, environment: sut.fixture.shimmedEnvironment())
+
+        XCTAssertEqual(result.standardOutput, "light=run\nheavy=skip\n", "the script beside run.sh: \(result.standardError)")
+        XCTAssertEqual(result.status, 0, "run.sh needs no dirname: \(result.standardError)")
+    }
+
+    func test_exportedFunctionsAreRemoved_whenNoTemporaryFileCanBeWritten() throws {
+        let sut = try makeSUT()
+        try sut.replaceScript("ci-changes.sh", with: "#!/bin/bash\n/usr/bin/env\n")
+
+        let result = try sut.fixture.capture("/bin/bash",
+            ["-c", "ulimit -f 0; exec \"$0\" ci-changes", sut.runScript.path], in: sut.repository,
+            environment: sut.fixture.shimmedEnvironment(adding: ["BASH_FUNC_probe%%": "() { :; }"]))
+
+        XCTAssertEqual(result.status, 0, "the script runs: \(result.standardError)")
+        // No value of the output in the message: it is the environment of the runner.
+        XCTAssertFalse(result.standardOutput.contains("BASH_FUNC_"), "no exported function is handed on")
+    }
+
     func test_theFileInTheRepository_isExecutable() throws {
         let root = URL(fileURLWithPath: "\(#filePath)").deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
