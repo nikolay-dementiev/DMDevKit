@@ -10,6 +10,7 @@ import sys
 
 BEGIN = "<!-- cli:begin -->"
 END = "<!-- cli:end -->"
+REFERENCE = "Documentation/CLI.md"
 REFERENCE_OF_DEVKIT = "https://github.com/nikolay-dementiev/DMDevKit/blob/main/Documentation/CLI.md"
 FENCE = re.compile(r"(`{3,}|~{3,})\s*([^`\s]*)")
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
@@ -160,6 +161,25 @@ def read_entries(items, known):
     return entries, findings
 
 
+def check_reference(root, headings, known):
+    """The findings of the local reference: a heading for each command, and no example of an unknown one."""
+    path = root / REFERENCE
+    items, open_block = parse(read(path)) if path.is_file() else ([], None)
+    findings = []
+    for _, _, block in items:
+        if block is not None and block.language == "sh":
+            findings += unknown_examples(REFERENCE, block, known)
+    if open_block is not None:
+        findings.append(f"{REFERENCE} line {open_block.line}: a code block is not closed")
+    present = {text for _, text, _ in items}
+    return findings + [f"{REFERENCE}: no heading '### {name}'" for name in headings if f"### {name}" not in present]
+
+
+def links(prose, target):
+    """Whether the prose has a Markdown link to the target, with or without an anchor."""
+    return re.search(r"\]\((\./)?" + re.escape(target) + r"(#[^)\s]*)?\)", prose) is not None
+
+
 def wrapper_names(wrappers, devkit):
     if not wrappers:
         raise Refused("devkit.conf sets no WRAPPERS; list the scripts that forward to devkit, or use --expect")
@@ -181,7 +201,8 @@ def check(options):
     names = options.expect or wrapper_names(options.wrapper, devkit)
     expected = list(dict.fromkeys(("devkit", name) for name in names))
     known = {("devkit", name) for name in devkit} | set(expected)
-    items, open_block = parse(read(Path(options.root) / "README.md"))
+    root = Path(options.root)
+    items, open_block = parse(read(root / "README.md"))
     body = section(items)
     entries, findings = read_entries(body, known)
     if open_block is not None:
@@ -195,9 +216,14 @@ def check(options):
             findings.append(f"README.md line {line}: a second entry for '{label}'")
         seen.add(command)
     findings += [f"README.md: no entry for '{' '.join(command)}'" for command in expected if command not in seen]
+    # With --expect the commands are documented here; the wrappers of a library are documented by DMDevKit.
+    headings = [name for _, name in expected] if options.expect else []
+    targets = [] if options.expect else [REFERENCE_OF_DEVKIT]
+    if headings:
+        targets.append(REFERENCE)
+        findings += check_reference(root, headings, known)
     prose = "\n".join(text for _, text, _ in body if text is not None)
-    if not options.expect and not re.search(r"\]\(" + re.escape(REFERENCE_OF_DEVKIT) + r"(#[^)\s]*)?\)", prose):
-        findings.append(f"README.md: the section does not link {REFERENCE_OF_DEVKIT}")
+    findings += [f"README.md: the section does not link {target}" for target in targets if not links(prose, target)]
     return expected, findings
 
 

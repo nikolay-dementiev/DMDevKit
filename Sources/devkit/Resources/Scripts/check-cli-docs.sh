@@ -12,11 +12,14 @@
 #     "command" is the name of the command.
 # An entry is for the word after `devkit`, or for <name> of `Scripts/<name>.sh`, in its first line.
 #
-# The commands that need an entry are the ones that WRAPPERS of devkit.conf lists. --expect names
-# them instead, for a repository with no wrappers. A finding is: a command with no entry, an entry
-# for another command, a second entry, an entry of another shape, an sh example in the section that
-# names a command devkit does not have, and, without --expect, a section that does not link the
-# reference of DMDevKit on its main branch.
+# The commands that need an entry are the ones that WRAPPERS of devkit.conf lists, which DMDevKit
+# documents. --expect names them instead, for a repository that documents them itself: each then has
+# a level-3 heading with its name, `### <name>`, in Documentation/CLI.md.
+#
+# A finding is: a command with no entry, an entry for another command, a second entry, an entry of
+# another shape, an sh example in the section or in that reference that names a command devkit does
+# not have, a missing heading, and a section that does not link its reference: that of DMDevKit on
+# its main branch, or with --expect Documentation/CLI.md.
 #
 # Needs python3. Exit codes: 0 all documented; 1 each finding is named on standard error; 2 wrong
 # usage, a devkit.conf that is refused, no README.md or no markers, no WRAPPERS (without --expect) or
