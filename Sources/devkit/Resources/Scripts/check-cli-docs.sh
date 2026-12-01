@@ -4,6 +4,7 @@
 # each with a copy-paste example.
 #
 #   devkit check-cli-docs [--expect <name>...]
+#   devkit check-cli-docs --self-test          prove the findings in repositories that it makes
 #
 # The section stands between the lines `<!-- cli:begin -->` and `<!-- cli:end -->`. Each command has
 # one entry there, a <details> element with:
@@ -36,6 +37,9 @@
 # usage, a devkit.conf that is refused, no README.md or no markers, no WRAPPERS (without --expect) or
 # a wrong entry of it, a catalog command that fails or prints no catalog, a file that cannot be read,
 # or run outside devkit. --expect reads no catalog and runs nothing.
+#
+# --self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count.
+# Exit codes: 0 all passed; 1 a case failed; 2 the self-test could not run to its end.
 
 set -euo pipefail
 
@@ -48,9 +52,14 @@ if [ -z "${DEVKIT_REPO_ROOT:-}" ] || [ -z "${DEVKIT_RESOURCES:-}" ] || [ -z "${D
 fi
 
 usage() {
-    echo "usage: devkit check-cli-docs [--expect <name>...]" >&2
+    echo "usage: devkit check-cli-docs [--expect <name>...] | --self-test" >&2
     exit 2
 }
+
+if [ "${1:-}" = --self-test ]; then
+    [ "$#" -eq 1 ] || usage
+    exec python3 -B "$DEVKIT_RESOURCES/Scripts/lib/check-cli-docs-self-test.py" "$DEVKIT_RESOURCES"
+fi
 
 ARGUMENTS=(--root "$DEVKIT_REPO_ROOT" --scripts "$DEVKIT_RESOURCES/Scripts")
 if [ "$#" -gt 0 ]; then

@@ -111,7 +111,8 @@ public struct CommandTable: Sendable, Equatable {
         Command(
             name: "check-cli-docs",
             scriptPath: "Scripts/check-cli-docs.sh",
-            summary: "Check that the command line section of README.md lists every command: [--expect <name>...]"
+            summary: "Check that the command line section of README.md lists every command: [--expect <name>...], "
+                + "--self-test"
         )
     ])
 }
