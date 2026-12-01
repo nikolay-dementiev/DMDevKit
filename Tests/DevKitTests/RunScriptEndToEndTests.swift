@@ -18,7 +18,10 @@ final class RunScriptEndToEndTests: XCTestCase {
         let swift = try sut.environmentSeen(by: sut.devkit.path, ["ci-changes"], adding: hostile)
         let shell = try sut.environmentSeen(by: sut.runScript.path, ["ci-changes"], adding: hostile)
 
-        XCTAssertEqual(shell, swift, "the same variables with the same values")
+        // Names only: the values of a runner's environment do not belong in the log of a failed test.
+        let differing = Set(swift.keys).union(shell.keys).filter { swift[$0] != shell[$0] }.sorted()
+        XCTAssertEqual(differing, [], "the same variables with the same values")
+        XCTAssertEqual(shell["DEVKIT_EXTRA"], "kept", "what devkit hands on is handed on")
         XCTAssertEqual(shell["DEVKIT_REPO_ROOT"], EndToEndFixture.realPath(sut.repository), "the repository of the folder")
         XCTAssertEqual(shell["DEVKIT_WORK"], EndToEndFixture.realPath(sut.repository) + "/.build/devkit", "the work folder")
         XCTAssertNil(shell["BASH_ENV"], "nothing that runs code at the start of a shell is handed on")
