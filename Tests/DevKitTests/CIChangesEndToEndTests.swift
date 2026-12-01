@@ -400,6 +400,31 @@ final class CIChangesEndToEndTests: XCTestCase {
         }
     }
 
+    /// A setting that depends on a command which failed is not the setting the file means.
+    func test_aConfWithACommandThatFails_isStatus2_withNoAnswer() throws {
+        let bodies = [
+            "false\nCI_INERT_PATHS=('*')\n",
+            "RULES=\"$(cat \"$DEVKIT_REPO_ROOT/missing\")\"\nCI_INERT_PATHS=(\"${RULES}*\")\n",
+            ". \"$DEVKIT_REPO_ROOT/more.conf\"\ntrue\n",
+            "CI_INERT_PATHS=(\"$NOPE\")\n",
+            "exit 0\n"
+        ]
+
+        for body in bodies {
+            let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n" + body)
+
+            let classified = try sut.classify("Package.swift\n")
+            let checked = try sut.run(["--check-workflow"])
+
+            XCTAssertEqual(classified.status, 2, "\(body): \(classified.standardError)")
+            XCTAssertEqual(classified.standardOutput, "", "\(body): no answer")
+            XCTAssertTrue(classified.standardError.contains("devkit.conf did not load"),
+                "\(body): the message names the file: \(classified.standardError)")
+            XCTAssertEqual(checked.status, 2, "\(body), --check-workflow: \(checked.standardError)")
+            XCTAssertEqual(checked.standardOutput, "", "\(body): nothing passed")
+        }
+    }
+
     // MARK: - Helpers
 
     private static let confWithAddedPaths = """

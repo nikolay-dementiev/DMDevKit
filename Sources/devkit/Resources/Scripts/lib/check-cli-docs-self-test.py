@@ -102,6 +102,10 @@ def library_cases():
         ("a wrapper of a command devkit does not have is status 2",
             change(LIBRARY, "devkit.conf", "lint.sh", "other.sh"), "no command 'other'"),
         ("a refused devkit.conf is status 2", change(LIBRARY, "devkit.conf", "WRAPPERS", "BOGUS=1\nWRAPPERS"), "BOGUS"),
+        ("a devkit.conf with a command that fails is status 2",
+            change(LIBRARY, "devkit.conf", "WRAPPERS", "false\nWRAPPERS"), "devkit.conf did not load"),
+        ("a devkit.conf that ends the shell is status 2",
+            change(LIBRARY, "devkit.conf", "WRAPPERS", "exit 0\nWRAPPERS"), "devkit.conf did not load"),
     ]
     cases += [(name, files, [], 2, text, None) for name, files, text in refused]
     return cases + [("a wrong argument is status 2", LIBRARY, ["--bogus"], 2, "usage:", None)]

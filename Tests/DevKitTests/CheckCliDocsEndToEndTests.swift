@@ -213,6 +213,20 @@ final class CheckCliDocsEndToEndTests: XCTestCase {
         "DEVKIT_CONF_VERSION=1\nWRAPPERS=(\(wrappers))\n"
     }
 
+    func test_aConfWithACommandThatFails_isStatus2_andNotAPass() throws {
+        for body in ["false\n", ". \"$DEVKIT_REPO_ROOT/more.conf\"\ntrue\n", "exit 0\n"] {
+            let sut = try makeSUT()
+            try sut.write("devkit.conf", Self.conf(wrappers: "lint.sh") + body)
+
+            let result = try sut.run()
+
+            XCTAssertEqual(result.status, 2, "\(body): \(result.standardError)")
+            XCTAssertEqual(result.standardOutput, "", "\(body): no verdict")
+            XCTAssertTrue(result.standardError.contains("devkit.conf did not load"),
+                "\(body): the message names the file: \(result.standardError)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// A repository that cannot be checked: one file replaced, or removed when there is no content.
