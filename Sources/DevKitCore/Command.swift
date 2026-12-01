@@ -107,6 +107,11 @@ public struct CommandTable: Sendable, Equatable {
             scriptPath: "Scripts/ci-changes.sh",
             summary: "Tell a CI workflow which job groups a change needs: <event> <base> <ref>; --classify, "
                 + "--check-workflow, --json, --self-test"
+        ),
+        Command(
+            name: "check-cli-docs",
+            scriptPath: "Scripts/check-cli-docs.sh",
+            summary: "Check that the command line section of README.md lists every command: [--expect <name>...]"
         )
     ])
 }
