@@ -5,6 +5,37 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+The seventh release. The filter that decides which CI jobs a change needs has one home here, and a new check keeps the command
+line section of each README complete.
+
+### Added
+
+- The command `ci-changes`: from the paths of a pull request or of a push to `main` it prints `light=run|skip` and `heavy=run|skip`,
+  for the jobs that read the sources and documents and for the jobs that build and test. Everything it cannot decide runs every job,
+  and a command of `devkit.conf` that fails ends it with status 2, within the limits that `Documentation/CLI.md` names.
+  `--classify` decides for paths on standard input, `--check-workflow` proves that every job of a workflow asks, `--json` prints one
+  object (`schema` 1), and `--self-test` proves the decisions in repositories that it makes. Optional settings of `devkit.conf`:
+  `CI_LIGHT_JOBS`, `CI_HEAVY_JOBS`, `CI_DOCUMENT_PATHS` and `CI_INERT_PATHS`.
+- `Sources/devkit/Resources/run.sh <command>`: runs a command whose script is Bash from a checkout of DMDevKit, for a job without
+  Swift. The CI proves `ci-changes` this way on `ubuntu-24.04`.
+- The command `check-cli-docs`: the section of `README.md` between `<!-- cli:begin -->` and `<!-- cli:end -->` has one entry with a
+  copy-paste example for every command of `WRAPPERS` and of a local command line tool that the new setting `CLI_CATALOG` names, or
+  for the names given with `--expect`. An example of a local command marked `<!-- cli:run -->` is run, and what it prints must equal
+  the JSON beside it. `--self-test` proves the findings in repositories that it makes. The check reads the files as plain lines:
+  outside code blocks a comment in `README.md` or in a local reference that the check reads must end on its line.
+- `Documentation/CLI.md`, the reference of every command, and one example for each command in the README.
+
+### Changed
+
+- `devkit.conf`: a line that starts with a name and has a space or a tab before the `=` of its assignment, or after it with a
+  word behind (`MODULE = "x"`), is status 2 and is named. Before, the shell ran it as a command, and the load failed or went on
+  without the setting, depending on the version of bash and on where the line stood.
+
+Earlier releases refuse the new setting names in every command that reads `devkit.conf`, so add them in the change that moves the
+pin to this release.
+
 ## [0.6.0] - 2026-11-27
 
 The sixth release. A repository without a pod can run the release check.

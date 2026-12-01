@@ -66,6 +66,35 @@ jobs:
           sysctl -n hw.ncpu
           swift test --parallel -Xswiftc -warnings-as-errors
 
+  # The change filter of a workflow runs on Linux through run.sh, where devkit is not built. This job proves the
+  # decisions there, with the Bash, git and tools of that image.
+  linux:
+    name: ci-changes on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image has all three. Ones that fail, first on the path, show that the command asks for none of them.
+      - name: Put Swift, Python and jq out of reach
+        run: |
+          mkdir "$RUNNER_TEMP/out-of-reach"
+          for tool in swift python3 jq; do
+            printf '#!/bin/sh\necho "this job runs without %s" >&2\nexit 127\n' "$tool" > "$RUNNER_TEMP/out-of-reach/$tool"
+            chmod +x "$RUNNER_TEMP/out-of-reach/$tool"
+          done
+          echo "$RUNNER_TEMP/out-of-reach" >> "$GITHUB_PATH"
+      - name: Prove the decisions
+        run: |
+          for tool in swift python3 jq; do
+            if "$tool" --version; then
+              echo "$tool is still in reach" >&2
+              exit 1
+            fi
+          done
+          Sources/devkit/Resources/run.sh ci-changes --self-test
+
   # DMDevKit lints itself with its own command and the rules in .swiftlint.yml. The analyzer rules read the compiler
   # invocations of a build, so the build that writes the log is the first step of a fresh checkout and compiles everything.
   lint:

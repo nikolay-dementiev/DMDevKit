@@ -111,13 +111,13 @@ final class CommandTableTests: XCTestCase {
 }
 
 final class StandardCommandTableTests: XCTestCase {
-    func test_standardTable_hasTheTenCommandsOfThisRelease() {
+    func test_standardTable_hasTheCommandsOfThisRelease() {
         let names = CommandTable.standard.commands.map(\.name)
 
         XCTAssertEqual(
             Set(names),
             ["prepare-simulator", "lint", "check-lint-contract", "check-lint-tool", "swiftlint-fetch", "check-api",
-                "check-release", "export-coverage", "count-tests", "check-wrappers"],
+                "check-release", "export-coverage", "count-tests", "check-wrappers", "ci-changes", "check-cli-docs"],
             "every command of the README is in the table, and nothing else"
         )
         XCTAssertEqual(names.count, Set(names).count, "no name twice")

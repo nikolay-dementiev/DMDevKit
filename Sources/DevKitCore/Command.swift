@@ -101,6 +101,18 @@ public struct CommandTable: Sendable, Equatable {
             name: "swiftlint-fetch",
             scriptPath: "Scripts/swiftlint-fetch.sh",
             summary: "Fetch a SwiftLint version into .build/tools, checked against the checksum table, and print its path"
+        ),
+        Command(
+            name: "ci-changes",
+            scriptPath: "Scripts/ci-changes.sh",
+            summary: "Tell a CI workflow which job groups a change needs: <event> <base> <ref>; --classify, "
+                + "--check-workflow, --json, --self-test"
+        ),
+        Command(
+            name: "check-cli-docs",
+            scriptPath: "Scripts/check-cli-docs.sh",
+            summary: "Check that the command line section of README.md lists every command: [--expect <name>...], "
+                + "--self-test"
         )
     ])
 }
