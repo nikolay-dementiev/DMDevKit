@@ -278,7 +278,127 @@ st_failing_diff() {
     PATH="$ST_DIR/shim:$PATH"
     st_diff "a diff that fails runs both groups" "$ST_BOTH" push "$head" refs/heads/main
     st_logged "a diff that fails is a warning" yes "::warning"
+    st_object "the object names a diff that failed" diff-failed push "$head" refs/heads/main
     PATH="$before"
+}
+
+# st_object <case> <reason> <event> <base> <ref>: the object of a decision of `work`, which has no
+# job list, that runs every job.
+st_object() {
+    local want=""
+    printf -v want '0 {"schema":1,"command":"ci-changes","event":"%s","ref":"%s","reason":"%s",%s' \
+        "$3" "$5" "$2" '"paths":[],"groups":{"light":"run","heavy":"run"},"jobs":[]}'
+    st_run work --json "$3" "$4" "$5"
+    st_verdict "$1" "$want" "$(st_answer)"
+}
+
+st_json() {
+    local main=refs/heads/main zero=0000000000000000000000000000000000000000 head="" want=""
+    head="$(git -C "$ST_DIR/work" rev-parse HEAD)"
+    st_object "the object names an event that is not filtered" event-not-filtered schedule "$head" "$main"
+    st_object "the object names a base that is not usable" base-unusable push "$zero" "$main"
+    st_object "the object names a change with no path" no-paths push "$head" "$main"
+    st_repository jobs
+    printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint)" "CI_HEAVY_JOBS=(test)" > "$ST_DIR/jobs/devkit.conf"
+    want='0 {"schema":1,"command":"ci-changes","event":"pull_request","ref":"a\"b","reason":null,"paths":['
+    want="$want"'{"path":"say \"hi\"\\\u0009.md","class":"document"},{"path":".coderabbit.yaml","class":"inert"}],'
+    want="$want"'"groups":{"light":"run","heavy":"skip"},"jobs":[{"name":"lint","group":"light","decision":"run"},'
+    want="$want"'{"name":"test","group":"heavy","decision":"skip"}]}'
+    printf '%s\n' "$(printf 'say "hi"\\\t.md')" .coderabbit.yaml > "$ST_DIR/input"
+    st_run jobs --json --classify pull_request 'a"b'
+    st_verdict "the object escapes text and lists each path and job" "$want" "$(st_answer)"
+    printf 'a\377.md\n' > "$ST_DIR/input"
+    st_run jobs --json --classify pull_request ref
+    st_verdict "a path that is not UTF-8 gives no object" "2 " "$(st_answer)"
+    : > "$ST_DIR/input"
+}
+
+# st_check <case> <status> <text>: the check of faulty.yml ends with the status and says the text.
+st_check() {
+    local said=no
+    st_run jobs --check-workflow faulty.yml
+    case "$ST_OUT$ST_LOG" in
+        *"$3"*) said=yes ;;
+    esac
+    st_verdict "$1" "$2 yes" "$ST_STATUS $said"
+}
+
+# st_edit <case> <sed script> <fault>: a copy of the good workflow with one change has the fault.
+st_edit() {
+    sed -e "$2" "$ST_DIR/jobs/good.yml" > "$ST_DIR/jobs/faulty.yml"
+    if cmp -s "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/faulty.yml"; then
+        st_verdict "$1" "a changed workflow" "the change did not apply"
+        return
+    fi
+    st_check "$1" 1 "$3"
+}
+
+# st_append <case> <status> <text> <line>...: the same for lines added at the end.
+st_append() {
+    local name="$1" status="$2" text="$3"
+    shift 3
+    cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/faulty.yml"
+    printf '%s\n' "$@" >> "$ST_DIR/jobs/faulty.yml"
+    st_check "$name" "$status" "$text"
+}
+
+st_workflow() {
+    # The lines of the jobs of one group, from lint to the next job.
+    local lint='/^  lint:$/,/^  test:$/' passes="is in one group"
+    cat > "$ST_DIR/jobs/good.yml" << 'YAML'
+name: CI
+on: [push, pull_request]
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      light: ${{ steps.filter.outputs.light }}
+      heavy: ${{ steps.filter.outputs.heavy }}
+    steps:
+      - name: Decide
+        id: filter
+        run: echo decide
+  lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.light != 'skip' }}
+    runs-on: ubuntu-24.04
+  test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'skip' }}
+    runs-on: ubuntu-24.04
+YAML
+    st_append "a workflow whose jobs ask for their group passes" 0 "$passes" ""
+    st_append "a key after the jobs is not a job" 0 "$passes" "env:" "  other: value"
+    st_edit "a job without its needs line is found" "$lint { /^    needs: changes\$/ d; }" \
+        "the job 'lint' does not carry the line \"    needs: changes\""
+    st_edit "a job with its condition in a comment is found" "$lint s/^    if: /    # if: /" \
+        "the job 'lint' does not carry the line \"    if: "
+    st_edit "a job with its condition at the indent of a step is found" "$lint s/^    if: /        if: /" \
+        "the job 'lint' does not carry the line \"    if: "
+    st_edit "a job that asks for the other group is found" "$lint s/outputs\\.light != /outputs.heavy != /" \
+        "the job 'lint' does not carry the line \"    if: \${{ !cancelled() && needs.changes.outputs.light"
+    st_edit "an output of changes under a wrong name is found" "s/^      light: /      lite: /" \
+        "the job 'changes' does not carry the line \"      light: "
+    st_edit "a step of changes without its id is found" "/^        id: filter\$/ d" \
+        "the job 'changes' does not carry the line \"        id: filter\""
+    st_edit "a job of a group that is not there is found" "s/^  test:\$/  tests:/" \
+        "'test' is in a group but is not a job"
+    st_edit "a workflow without the job changes is found" "s/^  changes:\$/  change:/" "there is no job 'changes'"
+    st_append "a job in no group is found" 1 "the job 'extra' is in neither group" "  extra:" "    needs: changes"
+    st_append "a job after a line with a tab is found" 1 "the job 'extra' is in neither group" \
+        "$(printf '\t')" "  extra:" "    needs: changes"
+    st_append "a line under jobs that is no key is found" 1 "is not the key of a job" '  "quoted": {}'
+    printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint test)" "CI_HEAVY_JOBS=(test)" > "$ST_DIR/jobs/devkit.conf"
+    st_append "a job in both groups is found" 1 "the job 'test' is in both groups" ""
+    mkdir -p "$ST_DIR/jobs/.github/workflows"
+    cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/.github/workflows/ci.yml"
+    printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint)" "CI_HEAVY_JOBS=(test)" > "$ST_DIR/jobs/devkit.conf"
+    st_run jobs --check-workflow
+    st_verdict "with no file named, ci.yml of the repository is checked" 0 "$ST_STATUS"
+    st_run jobs --check-workflow missing.yml
+    st_verdict "a workflow that is not there is status 2" "2 " "$(st_answer)"
+    st_run plain --check-workflow "$ST_DIR/jobs/good.yml"
+    st_verdict "a check with no job list is status 2" "2 " "$(st_answer)"
 }
 
 self_test() {
@@ -296,6 +416,8 @@ self_test() {
     st_real_diff
     st_submodule
     st_failing_diff
+    st_json
+    st_workflow
     ST_DONE=1
     if [ "$ST_FAILED" -ne 0 ]; then
         echo "ci-changes: $ST_FAILED of $ST_TOTAL cases failed." >&2
