@@ -35,15 +35,6 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
         }
     }
 
-    func test_aMarkBehindAnOpenerInTheText_isStillRead() throws {
-        let sut = try makeSUT()
-        try sut.base.replaceInReadme("<!-- cli:run -->\n", "Shows how a <!-- is printed.\n<!-- cli:run -->\n")
-        try sut.base.write("Tools/out.json", "{}")
-
-        try assertFindings(sut, ["'mytool run': its second line prints another JSON value than its json block"])
-        XCTAssertEqual(sut.calls().count, 2, "the marked line is run")
-    }
-
     func test_aScriptPathAmongTheArgumentsOfALocalCommand_isNoCommand() throws {
         let sut = try makeSUT()
         for words in ["mytool run", "mytool --json run"] {
@@ -141,13 +132,17 @@ final class CheckCliDocsCatalogEndToEndTests: XCTestCase {
         }
     }
 
-    func test_aMarkedEntryInACommentThatIsLeftOpen_runsNothing() throws {
-        let sut = try makeSUT()
+    /// A comment that is left open may be meant to hide an entry, so no marked line runs.
+    func test_aCommentThatIsLeftOpen_runsNothing() throws {
         let entry = Self.entry("run")
-        try sut.base.replaceInReadme(entry, "<!--\n" + entry + "-->\n")
+        let mark = "<!-- cli:run -->\n"
+        for (old, new) in [(entry, "<!--\n" + entry + "-->\n"), (mark, "Shows how a <!-- is printed.\n" + mark)] {
+            let sut = try makeSUT()
+            try sut.base.replaceInReadme(old, new)
 
-        try assertFindings(sut, ["a comment must end on its line"])
-        XCTAssertEqual(sut.calls(), ["[--help][--json]"], "no line of the README is run")
+            try assertFindings(sut, ["a comment must end on its line"])
+            XCTAssertEqual(sut.calls(), ["[--help][--json]"], "\(new.prefix(20)): no line of the README is run")
+        }
     }
 
     func test_theMarkNamedInInlineCode_isText() throws {
