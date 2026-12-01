@@ -122,6 +122,27 @@ final class CIChangesWorkflowEndToEndTests: XCTestCase {
         }
     }
 
+    func test_aBlankLineThatHoldsATabOrACarriageReturn_doesNotHideTheJobsBehindIt() throws {
+        for (name, blank) in [("a tab", "\t"), ("a carriage return", "\r")] {
+            try assertFault("a blank line with \(name)", replacing: "  test:\n",
+                with: "\(blank)\n  stranger:\n    needs: changes\n  test:\n", reports: "the job 'stranger' is in neither group")
+        }
+    }
+
+    func test_aWorkflowThatCannotBeRead_throughAFailingTool_isStatus2_andNotAPass() throws {
+        for tool in ["awk", "sed"] {
+            let sut = try makeSUT(workflow: Self.workflow())
+            try sut.fixture.writeShim(named: tool, body: "exit 1\n")
+
+            let result = try sut.run(["--check-workflow"])
+
+            XCTAssertEqual(result.status, 2, "a failing \(tool) proves nothing: \(result.standardError)")
+            XCTAssertEqual(result.standardOutput, "", "a failing \(tool): nothing passed")
+            XCTAssertTrue(result.standardError.contains("could not be checked"),
+                "a failing \(tool): the message says so: \(result.standardError)")
+        }
+    }
+
     func test_theJobsEndAtTheNextTopLevelKey() throws {
         let sut = try makeSUT(workflow: Self.workflow() + "env:\n  NAME: value\n")
         let borrowed = Self.workflow().replacingOccurrences(of: "    name: TSan\n    needs: changes\n",
