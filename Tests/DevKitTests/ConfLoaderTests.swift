@@ -58,6 +58,43 @@ final class ConfLoaderTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, "", "the script did not go on")
     }
 
+    func test_blankBesideTheEqualsSign_isRejectedNamingTheLine_wherePositionDoesNotMatter() throws {
+        let lines = ["COCOAPODS = \"none\"", "COCOAPODS =\"none\"", "COCOAPODS= \"none\"", "  MODULE += \"x\"",
+            "MODULE\t=x", "NOT_A_SETTING = 1"]
+        for line in lines {
+            for following in ["", "MODULE=Foo\n"] {
+                let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n\(line)\n\(following)")
+
+                let result = try sut.run("echo loaded")
+
+                let position = following.isEmpty ? "last line" : "before another line"
+                XCTAssertEqual(result.status, 2, "'\(line)' (\(position)) is not an assignment")
+                XCTAssertTrue(result.standardError.contains("devkit.conf line 2:"),
+                    "'\(line)' (\(position)): the message names the file and the line, got \(result.standardError)")
+                XCTAssertEqual(result.standardOutput, "", "'\(line)' (\(position)): the script did not go on")
+            }
+        }
+    }
+
+    func test_blanksThatDoNotBreakAnAssignment_stillLoad() throws {
+        let conf = """
+            DEVKIT_CONF_VERSION=1
+            # MODULE = commented out
+            PODSPEC=
+            FIXTURE_DIR=    # empty on purpose
+            RULES="a = b"
+            SOURCE_DIR=; true
+            MODULE=Foo
+
+            """
+        let sut = try makeSUT(conf: conf)
+
+        let result = try sut.run("echo \"[$MODULE][$RULES][$FIXTURE_DIR][$SOURCE_DIR]\"")
+
+        XCTAssertEqual(result.status, 0, "comments, empty values and quoted text are not refused: \(result.standardError)")
+        XCTAssertEqual(result.standardOutput, "[Foo][a = b][][]\n", "every value is the one the file gives")
+    }
+
     func test_missingVersion_isRejected() throws {
         let sut = try makeSUT(conf: "MODULE=Foo\n")
 
