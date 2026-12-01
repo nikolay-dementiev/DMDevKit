@@ -111,6 +111,8 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
 
             XCTAssertEqual(result.status, 2, "\(arguments) is wrong usage: \(result.standardError)")
             XCTAssertEqual(result.standardOutput, "", "\(arguments) gives no answer")
+            XCTAssertTrue(result.standardError.contains("usage: devkit ci-changes"),
+                "\(arguments) is refused as usage, before anything is read: \(result.standardError)")
         }
     }
 
