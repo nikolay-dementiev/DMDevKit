@@ -87,7 +87,7 @@ final class CheckCliDocsReadingEndToEndTests: XCTestCase {
     func test_aCommentThatEndsOnItsLine_orStandsInCode_isNoFinding() throws {
         let texts = ["- <!-- a -->", "    <!-- a -->", "> <!-- a --> text", "  1. <!-- a --> <!-- b -->",
             "<!-- a ` b --> see `x`", "Use `<!--` to open.", "<!-->", "```text\n<!--\n```", "`x```y <!-- z`",
-            "`` ` <!-- ``", "<`x`!-- a"]
+            "`` ` <!-- ``", "<`x`!-- a", "<!--> ` --> <!-- `"]
         for text in texts {
             let sut = try makeSUT()
             try sut.replaceInReadme(Self.end, text + "\n" + Self.end)
