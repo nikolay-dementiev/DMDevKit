@@ -105,7 +105,8 @@ public struct CommandTable: Sendable, Equatable {
         Command(
             name: "ci-changes",
             scriptPath: "Scripts/ci-changes.sh",
-            summary: "Tell a CI workflow which job groups a change needs: <event> <base> <ref>; --classify"
+            summary: "Tell a CI workflow which job groups a change needs: <event> <base> <ref>; --classify, "
+                + "--check-workflow, --json, --self-test"
         )
     ])
 }

@@ -6,6 +6,7 @@
 #   devkit ci-changes [--json] <event> <base> <ref>
 #   devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 #   devkit ci-changes --check-workflow [<file>]
+#   devkit ci-changes --self-test
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
 # the light jobs of a workflow read the sources and the documents, the heavy ones build and test.
@@ -47,9 +48,13 @@
 # step or another shape of the same YAML does not pass; a line at two spaces under `jobs:` that is not
 # a plain key is a fault, because the check could not see the job behind it.
 #
-# Exit codes: 0 decided, whatever the answer, or the workflow holds; 1 the workflow has a fault; 2
-# wrong usage, a devkit.conf that is refused, a check that cannot be made (no job list, no file), text
-# for --json that is not valid UTF-8 (nothing is printed), or run outside devkit.
+# --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
+# case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
+#
+# Exit codes: 0 decided, whatever the answer, the workflow holds or every case passed; 1 the workflow
+# has a fault or a case failed; 2 wrong usage, a devkit.conf that is refused, a check or a self-test
+# that cannot be made, text for --json that is not valid UTF-8 (nothing is printed), or run outside
+# devkit.
 
 set -euo pipefail
 export LC_ALL=C
@@ -68,7 +73,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 
 usage() {
     echo "usage: devkit ci-changes [--json] <event> <base> <ref> | [--json] --classify <event> <ref> < <changed" \
-        "paths> | --check-workflow [<file>]" >&2
+        "paths> | --check-workflow [<file>] | --self-test" >&2
     exit 2
 }
 
@@ -394,6 +399,12 @@ case "${1:-}" in
             decide < /dev/null
         fi
         report "$2" "$3"
+        ;;
+    --self-test)
+        [ "$#" -eq 1 ] || usage
+        # shellcheck source=SCRIPTDIR/lib/ci-changes-self-test.sh
+        . "$DEVKIT_RESOURCES/Scripts/lib/ci-changes-self-test.sh"
+        self_test
         ;;
     "" | -*) usage ;;
     *)
