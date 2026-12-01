@@ -23,7 +23,8 @@ line section of each README complete.
 - The command `check-cli-docs`: the section of `README.md` between `<!-- cli:begin -->` and `<!-- cli:end -->` has one entry with a
   copy-paste example for every command of `WRAPPERS` and of a local command line tool that the new setting `CLI_CATALOG` names, or
   for the names given with `--expect`. An example of a local command marked `<!-- cli:run -->` is run, and what it prints must equal
-  the JSON beside it. `--self-test` proves the findings in repositories that it makes.
+  the JSON beside it. `--self-test` proves the findings in repositories that it makes. The check reads the files as plain lines:
+  outside code blocks a comment in `README.md` or in a local reference that the check reads must end on its line.
 - `Documentation/CLI.md`, the reference of every command, and one example for each command in the README.
 
 ### Changed

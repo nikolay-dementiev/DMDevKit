@@ -322,11 +322,13 @@ devkit check-cli-docs --self-test
 - **Examples.** Every `sh` block of the section and of the reference, those inside entries too, is read for commands that
   do not exist. A command inside a quoted text is not read, and in the first block of an entry a script path behind a
   command is its argument.
-- **Comments.** What a comment hides counts for nothing. A comment that spans lines must start at the margin. One that
-  does not end on its line is a finding when only blanks and the markers of a quote or of a list stand before it, and
-  when its line starts with another comment or ends one: without a Markdown parser the check cannot tell what it hides.
-  In `README.md` this holds for the section, in the reference for the whole file. A comment that opens behind text
-  hides no line.
+- **Comments.** The check reads `README.md` and the local reference as plain lines and does not parse Markdown. Outside
+  code blocks a comment must end on its line: a `<!--` outside inline code that is not closed there is a finding,
+  wherever it stands in a file that the check reads. A comment that ends on its line hides its own text.
+- **Limits.** Without a Markdown parser the check and GitHub can differ. A line that GitHub shows as indented code, or
+  keeps inside HTML such as `<pre>`, is read like any other, headings and entries too. A code fence counts at any
+  indent, and one behind the marker of a list or of a quote is not seen. Inline code is recognised inside HTML too, and
+  is not recognised when it goes over lines.
 - **Marked examples.** In an entry of a local command, a line `<!-- cli:run -->` makes the check run the second line from
   the repository root, split into words without a shell, with a limit of 600 seconds, and compare what it prints with the
   `json` block, all but `tool.version`. The line must start with the words of `CLI_CATALOG` without `--help` and

@@ -24,13 +24,10 @@ REFERENCE_OF_DEVKIT = "https://github.com/nikolay-dementiev/DMDevKit/blob/main/D
 FENCE = re.compile(r"(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
 # A backslash escape, a comment on one line, or backticks up to the same backticks: the one that starts first wins.
 SPANS = re.compile(r"(\\.|<!--.*?-->)|(`+).*?\2")
-# The same over the lines of a paragraph, where a link is looked for.
-HIDDEN = re.compile(r"(\\.)|(`+)(?:(?!\n\n).)*?\2|<!--(?:(?!\n\n).)*?-->", re.DOTALL)
-# A comment behind nothing but blanks and the markers of a quote or of a list may open raw HTML. Whether it does
-# depends on the blocks around the line, which this reader does not follow, so only one at the margin is certain.
-MAY_OPEN = re.compile(r"(?:[ \t>]|(?:[-*+]|[0-9]{1,9}[.)])[ \t])*<!--")
-LEFT_OPEN = ("a comment that does not end on its line must start at the margin: "
-    "start it there or close it on its line")
+# Where a link is looked for, in the lines of a paragraph: inline code may go over them, a comment hides only what
+# stands on its own line.
+HIDDEN = re.compile(r"(\\.)|(`+)(?:(?!\n\n)[\s\S])*?\2|<!--.*?-->")
+LEFT_OPEN = "a comment must end on its line: close it there, or put the text in backticks"
 SHELL_MARKS = "();<>|&"
 SCRIPT = re.compile(r"(?:^|/)Scripts/([a-z0-9-]+)\.sh$")
 
@@ -64,29 +61,21 @@ def bare(line):
 
 
 def open_comment(line):
-    """Where the first comment starts that the raw HTML of the line leaves open, or -1."""
+    """Where the first comment starts that the line leaves open, or -1."""
     closed = line.rfind("-->")
     return line.find("<!--", closed + 3 if closed >= 0 else 0)
 
 
 def parse(text):
     """The lines outside code blocks as (number, text, None) and the blocks as (number, None, block), the block that
-    is not closed, and the numbers of the lines that leave a comment open where it may not go on.
+    is not closed, and the numbers of the lines that leave a comment open.
 
-    Only a comment that starts at the margin goes on over several lines, and what it hides is left out. Another one
-    that starts its line, behind blanks or markers, or that follows a comment there, hides no line and its line is
-    named. One behind text is text to GitHub unless its paragraph closes it, and it hides no line here. A mark that
-    is not closed is kept as it is, so that it is named and hides nothing.
+    No line is hidden by a comment of an earlier one: where GitHub ends such a comment depends on Markdown, which
+    this reader does not parse, so the line that opens it is named instead.
     """
-    items, block, fence, hidden, left_open = [], None, "", False, []
+    items, block, fence, left_open = [], None, "", []
     for number, line in enumerate(text.split("\n"), 1):
         stripped = line.strip()
-        closing = hidden
-        if hidden:
-            if "-->" not in stripped:
-                continue
-            hidden = False
-            stripped = stripped.split("-->", 1)[1].strip()
         if block is None:
             opened = FENCE.match(stripped)
             if opened:
@@ -94,12 +83,8 @@ def parse(text):
                 block = Block(number, opened.group(2))
                 items.append((number, None, block))
                 continue
-            start = open_comment(stripped) if closing or MAY_OPEN.match(line) else -1
-            if start >= 0:
-                if closing or start > 0 or not line.startswith("<!--"):
-                    left_open.append(number)
-                elif not LIKE_RUN.match(stripped):
-                    hidden, stripped = True, ""
+            if open_comment(bare(stripped)) >= 0:
+                left_open.append(number)
             items.append((number, stripped, None))
         elif stripped.startswith(fence) and not stripped.strip(fence[0]):
             block = None
@@ -391,8 +376,7 @@ def check(options):
     items, open_block, left_open = parse(read(root / "README.md"))
     body = section(items)
     entries, findings = read_entries(body, known)
-    checked = {number for number, _, _ in body}
-    findings += [f"README.md line {number}: {LEFT_OPEN}" for number in left_open if number in checked]
+    findings += [f"README.md line {number}: {LEFT_OPEN}" for number in left_open]
     marks = check_marks(items)
     findings += marks
     if open_block is not None:
