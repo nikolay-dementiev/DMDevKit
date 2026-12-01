@@ -3,6 +3,7 @@
 # Tells a CI workflow which jobs a change needs, so that a change of documents only does not use the
 # runners of the jobs that build and test the code.
 #
+#   devkit ci-changes <event> <base> <ref>
 #   devkit ci-changes --classify <event> <ref> < <changed paths, one per line>
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
@@ -14,8 +15,13 @@
 # and code otherwise: a path that no rule lists runs every job. A change of inert files alone skips
 # both groups, a change of documents and inert files skips the heavy group, and any code runs both.
 #
-# A pull request and a push to refs/heads/main are filtered. Any other event runs every job: a push of
-# another branch or of a tag, schedule, workflow_dispatch. So does a list with no path.
+# A pull request and a push to refs/heads/main are filtered: the paths are those that differ between
+# <base>, the commit the pull request is based on or the one main was at before the push, and HEAD.
+# --classify decides for the paths on standard input instead. Any other event runs every job: a push of
+# another branch or of a tag (a workflow that another one calls sees the event of its caller), schedule,
+# workflow_dispatch. So does a list with no path, a base that is not the full name of a commit of this
+# clone (a new branch, a forced push whose old tip is not fetched) and a diff that fails. The paths that
+# were decided on, and a warning for a fallback, go to standard error.
 #
 # Exit codes: 0 decided, whatever the answer; 2 wrong usage, or run outside devkit.
 
@@ -31,8 +37,11 @@ if [ -z "${DEVKIT_REPO_ROOT:-}" ] || [ -z "${DEVKIT_RESOURCES:-}" ] || [ -z "${D
     exit 2
 fi
 
+# A caller can export these, a git hook does: they would aim git at another repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
+
 usage() {
-    echo "usage: devkit ci-changes --classify <event> <ref> < <changed paths>" >&2
+    echo "usage: devkit ci-changes <event> <base> <ref> | --classify <event> <ref> < <changed paths>" >&2
     exit 2
 }
 
@@ -74,11 +83,56 @@ decide() {
     esac
 }
 
+# is_commit_name <text>: a full commit name, 40 hex digits (SHA-1) or 64 (SHA-256), in lower case.
+# Nothing else is handed to git: a base that starts with a dash is read as an option (--output=<file>
+# writes a file), and a branch name is not the commit the change is based on.
+is_commit_name() {
+    case "$1" in
+        *[!0123456789abcdef]*) return 1 ;;
+    esac
+    [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
+}
+
+# run_diff <event> <base> <ref>. Only the answer goes to standard output.
+run_diff() {
+    local event="$1" base="$2" ref="$3" paths=""
+    if ! is_filtered "$event" "$ref"; then
+        decide < /dev/null
+        return
+    fi
+    # Two dots compare the tree of the base with the one of HEAD, so the change is listed whether or not
+    # the base is an ancestor of HEAD: three dots list less after a forced push of main. --no-renames
+    # lists both paths of a moved file, so a source file moved into Documentation is still a source
+    # change; core.quotePath=false keeps a non-ASCII path as it is; a repository can ask git to leave
+    # submodules out of a diff, and a moved submodule is a change of code.
+    if ! is_commit_name "$base" ||
+        ! git -C "$DEVKIT_REPO_ROOT" rev-parse --verify --quiet "$base^{commit}" > /dev/null ||
+        ! paths="$(git -C "$DEVKIT_REPO_ROOT" -c core.quotePath=false diff --no-renames --ignore-submodules=none \
+            --name-only "$base..HEAD" --)"; then
+        echo "::warning title=Change filter::The diff against the base failed, so every job runs." >&2
+        decide < /dev/null
+        return
+    fi
+    if [ -z "$paths" ]; then
+        echo "::warning title=Change filter::The change lists no path, so every job runs." >&2
+    else
+        # Each path stands after a bar: the runner reads a workflow command after the blanks at the start
+        # of a line, so a file whose name starts with :: would be one.
+        echo "Changed paths:" >&2
+        printf '%s\n' "$paths" | sed 's/^/  | /' >&2
+    fi
+    decide <<< "$paths"
+}
+
 case "${1:-}" in
     --classify)
         [ "$#" -eq 3 ] || usage
         # An event that is not filtered reads no path.
         if is_filtered "$2" "$3"; then decide; else decide < /dev/null; fi
         ;;
-    *) usage ;;
+    "" | -*) usage ;;
+    *)
+        [ "$#" -eq 3 ] || usage
+        run_diff "$1" "$2" "$3"
+        ;;
 esac
