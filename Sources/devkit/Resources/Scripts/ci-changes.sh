@@ -36,10 +36,10 @@
 # --classify decides for the paths on standard input instead. Any other event runs every job: a push of
 # another branch or of a tag (a workflow that another one calls sees the event of its caller), schedule,
 # workflow_dispatch. So does a list with no path, a base that is not the full name of a commit of this
-# clone (a new branch, a forced push whose old tip is not fetched) and a diff that fails. The paths that
-# were decided on, and a warning for a fallback, go to standard error. A log can show what is printed,
-# and the runner reads ##[ there as a command: the listed paths have a blank in it, and the object of
-# --json spells the bracket as an escape, which leaves the value as it was.
+# clone (a new branch, a forced push whose old tip is not fetched) and a diff that fails. A decision from
+# a diff writes the paths it decided on, or a warning for a fallback, to standard error. A log can show
+# what is printed, and the runner reads ##[ there as a command: the listed paths have a blank in it, and
+# the object of --json spells the bracket as an escape, which leaves the value as it was.
 #
 # --check-workflow proves that a workflow (default: .github/workflows/ci.yml of the repository) asks
 # the answer in every job. CI_LIGHT_JOBS and CI_HEAVY_JOBS of devkit.conf name the jobs of the two
@@ -56,9 +56,9 @@
 # case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
 #
 # Exit codes: 0 decided, whatever the answer, the workflow holds or every case passed; 1 the workflow
-# has a fault or a case failed; 2 wrong usage, a devkit.conf that is refused, a check or a self-test
-# that cannot be made, text for --json that is not valid UTF-8 (nothing is printed), or run outside
-# devkit.
+# has a fault or a case failed; 2 wrong usage, a devkit.conf that is refused or has a command that
+# fails, a check or a self-test that cannot be made, text for --json that is not valid UTF-8 (nothing is
+# printed), or run outside devkit.
 
 set -euo pipefail
 export LC_ALL=C

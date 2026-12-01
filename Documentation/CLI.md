@@ -12,7 +12,8 @@ swift run --package-path Tools devkit --help
 - When no script ran, the status is 64 for a mistake of the caller and 70 for a failure of `devkit` itself; see "Exit
   statuses" in the [README](../README.md#exit-statuses). Every other status is the script's own.
 - Settings come from `devkit.conf` at the repository root (schema version 1). A name that the schema of the pinned
-  release does not have is status 2, and so is a line with a space or a tab beside the `=` of an assignment.
+  release does not have is status 2, and so is a line that starts with a name and has a space or a tab before its `=`, or
+  after it with a value behind.
 - Only `ci-changes` has a `--json` form. For the other commands it comes with phase 1 of the command line work, in a
   later release.
 
@@ -26,8 +27,9 @@ A job without Swift, such as a filter job on Linux, runs a command from a checko
 
 It sets what `devkit` sets for the repository of the current folder and starts the script with `/bin/bash`, so the
 arguments, the streams and the exit status are the script's own. Only a command whose script is Bash runs this way. It
-needs Bash, git and what the command itself needs; `ci-changes` needs nothing else. Exit statuses: those of the script;
-64 no command, an unknown one, one that needs `devkit`, or a folder outside a git repository; 70 the command cannot be
+needs Bash, git, the usual tools of the system (such as `awk` and `env`) and what the command itself needs;
+`ci-changes` also uses `grep` and `sed`, and its `--json` needs `iconv`. Exit statuses: those of the script; 64 no
+command, an unknown one, one that needs `devkit`, or a folder outside a git repository; 70 the command cannot be
 started.
 
 ## Commands
@@ -244,24 +246,29 @@ devkit ci-changes --self-test
 - **Decision.** A pull request and a push to `refs/heads/main` are filtered by the paths that differ between `<base>`,
   the full name of a commit of the clone, and `HEAD`. Any other event, a list with no path, a base that cannot be used
   and a diff that fails run every job; a fallback is warned about on standard error.
-- **Classes.** A path under `Sources`, `Tests`, `Examples`, `Fixtures`, `Tools`, `Scripts` or `.github` is code, whatever
-  its name. Elsewhere `.coderabbit.yaml` is inert; a Markdown file, `LICENSE` and a file under `Documentation`,
-  `DocumentationAndBluePrints` or `.agents` is a document; anything else is code. Inert files alone skip both groups;
-  documents, with or without inert files, skip `heavy`; any code runs both.
-- **Options.** `--classify` decides for the paths on standard input. `--check-workflow` proves that every job of a workflow
+- **Classes.** A path that git puts in quotes is code. So is a path under `Sources`, `Tests`, `Examples`, `Fixtures`,
+  `Tools`, `Scripts` or `.github`, in any case of the letters, whatever its name. Elsewhere `.coderabbit.yaml` is inert;
+  a Markdown file, `LICENSE` and a file under `Documentation`, `DocumentationAndBluePrints` or `.agents` is a document;
+  anything else is code. Inert files alone skip both groups; documents, with or without inert files, skip `heavy`; any
+  code runs both.
+- **Options.** `--classify` decides for the paths on standard input; set `pipefail` when a command pipes them in, because
+  a list that was cut short looks like a whole one. `--check-workflow` proves that every job of a workflow
   (`.github/workflows/ci.yml` unless a file is named) asks the answer. `--self-test` proves the decisions in repositories
   that it makes. `--json` must come first.
 - **Settings**, all optional. `CI_DOCUMENT_PATHS` and `CI_INERT_PATHS` add `case` patterns, each in quotes; they never take
   a file out of a directory of code or lower a default document. `CI_LIGHT_JOBS` and `CI_HEAVY_JOBS` name the jobs of the
-  two groups.
+  two groups. A command of the file that fails ends the run with status 2.
 - **Workflow shape.** Every job but `changes` is in exactly one group and carries the lines `needs: changes` and
   `if: ${{ !cancelled() && needs.changes.outputs.<group> != 'skip' }}`, with `<group>` as `light` or `heavy`. `changes`
-  hands on both answers of one step, whose id its outputs name. Lines are compared whole and at their indent.
-- **Output.** `light=run|skip` and `heavy=run|skip`, as `$GITHUB_OUTPUT` takes them. The paths that were decided on go to
-  standard error.
+  is in no group and hands on, under its `outputs:`, both answers of one step, whose id those outputs name. Lines are
+  compared whole and at their indent. A line under `jobs:` that could hide a job, at two spaces and no plain key or at
+  column 0 and no top-level key, is a fault.
+- **Output.** `light=run|skip` and `heavy=run|skip`, as `$GITHUB_OUTPUT` takes them. A decision from a diff lists the
+  paths it decided on, on standard error. The runner reads `##[` in a log as a command, so a listed path has a space
+  after the `##`, and the object of `--json` writes the bracket as `\u005b`, which leaves the value as it was.
 - **Exit statuses.** 0 decided, whatever the answer, the workflow holds, or every case passed; 1 the workflow has a fault
-  or a case failed; 2 wrong usage, a refused `devkit.conf`, a check or a self-test that cannot be made, text for `--json`
-  that is not valid UTF-8, or not run through `devkit` or `run.sh`.
+  or a case failed; 2 wrong usage, a `devkit.conf` that is refused or has a command that fails, a check or a self-test
+  that cannot be made, text for `--json` that is not valid UTF-8, or not run through `devkit` or `run.sh`.
 
 In a workflow job, with a checkout of the repository that holds the base commit, and `DMDEVKIT` set to the folder of the
 checkout of DMDevKit:
@@ -304,21 +311,28 @@ devkit check-cli-docs --self-test
   by a `json` block: one value whose `command` is the name of the command.
 - **Expected commands.** Those that `WRAPPERS` lists in `devkit.conf`, plus the commands of the local command line tool
   that `CLI_CATALOG` names. `CLI_CATALOG` is the command that prints the catalog of that tool, a JSON object with
-  `tool.name` and `commands[].name`.
+  `tool.name` and a list `commands`, not empty, of objects with a `name`.
 - **Options.** `--expect` names the commands instead, for a repository that documents them itself; each then also needs a
-  heading `### <name>` in `Documentation/CLI.md`, no catalog is read and nothing is run. `--self-test` proves the findings
-  in repositories that it makes.
+  heading `### <name>` in `Documentation/CLI.md`, and no catalog command and no line of the README is run. `--self-test`
+  proves the findings in repositories that it makes.
+- **Examples.** Every `sh` block of the section and of the reference, those inside entries too, is read for commands that
+  do not exist. A command inside a quoted text is not read. What a comment over several lines hides counts for nothing.
 - **Marked examples.** In an entry of a local command, a line `<!-- cli:run -->` makes the check run the second line from
   the repository root, split into words without a shell, with a limit of 600 seconds, and compare what it prints with the
   `json` block, all but `tool.version`. The line must start with the words of `CLI_CATALOG` without `--help` and
-  `--json`; when one marked entry may not run, none runs. Such a check runs commands that the README and `devkit.conf`
-  name, so run it only on a repository whose changes you would run as code.
+  `--json`. A line that looks like the mark and is not exactly it inside an entry is a finding, and when one mark may not
+  run, none runs. A line that cannot be started, does not end in time or is ended by a signal is a finding; its exit
+  status is not judged otherwise.
+- **Trust.** `devkit.conf` is shell code, and `CLI_CATALOG` and the marked lines are commands that run with the rights of
+  the job. Run the check only on changes that you would run as code; in CI, give its job no secrets and a token that can
+  only read.
 - **Links.** A library links the reference of DMDevKit on its `main` branch, and `Documentation/CLI.md` when it has a
   tool of its own; a local command needs a heading `### <tool> <name>` there. With `--expect` the section links
   `Documentation/CLI.md`.
 - **Output.** One line with the number of commands; each finding on standard error.
-- **Exit statuses.** 0 all documented; 1 findings; 2 wrong usage, a refused `devkit.conf`, no `README.md` or markers, no
-  `WRAPPERS` without `--expect`, a catalog that cannot be read, or not run through `devkit` or `run.sh`.
+- **Exit statuses.** 0 all documented; 1 findings; 2 wrong usage, a `devkit.conf` that is refused or has a command that
+  fails, no `README.md` or markers, no `WRAPPERS` without `--expect`, a catalog that cannot be read, no `python3` that
+  runs, or not run through `devkit` or `run.sh`.
 - **Needs.** `python3`.
 
 ```sh

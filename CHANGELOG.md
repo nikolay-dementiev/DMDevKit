@@ -13,7 +13,8 @@ line section of each README complete.
 ### Added
 
 - The command `ci-changes`: from the paths of a pull request or of a push to `main` it prints `light=run|skip` and `heavy=run|skip`,
-  for the jobs that read the sources and documents and for the jobs that build and test. Everything it cannot decide runs every job.
+  for the jobs that read the sources and documents and for the jobs that build and test. Everything it cannot decide runs every job,
+  and a command of `devkit.conf` that fails ends it with status 2.
   `--classify` decides for paths on standard input, `--check-workflow` proves that every job of a workflow asks, `--json` prints one
   object (`schema` 1), and `--self-test` proves the decisions in repositories that it makes. Optional settings of `devkit.conf`:
   `CI_LIGHT_JOBS`, `CI_HEAVY_JOBS`, `CI_DOCUMENT_PATHS` and `CI_INERT_PATHS`.
@@ -27,9 +28,9 @@ line section of each README complete.
 
 ### Changed
 
-- `devkit.conf`: a line with a space or a tab beside the `=` of an assignment (`MODULE = "x"`) is status 2 and is named. Before,
-  the shell ran it as a command, and the load failed or went on without the setting, depending on the version of bash and on where
-  the line stood.
+- `devkit.conf`: a line that starts with a name and has a space or a tab beside the `=` of its assignment (`MODULE = "x"`) is
+  status 2 and is named. Before, the shell ran it as a command, and the load failed or went on without the setting, depending on
+  the version of bash and on where the line stood.
 
 Earlier releases refuse the new setting names in every command that reads `devkit.conf`, so add them in the change that moves the
 pin to this release.

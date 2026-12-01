@@ -18,25 +18,29 @@
 # a level-3 heading with its name, `### <name>`, in Documentation/CLI.md.
 #
 # A library with a command line tool of its own sets CLI_CATALOG, the words of the command that prints
-# its catalog, a JSON object with tool.name and commands[].name:
+# its catalog, a JSON object with tool.name and a list commands, not empty, of objects with a name:
 #     CLI_CATALOG=(swift run --quiet --package-path Tools <tool> --help --json)
 # Each of those commands needs an entry, for the words `<tool> <name>`, and a heading `### <tool> <name>`
 # in Documentation/CLI.md. A line `<!-- cli:run -->` in such an entry makes the check run its second
 # line from the repository root, split into words without a shell, and compare what it prints with the
 # json block, all but tool.version. The line must start with the words of CLI_CATALOG without --help
-# and --json, and nothing runs when one marked entry may not run. The catalog command and each marked
-# line have 600 seconds.
+# and --json, and nothing runs when one mark may not run. The catalog command and each marked line
+# have 600 seconds. devkit.conf is shell code and these are commands that run with the rights of the
+# caller: run the check only on changes that you would run as code, in a job with no secrets.
 #
 # A finding is: a command with no entry, an entry for another command, a second entry, an entry of
-# another shape, an sh example in the section or in that reference that names a command devkit does
-# not have, a missing heading, a section that does not link its references (that of DMDevKit on its
-# main branch, and Documentation/CLI.md where the repository has headings there), a mark where it
-# cannot stand, and a marked line that prints something else, no JSON, or does not end in time.
+# another shape, an sh example in the section (inside an entry too) or in that reference that names a
+# command that does not exist, a missing heading, a section that does not link its references (that of
+# DMDevKit on its main branch, and Documentation/CLI.md where the repository has headings there), a
+# line that looks like the mark and is not exactly it inside an entry, and a marked line that prints
+# something else or no JSON, cannot be started, does not end in time or is ended by a signal (its exit
+# status is not judged otherwise). What a comment over several lines hides is not read.
 #
 # Needs python3. Exit codes: 0 all documented; 1 each finding is named on standard error; 2 wrong
-# usage, a devkit.conf that is refused, no README.md or no markers, no WRAPPERS (without --expect) or
-# a wrong entry of it, a catalog command that fails or prints no catalog, a file that cannot be read,
-# or run outside devkit. --expect reads no catalog and runs nothing.
+# usage, a devkit.conf that is refused or has a command that fails, no README.md or no markers, no
+# WRAPPERS (without --expect) or a wrong entry of it, a catalog command that fails, does not end or
+# prints no catalog, a file that cannot be read, no python3 that runs, or run outside devkit. --expect
+# runs no catalog command and no line of the README.
 #
 # --self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count.
 # Exit codes: 0 all passed; 1 a case failed; 2 the self-test could not run to its end.
