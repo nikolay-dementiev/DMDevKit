@@ -15,6 +15,11 @@
 # and code otherwise: a path that no rule lists runs every job. A change of inert files alone skips
 # both groups, a change of documents and inert files skips the heavy group, and any code runs both.
 #
+# devkit.conf, which is optional, can add paths to two classes: CI_DOCUMENT_PATHS and CI_INERT_PATHS,
+# arrays of patterns as case reads them (* also matches /), each in quotes. They apply to a path that
+# would be code by default and that no directory of code holds; a path that both lists match is a
+# document. So a pattern never takes a source file, or a default document, out of the jobs that read it.
+#
 # A pull request and a push to refs/heads/main are filtered: the paths are those that differ between
 # <base>, the commit the pull request is based on or the one main was at before the push, and HEAD.
 # --classify decides for the paths on standard input instead. Any other event runs every job: a push of
@@ -23,7 +28,8 @@
 # clone (a new branch, a forced push whose old tip is not fetched) and a diff that fails. The paths that
 # were decided on, and a warning for a fallback, go to standard error.
 #
-# Exit codes: 0 decided, whatever the answer; 2 wrong usage, or run outside devkit.
+# Exit codes: 0 decided, whatever the answer; 2 wrong usage, a devkit.conf that is refused, or run
+# outside devkit.
 
 set -euo pipefail
 export LC_ALL=C
@@ -45,14 +51,48 @@ usage() {
     exit 2
 }
 
-# inert, document or code. A directory of code wins over the extension: a Markdown file under Sources
-# is a DocC article, and .github holds the workflows.
+# The two lists of devkit.conf are optional, and so is the file.
+load_settings() {
+    # A value of the environment is not a setting.
+    CI_DOCUMENT_PATHS=()
+    CI_INERT_PATHS=()
+    # A link that leads nowhere is a file that cannot be read, not a repository without one.
+    [ -e "$DEVKIT_CONF" ] || [ -L "$DEVKIT_CONF" ] || return 0
+    # shellcheck source=SCRIPTDIR/lib/devkit-conf.sh
+    . "$DEVKIT_RESOURCES/Scripts/lib/devkit-conf.sh"
+    # What the file prints must not reach standard output, which a workflow reads as the answer.
+    devkit_conf_load >&2 || exit 2
+}
+
+# matches_any <path> [<pattern>...]
+matches_any() {
+    local path="$1" pattern=""
+    shift
+    for pattern in "$@"; do
+        # shellcheck disable=SC2254 # the setting is a pattern
+        case "$path" in
+            $pattern) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+# inert, document or code; the first rule that matches decides. A directory of code wins over the
+# extension: a Markdown file under Sources is a DocC article, and .github holds the workflows.
 classify() {
     case "$1" in
         .coderabbit.yaml) echo inert ;;
         Sources/* | Tests/* | Examples/* | Fixtures/* | Tools/* | Scripts/* | .github/*) echo code ;;
         *.md | LICENSE | Documentation/* | DocumentationAndBluePrints/* | .agents/*) echo document ;;
-        *) echo code ;;
+        *)
+            if matches_any "$1" ${CI_DOCUMENT_PATHS[@]+"${CI_DOCUMENT_PATHS[@]}"}; then
+                echo document
+            elif matches_any "$1" ${CI_INERT_PATHS[@]+"${CI_INERT_PATHS[@]}"}; then
+                echo inert
+            else
+                echo code
+            fi
+            ;;
     esac
 }
 
@@ -127,12 +167,14 @@ run_diff() {
 case "${1:-}" in
     --classify)
         [ "$#" -eq 3 ] || usage
+        load_settings
         # An event that is not filtered reads no path.
         if is_filtered "$2" "$3"; then decide; else decide < /dev/null; fi
         ;;
     "" | -*) usage ;;
     *)
         [ "$#" -eq 3 ] || usage
+        load_settings
         run_diff "$1" "$2" "$3"
         ;;
 esac
