@@ -24,7 +24,7 @@
 # in Documentation/CLI.md. A line `<!-- cli:run -->` in such an entry makes the check run its second
 # line from the repository root, split into words without a shell, and compare what it prints with the
 # json block, all but tool.version. The line must start with the words of CLI_CATALOG without --help
-# and --json. Nothing runs when one mark may not run, or while a comment of README.md is left open.
+# and --json. No marked line runs when one mark may not run, or while a comment of README.md is left open.
 # The catalog command and each marked line have 600 seconds. devkit.conf is shell code and these are
 # commands that run with the rights of the caller: run the check only on changes that you would run
 # as code, in a job with no secrets.

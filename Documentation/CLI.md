@@ -330,8 +330,10 @@ devkit check-cli-docs --self-test
 - **Limits.** Without a Markdown parser the check and GitHub can differ. A line that GitHub shows as indented code, or
   keeps inside HTML such as `<pre>`, is read like any other, headings and entries too. A code fence counts at any
   indent, and one behind the marker of a list or of a quote is not seen. Inline code is recognised inside HTML too, and
-  from one cell of a table to another. Code that goes over lines is recognised where links are looked for, within a
-  paragraph, and not where open comments and marks are.
+  from one cell of a table to another. Code that goes over lines is recognised where links are looked for, and not
+  where open comments and marks are; there it is paired from one blank line to the next with code blocks left out, so it
+  can reach past the start of a code block or of an HTML block. A comment before the section with a code fence inside can
+  end in status 2 for the markers, without naming the line of the comment.
 - **Marked examples.** In an entry of a local command, a line `<!-- cli:run -->` makes the check run the second line from
   the repository root, split into words without a shell, with a limit of 600 seconds, and compare what it prints with the
   `json` block, all but `tool.version`. The line must start with the words of `CLI_CATALOG` without `--help` and
