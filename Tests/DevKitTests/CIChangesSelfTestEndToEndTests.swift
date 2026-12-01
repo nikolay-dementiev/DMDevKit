@@ -34,6 +34,19 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
         XCTAssertTrue(result.standardError.contains("usage: devkit ci-changes"), "the usage is shown: \(result.standardError)")
     }
 
+    func test_aSelfTestThatCannotPrepareARepository_isStatus2() throws {
+        let sut = try makeSUT()
+        try sut.fixture.writeShim(named: "git", body: """
+            for argument in "$@"; do [ "$argument" != init ] || exit 1; done
+            exec /usr/bin/git "$@"
+            """)
+
+        let result = try sut.runSelfTest()
+
+        XCTAssertEqual(result.status, 2, "not a failed case: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("could not run to its end"), "the message: \(result.standardError)")
+    }
+
     // MARK: - Mutants
 
     func test_aDiffWithThreeDots_failsTheSelfTest() throws {
@@ -83,7 +96,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static let cases = 0
+    private static let cases = 117
 
     private struct SUT {
         let fixture: EndToEndFixture
