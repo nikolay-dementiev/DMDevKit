@@ -177,11 +177,13 @@ change that moves its pin to a release that knows it. A line with a blank beside
 
 ## Status
 
-Release 0.6.0 has the commands `prepare-simulator`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
-`export-coverage`, `count-tests` and `check-wrappers`, which is every script that the three libraries still keep as a copy except `coverage-gate.sh`, and it runs on
+Release 0.7.0 has the commands `prepare-simulator`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
+`export-coverage`, `count-tests`, `check-wrappers`, `ci-changes` and `check-cli-docs`. Except for `coverage-gate.sh`, they cover every script that the three
+libraries still keep as a copy. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).
 `coverage-gate.sh` is not a command: the three libraries keep three different versions of it. The CI installs `shellcheck` and `actionlint` from
 Homebrew at whatever version Homebrew has;
 the version is printed in the log and is not pinned.
 
-DMDevKit lints itself with its own `lint` command and the rules in `.swiftlint.yml` (the rules the three libraries share, without their layer rules). The CI job `lint` runs `devkit lint` and `devkit lint --analyze` on the log of `swift build --build-tests -v`; both must report no violation.
+DMDevKit lints itself with its own `lint` command and the rules in `.swiftlint.yml` (the rules the three libraries share, without their layer rules). The CI job `lint` runs `devkit lint` and `devkit lint --analyze` on the log of `swift build --build-tests -v`; both must report no violation. The CI job `linux` runs `ci-changes --self-test` through `run.sh` on `ubuntu-24.04`, without
+Swift, Python or `jq`.

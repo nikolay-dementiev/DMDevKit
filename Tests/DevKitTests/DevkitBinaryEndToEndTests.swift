@@ -18,7 +18,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
         let result = try sut.fixture.capture(sut.devkit.path, ["--version"], in: sut.repository)
 
         XCTAssertEqual(result.status, 0, "--version is not an error")
-        XCTAssertEqual(result.standardOutput, "0.6.0\n", "the version of the release that runs in a repository without a pod")
+        XCTAssertEqual(result.standardOutput, "0.7.0\n", "the version of the release that has ci-changes and check-cli-docs")
     }
 
     func test_pathAsCommand_isRejected() throws {
