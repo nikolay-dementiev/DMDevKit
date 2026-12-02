@@ -36,7 +36,11 @@ public enum CommandCatalog {
     public static func document(version: String, entries: [CatalogEntry]) -> String {
         let exitFields = exits.map { "\(EnvelopeEncoder.string($0.code)):\(EnvelopeEncoder.string($0.meaning))" }
         let commands = entries.map { entry in
-            let interpreter = entry.interpreter == .bash ? "bash" : "python"
+            let interpreter: String
+            switch entry.interpreter {
+            case .bash: interpreter = "bash"
+            case .python: interpreter = "python"
+            }
             return "{\"name\":\(EnvelopeEncoder.string(entry.name)),\"summary\":\(EnvelopeEncoder.string(entry.summary))," +
                 "\"interpreter\":\(EnvelopeEncoder.string(interpreter)),\"help\":\(EnvelopeEncoder.string(entry.help))}"
         }

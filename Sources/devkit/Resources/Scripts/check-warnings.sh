@@ -106,7 +106,10 @@ fi
 
 # A build of this checkout names its files. A log that never does is the wrong log, or a build that stopped before it
 # compiled anything, and proves nothing.
-if ! grep -q -F "${ROOT_PATTERNS[@]}" "$LOG"; then
+MENTIONS=0
+grep -q -F "${ROOT_PATTERNS[@]}" "$LOG" || MENTIONS=$?
+[ "$MENTIONS" -ne 2 ] || fail usage "the log $LOG cannot be read"
+if [ "$MENTIONS" -ne 0 ]; then
     fail environment "$LOG never mentions $ROOT; it is not a build of this checkout."
 fi
 

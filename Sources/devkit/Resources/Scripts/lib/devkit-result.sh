@@ -34,9 +34,10 @@ def refuse(message):
 
 def lines_of(path):
     try:
-        with open(path, encoding="utf-8", newline="") as handle:
+        # A byte that is not UTF-8 becomes U+FFFD, as in the text of the envelope: a warning must not vanish for it.
+        with open(path, encoding="utf-8", errors="replace", newline="") as handle:
             text = handle.read()
-    except (OSError, UnicodeDecodeError) as error:
+    except OSError as error:
         refuse("cannot read " + path + ": " + str(error))
     lines = text.split("\n")
     if lines and lines[-1] == "":
