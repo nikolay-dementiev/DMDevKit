@@ -22,6 +22,16 @@ public enum DevKitError: Error, Equatable {
         }
     }
 
+    /// What the envelope calls this failure.
+    var kind: ErrorKind {
+        switch self {
+        case .notInRepository:
+            .usage
+        case .missingResourceFolder, .cannotStart, .scratchFile, .unreadableScript:
+            .environment
+        }
+    }
+
     // One line for the user, without the `devkit:` prefix.
     var message: String {
         switch self {
