@@ -50,11 +50,11 @@ public struct CommandLineRunner {
 
     /// Runs one invocation and returns the exit status of `devkit`.
     public func run(arguments: [String]) -> Int32 {
-        if arguments.first == "--version" {
+        let invocation = InvocationParser.parse(arguments)
+        if arguments.first == "--version", !invocation.options.markdown {
             output.writeOut("\(version)\n")
             return 0
         }
-        let invocation = InvocationParser.parse(arguments)
         if invocation.options.markdown {
             guard invocation.options.help, invocation.command == nil, !invocation.options.json else {
                 return refuseMarkdown(invocation)
