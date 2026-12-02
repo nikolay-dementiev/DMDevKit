@@ -5,6 +5,7 @@ public struct DevKitOptions: Equatable, Sendable {
     /// `--help`: print the help of the command, or the catalog, instead of running.
     public var help: Bool
 
+    /// Creates the options.
     public init(json: Bool, help: Bool) {
         self.json = json
         self.help = help
@@ -13,12 +14,14 @@ public struct DevKitOptions: Equatable, Sendable {
 
 /// The command line split into what `devkit` reads and what the script gets.
 public struct Invocation: Equatable, Sendable {
+    /// The options that `devkit` read.
     public var options: DevKitOptions
     /// The first word that is not an option, if there is one.
     public var command: String?
     /// What the script gets, unchanged and without the options and the end marker that `devkit` consumed.
     public var arguments: [String]
 
+    /// Creates the invocation.
     public init(options: DevKitOptions, command: String?, arguments: [String]) {
         self.options = options
         self.command = command
@@ -29,6 +32,7 @@ public struct Invocation: Equatable, Sendable {
 /// Splits a command line by the rule of the command line design: options before the command and again at the start of its
 /// arguments, up to the first word that is neither; `--` ends them and is consumed; a later `--json` is the script's.
 public enum InvocationParser {
+    /// Splits the arguments that follow `devkit` on the command line.
     public static func parse(_ arguments: [String]) -> Invocation {
         var options = DevKitOptions(json: false, help: false)
         var rest = arguments[...]

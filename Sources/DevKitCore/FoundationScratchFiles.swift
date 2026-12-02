@@ -29,6 +29,7 @@ public struct FoundationScratchFiles: ScratchFiles {
         }
     }
 
+    /// Removes the file; one that is not there is not a fault, one that cannot be removed is logged.
     public func remove(_ url: URL) {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         do {

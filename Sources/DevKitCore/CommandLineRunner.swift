@@ -103,9 +103,11 @@ public struct CommandLineRunner {
             scratch.append(capture)
             let resultFile = try scratchFiles.makeFile()
             scratch.append(resultFile)
-            let plan = makePlan(for: command, arguments: invocation.arguments, root: root, capture: capture, resultFile: resultFile)
+            let plan = makePlan(
+                for: command, arguments: invocation.arguments, root: root, capture: capture, resultFile: resultFile)
             let exit = ExitMapping.status(for: try launcher.run(plan))
-            let envelope = EnvelopeFactory.make(version: version, command: command.name, arguments: invocation.arguments, exit: exit,
+            let envelope = EnvelopeFactory.make(
+                version: version, command: command.name, arguments: invocation.arguments, exit: exit,
                 output: try scratchFiles.contents(of: capture), result: try scratchFiles.contents(of: resultFile))
             output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
             return envelope.exit
@@ -120,7 +122,8 @@ public struct CommandLineRunner {
             let script = resourceFolder.appendingPathComponent(command.scriptPath)
             let help = HelpExtractor.text(fromScript: try scriptText.text(of: script))
             if invocation.options.json {
-                let envelope = EnvelopeFactory.make(version: version, command: command.name, arguments: invocation.arguments, exit: 0,
+                let envelope = EnvelopeFactory.make(
+                    version: version, command: command.name, arguments: invocation.arguments, exit: 0,
                     output: Data(help.utf8), result: nil)
                 output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
             } else {
@@ -162,13 +165,16 @@ public struct CommandLineRunner {
             output.writeError("devkit: \(message)\n")
             return status
         }
-        return printFailure(version: version, command: command, arguments: arguments, exit: status, kind: known?.kind ?? .internal,
+        return printFailure(
+            version: version, command: command, arguments: arguments, exit: status, kind: known?.kind ?? .internal,
             message: message)
     }
 
-    private func printFailure(version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String) -> Int32 {
-        let envelope = EnvelopeFactory.failure(version: version, command: command, arguments: arguments, exit: exit, kind: kind,
-            message: message)
+    private func printFailure(
+        version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
+    ) -> Int32 {
+        let envelope = EnvelopeFactory.failure(
+            version: version, command: command, arguments: arguments, exit: exit, kind: kind, message: message)
         output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
         return exit
     }

@@ -7,7 +7,9 @@ public enum EnvelopeFactory {
     ///   - exit: the exit status of the command, 128+n for a signal.
     ///   - output: what the command wrote to standard output.
     ///   - result: the bytes of the file that `DEVKIT_RESULT` named, or nil when there was none.
-    public static func make(version: String, command: String?, arguments: [String], exit: Int32, output: Data, result: Data?) -> Envelope {
+    public static func make(
+        version: String, command: String?, arguments: [String], exit: Int32, output: Data, result: Data?
+    ) -> Envelope {
         let text = plainText(output)
         switch readResult(result, exit: exit) {
         case .fault(let message):
@@ -22,7 +24,9 @@ public enum EnvelopeFactory {
     }
 
     /// The envelope of a call that never ran a script, or that `devkit` ended itself.
-    public static func failure(version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String) -> Envelope {
+    public static func failure(
+        version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
+    ) -> Envelope {
         Envelope(devkit: version, command: command, arguments: arguments, status: EnvelopeStatus(exit: exit, command: command),
             exit: exit, resultJSON: nil, text: "", error: EnvelopeError(kind: kind, message: message))
     }
@@ -68,7 +72,8 @@ public enum EnvelopeFactory {
     }
 
     private static func compact(_ object: [String: Any]) -> String? {
-        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+        let options: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: options) else {
             return nil
         }
         return String(data: data, encoding: .utf8)
@@ -94,6 +99,8 @@ public enum EnvelopeFactory {
 
     /// The captured text as JSON can carry it: bytes that are not UTF-8 become U+FFFD, colour sequences go.
     private static func plainText(_ output: Data) -> String {
+        // The decoding is lossy on purpose: the contract says a byte that is not UTF-8 becomes U+FFFD, never a refusal.
+        // swiftlint:disable:next optional_data_string_conversion
         let text = String(decoding: output, as: UTF8.self)
         guard let colourSequence else { return text }
         let range = NSRange(text.startIndex..., in: text)
