@@ -127,6 +127,14 @@ final class EnvelopeFactoryTests: XCTestCase {
         XCTAssertEqual(envelope.error?.message, "the command ended with 2; see standard error", "and it points at standard error")
     }
 
+    func test_aScriptThatEndedWithSeventy_isUsageWithTheKindEnvironment() {
+        let envelope = make(exit: 70)
+
+        XCTAssertEqual(envelope.status, .usage, "70 is usage")
+        XCTAssertEqual(envelope.error?.kind, .environment, "the machine lacks something, not a mistake of the call")
+        XCTAssertEqual(envelope.error?.message, "the command ended with 70; see standard error", "it points at standard error")
+    }
+
     func test_aSignal_isFailureWithKindSignal() {
         let envelope = make(exit: 130)
 
