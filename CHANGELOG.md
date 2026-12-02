@@ -5,6 +5,33 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+The ninth release. The command reference is generated from the script headers instead of being written a second time, and
+`check-api` compiles at the iOS version that the package declares.
+
+### Added
+
+- `devkit --help --markdown` prints the per-command part of the reference, between the marker lines
+  `<!-- devkit:commands:begin -->` and `<!-- devkit:commands:end -->`: for each command in the order of the table a `###`
+  heading and the header of its script as Markdown (placeholders, emphasis marks and brackets in prose are escaped, indented
+  runs are fenced). The option is valid only as `--help --markdown` with no command and without `--json`; anywhere else it is
+  status 64.
+- A test in `swift test` regenerates the part and fails when a header was edited without regenerating, when a command of the
+  table has no entry, or when the part was edited by hand. The reference says how to regenerate it.
+
+### Changed
+
+- The per-command part of `Documentation/CLI.md` is generated. Every script header now carries what the entry of the reference
+  said besides it (settings, output, needs) and one example. The `sh` examples of the entries are now the example lines of
+  the headers, in a `text` block.
+- The README links the command reference in place of its table of commands and its exit statuses; the exit statuses of
+  `devkit` are now in the reference.
+- `check-api` compiles the library for the iOS simulator at the iOS version that the `platforms` of its `Package.swift`
+  declare (read with `swift package dump-package`), where it compiled at 17.0 for every package. A package with no
+  `Package.swift` or no iOS platform keeps 17.0; a manifest that cannot be read is status 2. A library that declares iOS 18
+  and uses an iOS 18 symbol in its public interface without `@available` now passes where it failed.
+
 ## [0.8.0] - 2026-12-02
 
 The eighth release. Every command has a form that a program can read: one JSON document for each call, a catalog of the

@@ -19,7 +19,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
         let result = try sut.fixture.capture(sut.devkit.path, ["--version"], in: sut.repository)
 
         XCTAssertEqual(result.status, 0, "--version is not an error")
-        XCTAssertEqual(result.standardOutput, "0.8.0\n", "the version of the release that has --json, --help and check-warnings")
+        XCTAssertEqual(result.standardOutput, "0.9.0\n", "the version of the release that has --help --markdown")
     }
 
     func test_helpWithJson_printsTheCatalogOfEveryCommandOfTheTable() throws {
