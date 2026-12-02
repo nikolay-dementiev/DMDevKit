@@ -129,8 +129,11 @@ CHECK_WARNINGS_ROOTS="$ROOTS" awk '
             rest = $0
             while ((position = index(rest, roots[i])) > 0) {
                 rest = substr(rest, position + length(roots[i]))
-                if (index(rest, ".build/") != 1 && match(rest, /^[^ \t]*\.swift/)) {
+                # A name is a whole token: a blank, a quote or the end of the line comes after .swift, so the build/A.swift.o
+                # and the Lib.swiftmodule that a compiler names beside its input are no source file.
+                if (index(rest, ".build/") != 1 && match(rest, /^[^ \t"\047]*\.swift([ \t"\047]|$)/)) {
                     name = substr(rest, 1, RLENGTH)
+                    if (name !~ /\.swift$/) name = substr(name, 1, length(name) - 1)
                     # The manifest is compiled by every SwiftPM build and says nothing about the sources.
                     if (name !~ /^Package(@[^\/]*)?\.swift$/) print name
                 }
@@ -179,22 +182,32 @@ sed "s/$(printf '\033')\[[0-9;]*m//g" "$LOG" | CHECK_WARNINGS_ROOTS="$ROOTS" awk
 # would build, have no warning, and pass.
 : > "$WORK/expected.txt"
 for SPEC in ${EXPECT[@]+"${EXPECT[@]}"}; do
-    TRACKED="$(git -C "$ROOT" ls-files -- "$SPEC")" || fail environment "git ls-files failed for the pathspec '$SPEC'"
+    # core.quotePath=false: git otherwise prints a name with a letter that is not ASCII as "Caf\303\251.swift" in quotes.
+    TRACKED="$(git -c core.quotePath=false -C "$ROOT" ls-files -- "$SPEC")" || fail environment "git ls-files failed for the pathspec '$SPEC'"
     [ -n "$TRACKED" ] || fail usage "the pathspec '$SPEC' matches no tracked file"
     printf '%s\n' "$TRACKED" >> "$WORK/expected.txt"
 done
 sort -u "$WORK/expected.txt" > "$WORK/expected-sorted.txt"
-CHECK_WARNINGS_FILES="$(cat "$WORK/expected-sorted.txt")" awk '
-    BEGIN { count = split(ENVIRON["CHECK_WARNINGS_FILES"], files, "\n") }
+# A file is seen when the line names its whole path under a root of the checkout, as a token of its own: a dependency that
+# has the same tail under .build/, or another tree whose path ends the same, is not this file.
+CHECK_WARNINGS_FILES="$(cat "$WORK/expected-sorted.txt")" CHECK_WARNINGS_ROOTS="$ROOTS" awk '
+    BEGIN {
+        count = split(ENVIRON["CHECK_WARNINGS_FILES"], files, "\n")
+        root_count = split(ENVIRON["CHECK_WARNINGS_ROOTS"], roots, "\n")
+    }
     index($0, "SwiftCompile ") == 1 {
         for (i = 1; i <= count; i++) {
-            if (files[i] == "") continue
-            rest = $0
-            needle = "/" files[i]
-            while ((position = index(rest, needle)) > 0) {
-                after = substr(rest, position + length(needle), 1)
-                if (after == "" || after == " ") { print files[i]; break }
-                rest = substr(rest, position + 1)
+            if (files[i] == "" || index(files[i], ".build/") == 1) continue
+            for (j = 1; j <= root_count; j++) {
+                needle = roots[j] files[i]
+                from = 1
+                while ((position = index(substr($0, from), needle)) > 0) {
+                    start = from + position - 1
+                    before = substr($0, start - 1, 1)
+                    after = substr($0, start + length(needle), 1)
+                    if (before ~ /[ \t"\047]/ && (after == "" || after ~ /[ \t"\047]/)) { print files[i]; break }
+                    from = start + 1
+                }
             }
         }
     }' "$LOG" | sort -u > "$WORK/seen.txt"
