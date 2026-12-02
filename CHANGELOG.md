@@ -5,6 +5,37 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+The eighth release. Every command has a form that a program can read: one JSON document for each call, a catalog of the
+commands, and the header of each script as its help. A new check reads a build log.
+
+### Added
+
+- The options `--json` and `--help` of `devkit`, before the command and at the start of its arguments (`--` ends them and is
+  dropped). `devkit <command> --help` prints the header of the script of the command, and `devkit --help --json` prints the
+  catalog (`schema` 1: the commands with their summary, interpreter and help, and the exit statuses of `devkit`).
+- `devkit --json <command> [arguments]` runs the command with its standard output captured and prints one envelope (`schema` 1) with
+  the keys `schema`, `devkit`, `command`, `arguments`, `status`, `exit`, `result`, `text` and `error`. `status` follows the exit:
+  `ok`, `failure` or `usage`; `check-api` 3 and 4 are `ok`. The colors are off (`NO_COLOR=1`). The exit of the process is the
+  exit of the script, and a failure of `devkit` itself is an envelope too.
+- `DEVKIT_RESULT`: under `--json` a script writes its result object to the file that this variable names. The library
+  `lib/devkit-result.sh` (`devkit_result_write`, `devkit_result_error`) builds it with `--int`, `--string`, `--strings`,
+  `--rows` and `--raw`, and does nothing without the variable. A script that exits 2 can name the fault with the reserved key
+  `devkit_error`, which the envelope lifts into `error`. `ci-changes` and `check-warnings` use it.
+- The command `check-warnings <xcodebuild log> [--expect-compiled <pathspec>]...`: fails when a build log holds a warning in a
+  file of the repository (not under `.build/`), and proves that the build compiled, so that a second run on a built tree is not
+  taken for a clean one. It finds the checkout by the path as given, the real path and the system link form.
+- A test that every command prints a header naming itself and its exit statuses, and refuses a mistake in its arguments with
+  one document and exit 2.
+
+### Changed
+
+- `devkit ci-changes --json` is now the option of `devkit`: it prints the envelope. The object that the script printed before is
+  the `result` of the envelope, and the script still prints it with `--json` as its own first argument (`devkit ci-changes -- --json`)
+  or through `run.sh`.
+- The headers of `export-coverage`, `lint` and `prepare-simulator` name the command and its exit statuses.
+
 ## [0.7.0] - 2026-12-01
 
 The seventh release. The filter that decides which CI jobs a change needs has one home here, and a new check keeps the command

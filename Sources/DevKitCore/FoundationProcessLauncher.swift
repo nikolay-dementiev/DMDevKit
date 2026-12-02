@@ -44,7 +44,9 @@ public struct FoundationProcessLauncher: ProcessLauncher {
         process.arguments = plan.arguments
         process.environment = Self.inheritedEnvironment().merging(plan.environment) { _, added in added }
         process.standardInput = standardInput
-        process.standardOutput = standardOutput
+        let capture = try openCapture(for: plan)
+        defer { closeCapture(capture) }
+        process.standardOutput = capture ?? standardOutput
         process.standardError = standardError
         let state = OSAllocatedUnfairLock(initialState: ForwardingState())
         let guards = takeOverSignals(into: state)
@@ -64,12 +66,36 @@ public struct FoundationProcessLauncher: ProcessLauncher {
         return LaunchResult(outcome: outcome, forwardedSignal: forwarded)
     }
 
-    private static let droppedNames: Set<String> = ["BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4"]
+    /// The file that takes the child's standard output, or nil when the plan shares the stream. A file, not a pipe: nothing reads
+    /// while the child runs, so a child that writes more than a pipe holds cannot block.
+    private func openCapture(for plan: RunPlan) throws -> FileHandle? {
+        guard let url = plan.standardOutputFile else { return nil }
+        do {
+            return try FileHandle(forWritingTo: url)
+        } catch {
+            throw DevKitError.cannotStart(executable: plan.executable,
+                reason: "cannot keep the output in \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+    private func closeCapture(_ handle: FileHandle?) {
+        guard let handle else { return }
+        do {
+            try handle.close()
+        } catch {
+            Self.logger.error("closing the output file failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private static let logger = Logger(subsystem: "DMDevKit", category: "launcher")
+
+    private static let droppedNames: Set<String> = ["BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", DevKitEnvironment.result]
 
     /// The environment of `devkit` without what makes a shell run the caller's code before the first line of a script: `BASH_ENV`
     /// and `ENV` name a file it reads at start, `SHELLOPTS`, `BASHOPTS` and `PS4` switch on tracing that expands a prompt, and
     /// a `BASH_FUNC_*` variable is an exported function, which could stand in for a tool or for the `compgen` with which a
-    /// script clears the functions it inherits. What the plan adds is never filtered.
+    /// script clears the functions it inherits, and `DEVKIT_RESULT` would make a script write its result to a file the caller
+    /// left behind. What the plan adds is never filtered.
     private static func inheritedEnvironment() -> [String: String] {
         ProcessInfo.processInfo.environment.filter { name, _ in
             !(Self.droppedNames.contains(name) || name.hasPrefix("BASH_FUNC_"))

@@ -5,7 +5,7 @@
 # Runs one command of DMDevKit without building devkit, for a job that has no Swift. It sets the four
 # variables that devkit sets (DEVKIT_REPO_ROOT, DEVKIT_RESOURCES, DEVKIT_CONF, DEVKIT_WORK) for the
 # repository of the current folder, takes out of the environment what devkit takes out (BASH_ENV, ENV,
-# SHELLOPTS, BASHOPTS, PS4 and exported functions) and starts the script with /bin/bash in the place of
+# SHELLOPTS, BASHOPTS, PS4, DEVKIT_RESULT and exported functions) and starts the script with /bin/bash in the place of
 # this process, so arguments, streams, signals and the exit status are the script's own. -p keeps this
 # shell itself from reading BASH_ENV and from taking functions of the caller. Only a command whose
 # script is Bash runs this way; the others need devkit.
@@ -74,7 +74,7 @@ fi
 # An exported function is a variable whose name starts with BASH_FUNC_; a shell cannot name it, awk can.
 FUNCTIONS="$(awk 'BEGIN { for (name in ENVIRON) if (index(name, "BASH_FUNC_") == 1) print name }')" ||
     fail 70 "the environment cannot be read with awk"
-REMOVED=(-u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u PS4)
+REMOVED=(-u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u PS4 -u DEVKIT_RESULT)
 # One name for each line, split without a here-string, which needs a temporary file.
 IFS=$'\n'
 set -f

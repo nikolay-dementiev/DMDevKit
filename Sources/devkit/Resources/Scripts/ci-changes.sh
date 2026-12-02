@@ -17,7 +17,9 @@
 # reason is null when the paths decided, and else says why every job runs: "event-not-filtered",
 # "base-unusable", "diff-failed" or "no-paths", with no path listed. A path is the line that was
 # decided on: git puts a name with a quote, a backslash or a control character in its own quotes. jobs
-# are those that CI_LIGHT_JOBS and CI_HEAVY_JOBS name.
+# are those that CI_LIGHT_JOBS and CI_HEAVY_JOBS name. Under devkit --json (the variable DEVKIT_RESULT
+# names a file) the two lines are printed as always and the object is written to that file, as the
+# result of the command.
 #
 # A path is inert when no job reads it (.coderabbit.yaml); code when git quotes it, or when a directory
 # of code holds it (Sources, Tests, Examples, Fixtures, Tools, Scripts, .github, in any case of the
@@ -186,7 +188,7 @@ decide() {
             document) [ "$mode" = code ] || mode=document ;;
             *) mode=code ;;
         esac
-        if [ "$JSON" -eq 1 ]; then
+        if [ "$OBJECT" -eq 1 ]; then
             json_string "$path"
             PATH_ENTRIES="$PATH_ENTRIES${PATH_ENTRIES:+,}{\"path\":$JSON_STRING,\"class\":\"$class\"}"
         fi
@@ -214,7 +216,7 @@ job_entries() {
 
 # report <event> <ref>: the answer, the only thing on standard output.
 report() {
-    if [ "$JSON" -eq 0 ]; then
+    if [ "$OBJECT" -eq 0 ]; then
         printf 'light=%s\nheavy=%s\n' "$LIGHT" "$HEAVY"
         return
     fi
@@ -233,7 +235,16 @@ report() {
         echo "ci-changes: --json needs paths, an event and a ref in valid UTF-8, checked with iconv" >&2
         exit 2
     fi
-    printf '%s\n' "$object"
+    if [ -z "${DEVKIT_RESULT:-}" ]; then
+        printf '%s\n' "$object"
+        return
+    fi
+    # Under devkit --json the text stays what it always was and the object is the result of the command.
+    printf 'light=%s\nheavy=%s\n' "$LIGHT" "$HEAVY"
+    if ! printf '%s\n' "$object" > "$DEVKIT_RESULT"; then
+        echo "ci-changes: the result file $DEVKIT_RESULT cannot be written" >&2
+        exit 2
+    fi
 }
 
 # is_utf8 <text>: whether it comes back the same through UTF-16. The iconv of macOS takes a code point
@@ -422,6 +433,9 @@ if [ "${1:-}" = --json ]; then
         -*) usage ;;
     esac
 fi
+# OBJECT: whether the decision is also described as an object, for --json or for the result file of devkit --json.
+OBJECT=$JSON
+[ -z "${DEVKIT_RESULT:-}" ] || OBJECT=1
 # What decide and report read and write.
 REASON="" LIGHT=run HEAVY=run PATH_ENTRIES="" JOB_ENTRIES="" JSON_STRING=""
 

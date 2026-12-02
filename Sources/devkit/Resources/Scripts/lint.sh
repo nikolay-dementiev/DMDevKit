@@ -9,6 +9,10 @@
 #
 # The tool is fetched once into .build/tools and checked against the pinned checksum
 # before it is unpacked. Nothing is installed or upgraded on the machine.
+#
+# Exit codes: 0 no violation; the status of SwiftLint when it reports one; 2 wrong usage, a version that is not in the
+# checksum table of DMDevKit, an included folder that does not exist, or no file linted or analyzed. A download or an
+# unpack that fails ends the run with its own status.
 
 set -euo pipefail
 

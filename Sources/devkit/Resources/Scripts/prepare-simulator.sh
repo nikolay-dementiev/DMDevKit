@@ -2,10 +2,10 @@
 #
 # Prepares the simulator that a CI job builds and tests on, and prints its udid.
 #
-#   Scripts/prepare-simulator.sh <device type name> <version> [iOS|watchOS]
+#   devkit prepare-simulator <device type name> <version> [iOS|watchOS]
 #
-#   udid="$(Scripts/prepare-simulator.sh "iPhone 17" 26.5)"
-#   udid="$(Scripts/prepare-simulator.sh "Apple Watch Series 11 (46mm)" 26.5 watchOS)"
+#   udid="$(devkit prepare-simulator "iPhone 17" 26.5)"
+#   udid="$(devkit prepare-simulator "Apple Watch Series 11 (46mm)" 26.5 watchOS)"
 #
 # The platform is iOS when it is left out, and then the script behaves as it did before the
 # argument existed.

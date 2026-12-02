@@ -93,11 +93,14 @@ final class EndToEndFixture {
             process.waitUntilExit()
             XCTFail("\(executable) \(arguments) did not end in \(Int(timeout)) seconds")
         }
+        // Lossy on purpose: a script may print a byte that is not UTF-8 (a log line it quotes), and the test then reads U+FFFD.
+        // swiftlint:disable optional_data_string_conversion
         return Captured(
             status: process.terminationStatus,
-            standardOutput: try String(contentsOf: outputURL, encoding: .utf8),
-            standardError: try String(contentsOf: errorURL, encoding: .utf8)
+            standardOutput: String(decoding: try Data(contentsOf: outputURL), as: UTF8.self),
+            standardError: String(decoding: try Data(contentsOf: errorURL), as: UTF8.self)
         )
+        // swiftlint:enable optional_data_string_conversion
     }
 
     /// The real path, the way git prints it (`/var` is `/private/var`).

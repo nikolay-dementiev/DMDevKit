@@ -10,6 +10,8 @@ public struct CommandLineRunner {
     private let repositoryLocator: any RepositoryLocator
     private let directoryInspector: any DirectoryInspector
     private let output: any TextOutput
+    private let scriptText: any ScriptTextSource
+    private let scratchFiles: any ScratchFiles
 
     /// - Parameters:
     ///   - table: the commands this run knows.
@@ -20,6 +22,8 @@ public struct CommandLineRunner {
     ///   - repositoryLocator: finds the git top level of `workingDirectory`.
     ///   - directoryInspector: checks that `resourceFolder` is there.
     ///   - output: the text of `devkit` itself.
+    ///   - scriptText: reads the script of a command for `--help`.
+    ///   - scratchFiles: makes the files that keep a child's output and its result in `--json` mode.
     public init(
         table: CommandTable,
         version: String,
@@ -28,8 +32,12 @@ public struct CommandLineRunner {
         launcher: any ProcessLauncher,
         repositoryLocator: any RepositoryLocator,
         directoryInspector: any DirectoryInspector,
-        output: any TextOutput
+        output: any TextOutput,
+        scriptText: any ScriptTextSource,
+        scratchFiles: any ScratchFiles
     ) {
+        self.scriptText = scriptText
+        self.scratchFiles = scratchFiles
         self.table = table
         self.version = version
         self.resourceFolder = resourceFolder
@@ -42,56 +50,154 @@ public struct CommandLineRunner {
 
     /// Runs one invocation and returns the exit status of `devkit`.
     public func run(arguments: [String]) -> Int32 {
-        guard let first = arguments.first else {
-            output.writeError(usage())
-            return DevKitStatus.usage
-        }
-        switch first {
-        case "--help":
-            output.writeOut(usage())
-            return 0
-        case "--version":
+        if arguments.first == "--version" {
             output.writeOut("\(version)\n")
             return 0
-        default:
-            guard let command = table.command(named: first) else {
-                output.writeError("devkit: unknown command '\(first)'\n\(usage())")
-                return DevKitStatus.usage
-            }
-            return launch(command, arguments: Array(arguments.dropFirst()))
         }
+        let invocation = InvocationParser.parse(arguments)
+        guard let name = invocation.command else {
+            return runWithoutCommand(invocation.options)
+        }
+        guard let command = table.command(named: name) else {
+            if invocation.options.json {
+                return printFailure(version: version, command: name, arguments: invocation.arguments, exit: DevKitStatus.usage,
+                    kind: .usage, message: "unknown command '\(name)'")
+            }
+            output.writeError("devkit: unknown command '\(name)'\n\(usage())")
+            return DevKitStatus.usage
+        }
+        if invocation.options.help {
+            return printHelp(for: command, invocation)
+        }
+        return launch(command, invocation)
     }
 
-    private func launch(_ command: Command, arguments: [String]) -> Int32 {
+    /// `devkit --help`, `devkit --help --json` and the mistake of no command at all.
+    private func runWithoutCommand(_ options: DevKitOptions) -> Int32 {
+        if options.help {
+            if options.json {
+                return printCatalog()
+            }
+            output.writeOut(usage())
+            return 0
+        }
+        if options.json {
+            return printFailure(version: version, command: nil, arguments: [], exit: DevKitStatus.usage, kind: .usage,
+                message: "no command was given")
+        }
+        output.writeError(usage())
+        return DevKitStatus.usage
+    }
+
+    private func launch(_ command: Command, _ invocation: Invocation) -> Int32 {
+        var scratch: [URL] = []
+        defer { scratch.forEach(scratchFiles.remove) }
         do {
-            guard directoryInspector.isDirectory(at: resourceFolder) else {
-                throw DevKitError.missingResourceFolder(path: resourceFolder.path)
-            }
+            try requireResourceFolder()
             let root = try repositoryLocator.topLevel(of: workingDirectory)
-            let plan = makePlan(for: command, arguments: arguments, root: root)
-            return ExitMapping.status(for: try launcher.run(plan))
-        } catch let error as DevKitError {
-            output.writeError("devkit: \(error.message)\n")
-            return error.exitStatus
+            guard invocation.options.json else {
+                let plan = makePlan(for: command, arguments: invocation.arguments, root: root, capture: nil, resultFile: nil)
+                return ExitMapping.status(for: try launcher.run(plan))
+            }
+            let capture = try scratchFiles.makeFile()
+            scratch.append(capture)
+            let resultFile = try scratchFiles.makeFile()
+            scratch.append(resultFile)
+            let plan = makePlan(
+                for: command, arguments: invocation.arguments, root: root, capture: capture, resultFile: resultFile)
+            let exit = ExitMapping.status(for: try launcher.run(plan))
+            let envelope = EnvelopeFactory.make(
+                version: version, command: command.name, arguments: invocation.arguments, exit: exit,
+                output: try scratchFiles.contents(of: capture), result: try scratchFiles.contents(of: resultFile))
+            output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
+            return envelope.exit
         } catch {
-            output.writeError("devkit: \(error.localizedDescription)\n")
-            return DevKitStatus.software
+            return report(error, command: command.name, arguments: invocation.arguments, json: invocation.options.json)
         }
     }
 
-    private func makePlan(for command: Command, arguments: [String], root: URL) -> RunPlan {
+    private func printHelp(for command: Command, _ invocation: Invocation) -> Int32 {
+        do {
+            try requireResourceFolder()
+            let script = resourceFolder.appendingPathComponent(command.scriptPath)
+            let help = HelpExtractor.text(fromScript: try scriptText.text(of: script))
+            if invocation.options.json {
+                let envelope = EnvelopeFactory.make(
+                    version: version, command: command.name, arguments: invocation.arguments, exit: 0,
+                    output: Data(help.utf8), result: nil)
+                output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
+            } else {
+                output.writeOut(help)
+            }
+            return 0
+        } catch {
+            return report(error, command: command.name, arguments: invocation.arguments, json: invocation.options.json)
+        }
+    }
+
+    private func printCatalog() -> Int32 {
+        do {
+            try requireResourceFolder()
+            let entries = try table.commands.map { command in
+                let script = resourceFolder.appendingPathComponent(command.scriptPath)
+                return CatalogEntry(name: command.name, summary: command.summary, interpreter: command.interpreter,
+                    help: HelpExtractor.text(fromScript: try scriptText.text(of: script)))
+            }
+            output.writeOut(CommandCatalog.document(version: version, entries: entries) + "\n")
+            return 0
+        } catch {
+            return report(error, command: nil, arguments: [], json: true)
+        }
+    }
+
+    private func requireResourceFolder() throws {
+        guard directoryInspector.isDirectory(at: resourceFolder) else {
+            throw DevKitError.missingResourceFolder(path: resourceFolder.path)
+        }
+    }
+
+    /// Says what went wrong with the call itself: in the envelope in JSON mode, on standard error otherwise.
+    private func report(_ error: any Error, command: String?, arguments: [String], json: Bool) -> Int32 {
+        let known = error as? DevKitError
+        let message = known?.message ?? error.localizedDescription
+        let status = known?.exitStatus ?? DevKitStatus.software
+        guard json else {
+            output.writeError("devkit: \(message)\n")
+            return status
+        }
+        return printFailure(
+            version: version, command: command, arguments: arguments, exit: status, kind: known?.kind ?? .internal,
+            message: message)
+    }
+
+    private func printFailure(
+        version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
+    ) -> Int32 {
+        let envelope = EnvelopeFactory.failure(
+            version: version, command: command, arguments: arguments, exit: exit, kind: kind, message: message)
+        output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
+        return exit
+    }
+
+    private func makePlan(for command: Command, arguments: [String], root: URL, capture: URL?, resultFile: URL?) -> RunPlan {
         let script = resourceFolder.appendingPathComponent(command.scriptPath).path
-        let environment = [
+        var environment = [
             DevKitEnvironment.repositoryRoot: root.path,
             DevKitEnvironment.resources: resourceFolder.path,
             DevKitEnvironment.configuration: root.appendingPathComponent("devkit.conf").path,
             DevKitEnvironment.work: root.appendingPathComponent(".build/devkit", isDirectory: true).path
         ]
+        if let resultFile {
+            environment[DevKitEnvironment.result] = resultFile.path
+            environment["NO_COLOR"] = "1"
+        }
         switch command.interpreter {
         case .bash:
-            return RunPlan(executable: "/bin/bash", arguments: [script] + arguments, environment: environment)
+            return RunPlan(executable: "/bin/bash", arguments: [script] + arguments, environment: environment,
+                standardOutputFile: capture)
         case .python:
-            return RunPlan(executable: "/usr/bin/env", arguments: ["python3", "-B", script] + arguments, environment: environment)
+            return RunPlan(executable: "/usr/bin/env", arguments: ["python3", "-B", script] + arguments, environment: environment,
+                standardOutputFile: capture)
         }
     }
 

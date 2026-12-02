@@ -85,7 +85,9 @@ final class CommandLineRunnerUsageTests: XCTestCase {
             launcher: doubles.launcher,
             repositoryLocator: doubles.locator,
             directoryInspector: StubDirectoryInspector(),
-            output: doubles.output
+            output: doubles.output,
+            scriptText: StubScriptTextSource(),
+            scratchFiles: StubScratchFiles()
         )
         return (sut, doubles)
     }
@@ -117,7 +119,8 @@ final class StandardCommandTableTests: XCTestCase {
         XCTAssertEqual(
             Set(names),
             ["prepare-simulator", "lint", "check-lint-contract", "check-lint-tool", "swiftlint-fetch", "check-api",
-                "check-release", "export-coverage", "count-tests", "check-wrappers", "ci-changes", "check-cli-docs"],
+                "check-release", "export-coverage", "count-tests", "check-wrappers", "ci-changes", "check-cli-docs",
+                "check-warnings"],
             "every command of the README is in the table, and nothing else"
         )
         XCTAssertEqual(names.count, Set(names).count, "no name twice")

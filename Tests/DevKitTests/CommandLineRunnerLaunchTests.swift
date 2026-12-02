@@ -153,7 +153,9 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
             launcher: doubles.launcher,
             repositoryLocator: doubles.locator,
             directoryInspector: StubDirectoryInspector(exists: resourceFolderExists),
-            output: doubles.output
+            output: doubles.output,
+            scriptText: StubScriptTextSource(),
+            scratchFiles: StubScratchFiles()
         )
         return (sut, doubles)
     }

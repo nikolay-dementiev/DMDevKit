@@ -8,15 +8,20 @@ public struct RunPlan: Sendable, Equatable {
     public let arguments: [String]
     /// Variables added to the environment that `devkit` itself runs in; an added name replaces an inherited one.
     public let environment: [String: String]
+    /// An existing file that takes the child's standard output instead of the shared stream, or nil to share it. Standard error
+    /// and standard input are shared either way.
+    public let standardOutputFile: URL?
 
     /// - Parameters:
     ///   - executable: the program to start, as a path.
     ///   - arguments: its arguments.
     ///   - environment: variables added to the inherited environment.
-    public init(executable: String, arguments: [String], environment: [String: String]) {
+    ///   - standardOutputFile: where the child's standard output goes, or nil to share the stream of `devkit`.
+    public init(executable: String, arguments: [String], environment: [String: String], standardOutputFile: URL? = nil) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
+        self.standardOutputFile = standardOutputFile
     }
 }
 
@@ -62,6 +67,25 @@ public protocol RepositoryLocator {
 public protocol DirectoryInspector {
     /// True when `url` is an existing directory.
     func isDirectory(at url: URL) -> Bool
+}
+
+/// Reads the text of a script, for the help of its command.
+public protocol ScriptTextSource {
+    /// The text of the file.
+    /// - Throws: when the file cannot be read.
+    func text(of script: URL) throws -> String
+}
+
+/// The temporary files of one run: the one that keeps a child's output and the one a script writes its result to.
+public protocol ScratchFiles {
+    /// An empty file that only the owner can use, a different one each time.
+    /// - Throws: when the file cannot be made.
+    func makeFile() throws -> URL
+    /// The bytes of the file.
+    /// - Throws: when the file cannot be read.
+    func contents(of url: URL) throws -> Data
+    /// Removes the file. A file that is not there is not a fault; one that cannot be removed is logged.
+    func remove(_ url: URL)
 }
 
 /// The two output streams of `devkit` itself. A child writes to the real streams, not through this.
