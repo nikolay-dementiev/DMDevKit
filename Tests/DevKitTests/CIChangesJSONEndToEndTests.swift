@@ -17,7 +17,7 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
         let base = try sut.commitBase()
         try sut.change(from: base, ["README.md": "changed\n", ".coderabbit.yaml": "changed\n"])
 
-        let result = try sut.run(["--json", "pull_request", base, "refs/pull/1/merge"])
+        let result = try sut.run(["--", "--json", "pull_request", base, "refs/pull/1/merge"])
 
         let expected = #"{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"#
             + #""paths":[{"path":".coderabbit.yaml","class":"inert"},{"path":"README.md","class":"document"}],"#
@@ -38,7 +38,7 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
         ]
 
         for (event, from, ref, reason) in cases {
-            let result = try sut.run(["--json", event, from, ref])
+            let result = try sut.run(["--", "--json", event, from, ref])
 
             XCTAssertEqual(result.standardOutput, Self.everything(event: event, ref: ref, reason: reason),
                 "\(reason): \(result.standardError)")
@@ -54,7 +54,7 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
             exec /usr/bin/git "$@"
             """)
 
-        let result = try sut.run(["--json", "push", base, "refs/heads/main"])
+        let result = try sut.run(["--", "--json", "push", base, "refs/heads/main"])
 
         XCTAssertEqual(result.standardOutput,
             Self.everything(event: "push", ref: "refs/heads/main", reason: "diff-failed"), result.standardError)
@@ -145,7 +145,7 @@ final class CIChangesJSONEndToEndTests: XCTestCase {
 
         for arguments in [["--json"], ["--json", "--check-workflow"], ["--json", "--self-test"], ["--json", "--json", "a", "b"],
             ["push", "--json", "base", "ref"], ["--json", "push", "base"]] {
-            let result = try sut.run(arguments)
+            let result = try sut.run(["--"] + arguments)
 
             XCTAssertEqual(result.status, 2, "\(arguments) is wrong usage: \(result.standardError)")
             XCTAssertEqual(result.standardOutput, "", "\(arguments) gives no answer")

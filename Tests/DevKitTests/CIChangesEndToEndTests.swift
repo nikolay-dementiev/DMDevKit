@@ -459,7 +459,7 @@ final class CIChangesEndToEndTests: XCTestCase {
             let script = "list=\"$1\"; shift; exec \"$@\" < \"$list\""
             return try fixture.capture(
                 "/bin/bash",
-                ["-c", script, "bash", file.path, devkit.path, "ci-changes"] + (json ? ["--json"] : [])
+                ["-c", script, "bash", file.path, devkit.path, "ci-changes"] + (json ? ["--", "--json"] : [])
                     + ["--classify", event, ref],
                 in: repository,
                 environment: fixture.shimmedEnvironment()
