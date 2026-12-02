@@ -61,6 +61,27 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
         XCTAssertEqual(doubles.output.standardError, "", "in JSON mode the envelope is the whole answer")
     }
 
+    func test_versionWithMarkdown_isAUsageError() {
+        for arguments in [["--version", "--markdown"], ["--version", "--help", "--markdown"]] {
+            let (sut, doubles) = makeSUT()
+
+            let status = sut.run(arguments: arguments)
+
+            XCTAssertEqual(status, 64, "\(arguments): --version does not take --markdown")
+            XCTAssertTrue(doubles.output.standardError.contains(Self.refusal), "\(arguments): it says why")
+            XCTAssertEqual(doubles.output.standardOutput, "", "\(arguments): the version is not printed")
+        }
+    }
+
+    func test_versionAlone_stillPrintsTheVersion() {
+        let (sut, doubles) = makeSUT()
+
+        let status = sut.run(arguments: ["--version"])
+
+        XCTAssertEqual(status, 0, "--version is not an error")
+        XCTAssertEqual(doubles.output.standardOutput, "0.1.2-test\n", "the version line")
+    }
+
     func test_helpAndCatalog_areNotChanged() {
         let (sut, doubles) = makeSUT()
         let (second, secondDoubles) = makeSUT()
