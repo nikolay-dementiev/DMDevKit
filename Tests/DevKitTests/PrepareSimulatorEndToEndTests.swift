@@ -4,13 +4,14 @@ import Foundation
 final class PrepareSimulatorEndToEndTests: XCTestCase {
     private let udid = "A1B2C3D4-0000-1111-2222-333344445555"
 
-    func test_script_isTheLibraryCopyByteForByte() throws {
+    func test_script_isTheLibraryCopyExceptForItsHeader() throws {
         let script = EndToEndFixture.resourceFolder(for: Self.self).appendingPathComponent("Scripts/prepare-simulator.sh")
 
         XCTAssertEqual(
             try EndToEndFixture.gitBlobHash(of: script),
-            "41c44a0032dc7adc6c674c4089549f9b2a2cfbd6",
-            "the blob that DMAction, DMVariableBlurView and DMUnLoader have at origin/main"
+            "d320d5bb78e52d1f0019d63623274251a9e8bdcd",
+            "the blob of the library copy (41c44a0032dc7adc6c674c4089549f9b2a2cfbd6 in DMAction, DMVariableBlurView and DMUnLoader) with "
+                + "the usage lines of its header naming devkit instead of the path of the copy"
         )
     }
 

@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+#
+# Exports the line coverage of a library target from an Xcode result bundle to LCOV.
+#
+#   devkit export-coverage <xcresult> <target> <output>
+#
+# The files are those under Sources/<target> of the repository that have executable lines; the counts come from xccov.
+# Nothing is written when the export fails.
+#
+# Exit codes: 0 written, 1 the export failed (no executable file, a bad count, xccov failed), 2 wrong usage or not run
+# through devkit.
 """Export library line coverage from an Xcode result bundle to LCOV."""
 
 import argparse
