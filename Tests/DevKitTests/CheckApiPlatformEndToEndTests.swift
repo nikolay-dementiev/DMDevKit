@@ -38,7 +38,8 @@ final class CheckApiPlatformEndToEndTests: XCTestCase {
             let result = try sut.run(["--update"])
 
             XCTAssertEqual(result.status, 2, "\(name): iOS 17.0 is kept, and the iOS 18 type does not compile there")
-            XCTAssertTrue(result.standardError.contains("the library does not compile"), "\(name): says so: \(result.standardError)")
+            XCTAssertTrue(
+                result.standardError.contains("the library does not compile"), "\(name): says so: \(result.standardError)")
         }
     }
 
@@ -73,7 +74,8 @@ final class CheckApiPlatformEndToEndTests: XCTestCase {
 
     private static func manifest(platforms: String?) -> String {
         let platformLine = platforms.map { "    platforms: [\($0)],\n" } ?? ""
-        return "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fix\",\n" + platformLine
+        return "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n    name: \"Fix\",\n"
+            + platformLine
             + "    products: [.library(name: \"Fix\", targets: [\"Fix\"])],\n    targets: [.target(name: \"Fix\")]\n)\n"
     }
 

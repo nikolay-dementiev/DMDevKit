@@ -30,7 +30,8 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
         let status = sut.run(arguments: ["--markdown"])
 
         XCTAssertEqual(status, 64, "--markdown alone is a mistake of the caller")
-        XCTAssertTrue(doubles.output.standardError.contains(Self.refusal), "it says what goes with it: \(doubles.output.standardError)")
+        XCTAssertTrue(
+            doubles.output.standardError.contains(Self.refusal), "it says what goes with it: \(doubles.output.standardError)")
         XCTAssertEqual(doubles.output.standardOutput, "", "nothing on standard output")
     }
 
@@ -67,7 +68,8 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
         _ = sut.run(arguments: ["--help"])
         _ = second.run(arguments: ["--help", "--json"])
 
-        XCTAssertTrue(doubles.output.standardOutput.hasPrefix("Usage: devkit <command> [arguments]\n"), "--help is the usage text")
+        XCTAssertTrue(
+            doubles.output.standardOutput.hasPrefix("Usage: devkit <command> [arguments]\n"), "--help is the usage text")
         XCTAssertTrue(secondDoubles.output.standardOutput.hasPrefix("{\"schema\":1,"), "--help --json is the catalog")
     }
 

@@ -24,7 +24,8 @@ final class HelpMarkdownTests: XCTestCase {
 
     func test_anEmptyHeader_givesAHeadingAndNothingUnderIt() {
         XCTAssertEqual(body(""), "", "an empty header renders no body")
-        XCTAssertTrue(HelpMarkdown.commandsPart(entries: [entry("alpha", "")]).contains("### alpha\n"), "the heading is still there")
+        XCTAssertTrue(
+            HelpMarkdown.commandsPart(entries: [entry("alpha", "")]).contains("### alpha\n"), "the heading is still there")
     }
 
     func test_blocksAreSeparatedByOneEmptyLine_andTheLeadingEmptyLineIsDropped() {
@@ -76,15 +77,19 @@ final class HelpMarkdownTests: XCTestCase {
     }
 
     func test_aSpanOfTwoBackticks_closesOnlyOnTwo() {
-        XCTAssertEqual(body("Use ``a ` <b>`` and <c>.\n"), "Use ``a ` <b>`` and \\<c\\>.", "a single backtick inside does not close it")
+        XCTAssertEqual(
+            body("Use ``a ` <b>`` and <c>.\n"), "Use ``a ` <b>`` and \\<c\\>.", "a single backtick inside does not close it")
     }
 
     func test_anUnclosedBacktick_isLiteralAndEscaped() {
-        XCTAssertEqual(body("A ` alone <x>.\n"), "A \\` alone \\<x\\>.", "no closing run: the backtick is text, and the rest is escaped")
+        XCTAssertEqual(
+            body("A ` alone <x>.\n"), "A \\` alone \\<x\\>.", "no closing run: the backtick is text, and the rest is escaped")
     }
 
     func test_aSpanThatContinuesOnTheNextLine_staysWhole() {
-        XCTAssertEqual(body("Use `a <b>\nc <d>` and <e>.\n"), "Use `a <b>\nc <d>` and \\<e\\>.", "a span can end on a later line of its block")
+        XCTAssertEqual(
+            body("Use `a <b>\nc <d>` and <e>.\n"), "Use `a <b>\nc <d>` and \\<e\\>.",
+            "a span can end on a later line of its block")
     }
 
     func test_aLineThatWouldStartAHeadingOrAList_isEscapedAtItsStart() {
