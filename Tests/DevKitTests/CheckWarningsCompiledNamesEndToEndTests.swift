@@ -35,7 +35,8 @@ final class CheckWarningsCompiledNamesEndToEndTests: XCTestCase {
         let lines = [
             ("a dependency file with the same tail",
                 "SwiftCompile normal arm64 " + root + "/.build/checkouts/Dep/Sources/Lib/B.swift " + target),
-            ("another tree whose path ends the same", "SwiftCompile normal arm64 /other" + root + "/Sources/Lib/B.swift " + target)
+            ("another tree whose path ends the same",
+                "SwiftCompile normal arm64 /other" + root + "/Sources/Lib/B.swift " + target)
         ]
 
         for (name, line) in lines {
