@@ -69,6 +69,18 @@ public protocol DirectoryInspector {
     func isDirectory(at url: URL) -> Bool
 }
 
+/// The temporary files of one run: the one that keeps a child's output and the one a script writes its result to.
+public protocol ScratchFiles {
+    /// An empty file that only the owner can use, a different one each time.
+    /// - Throws: when the file cannot be made.
+    func makeFile() throws -> URL
+    /// The bytes of the file.
+    /// - Throws: when the file cannot be read.
+    func contents(of url: URL) throws -> Data
+    /// Removes the file. A file that is not there is not a fault; one that cannot be removed is logged.
+    func remove(_ url: URL)
+}
+
 /// The two output streams of `devkit` itself. A child writes to the real streams, not through this.
 public protocol TextOutput {
     /// Writes to the result stream.
