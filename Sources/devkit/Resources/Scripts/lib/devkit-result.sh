@@ -76,10 +76,22 @@ def take(arguments, count, option):
     return arguments[:count], arguments[count:]
 
 
+def clean(text):
+    # An argument reaches python as the bytes the shell passed, a byte that is not UTF-8 as a lone surrogate that no file
+    # can hold. It becomes U+FFFD, as a byte of a file does in lines_of.
+    return text.encode("utf-8", errors="surrogateescape").decode("utf-8", errors="replace")
+
+
 def write_object(path, text):
+    # The whole document is encoded before the file is opened: opening it for writing empties it, and a document that
+    # cannot be encoded must leave the file as it was.
     try:
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        data = text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        refuse("the result cannot be encoded as UTF-8: " + str(error))
+    try:
+        with open(path, "wb") as handle:
+            handle.write(data)
     except OSError as error:
         refuse("cannot write " + path + ": " + str(error))
 
@@ -92,7 +104,7 @@ if mode == "error":
     kind, message = arguments
     if kind not in ("usage", "configuration", "environment", "internal"):
         refuse("the kind '" + kind + "' is not usage, configuration, environment or internal")
-    write_object(target, json.dumps({"devkit_error": {"kind": kind, "message": message}}, ensure_ascii=False) + "\n")
+    write_object(target, json.dumps({"devkit_error": {"kind": kind, "message": clean(message)}}, ensure_ascii=False) + "\n")
     sys.exit(0)
 
 result = {}
@@ -117,9 +129,10 @@ while arguments:
         entry = rows_of(key, spec, path)
     else:
         refuse("unknown argument '" + option + "'")
+    key = clean(key)
     if key in result:
         refuse("the key '" + key + "' is given twice")
-    result[key] = entry
+    result[key] = clean(entry) if isinstance(entry, str) else entry
 
 if raw is not None:
     if result:
