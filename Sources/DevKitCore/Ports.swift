@@ -8,15 +8,20 @@ public struct RunPlan: Sendable, Equatable {
     public let arguments: [String]
     /// Variables added to the environment that `devkit` itself runs in; an added name replaces an inherited one.
     public let environment: [String: String]
+    /// An existing file that takes the child's standard output instead of the shared stream, or nil to share it. Standard error
+    /// and standard input are shared either way.
+    public let standardOutputFile: URL?
 
     /// - Parameters:
     ///   - executable: the program to start, as a path.
     ///   - arguments: its arguments.
     ///   - environment: variables added to the inherited environment.
-    public init(executable: String, arguments: [String], environment: [String: String]) {
+    ///   - standardOutputFile: where the child's standard output goes, or nil to share the stream of `devkit`.
+    public init(executable: String, arguments: [String], environment: [String: String], standardOutputFile: URL? = nil) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
+        self.standardOutputFile = standardOutputFile
     }
 }
 
