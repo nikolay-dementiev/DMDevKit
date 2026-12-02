@@ -8,7 +8,18 @@ public enum EnvelopeStatus: String, Sendable, Equatable {
     /// `check-api` ends with 3 or 4 for a baseline that lost a line or is missing, which a caller accepts until the exit
     /// codes are normalized.
     public init(exit: Int32, command: String?) {
-        self = .failure
+        if command == "check-api" && (exit == 3 || exit == 4) {
+            self = .ok
+            return
+        }
+        switch exit {
+        case 0:
+            self = .ok
+        case 2, 64, 70:
+            self = .usage
+        default:
+            self = .failure
+        }
     }
 }
 
