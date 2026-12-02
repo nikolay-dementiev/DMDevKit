@@ -7,15 +7,18 @@
 # The build setting that turns warnings into errors cannot be used for a package: Xcode builds the
 # dependencies with warnings suppressed, and the compiler refuses the two flags together. So the
 # log of the build is checked instead. A warning inside a dependency's checkout (.build/) is not
-# this repository's to fix and does not count. A warning is a line that starts with the path of a
-# file of the repository, as xcodebuild prints it, as SwiftPM prints it (the real path) or with
-# the link that macOS keeps for /tmp and /var, and goes on with line, column and `warning:`. A
-# note that quotes a warning, and a warning that does not start its line, do not count.
+# this repository's to fix and does not count. A warning is a line that starts, after any blanks,
+# with the path of a file of the repository, as xcodebuild prints it, as SwiftPM prints it (the
+# real path) or with the link that macOS keeps for /tmp and /var, and goes on with line, column
+# and `warning:`. A note that quotes a warning, and a warning that has other text before the
+# path, do not count.
 #
 # No warning means something only if the build compiled. A log that never names the repository is
 # the wrong log, and a log that shows no Swift file of the repository compiled (a second run on a
 # built tree) proves nothing: both are exit 2. A file is compiled when a line that starts with
-# SwiftCompile, or a compiler invocation with -primary-file, names it outside .build/.
+# SwiftCompile, or a compiler invocation with -primary-file, names it outside .build/. The
+# manifest (Package.swift, Package@swift-*.swift) is compiled by every SwiftPM build and does not
+# count: the log of a Swift Build backend that names no source file is "compiled nothing", exit 2.
 #
 # --expect-compiled <pathspec> (repeatable) lists the tracked files that match with git ls-files,
 # and every one of them must be named by a line that starts with SwiftCompile: a scheme that lost a
@@ -126,7 +129,11 @@ CHECK_WARNINGS_ROOTS="$ROOTS" awk '
             rest = $0
             while ((position = index(rest, roots[i])) > 0) {
                 rest = substr(rest, position + length(roots[i]))
-                if (index(rest, ".build/") != 1 && match(rest, /^[^ \t]*\.swift/)) print substr(rest, 1, RLENGTH)
+                if (index(rest, ".build/") != 1 && match(rest, /^[^ \t]*\.swift/)) {
+                    name = substr(rest, 1, RLENGTH)
+                    # The manifest is compiled by every SwiftPM build and says nothing about the sources.
+                    if (name !~ /^Package(@[^\/]*)?\.swift$/) print name
+                }
             }
         }
     }' "$LOG" | sort -u > "$WORK/compiled.txt"
@@ -143,10 +150,13 @@ COMPILED="$(wc -l < "$WORK/compiled.txt" | tr -d ' ')"
 sed "s/$(printf '\033')\[[0-9;]*m//g" "$LOG" | CHECK_WARNINGS_ROOTS="$ROOTS" awk '
     BEGIN { count = split(ENVIRON["CHECK_WARNINGS_ROOTS"], roots, "\n") }
     {
+        # Swift 6.4 indents the diagnostics of a `swift build -v` log; other text before the path still does not count.
+        line = $0
+        sub(/^[ \t]+/, "", line)
         for (i = 1; i <= count; i++) {
             root = roots[i]
-            if (index($0, root) == 1 && index($0, root ".build/") != 1) {
-                rest = substr($0, length(root) + 1)
+            if (index(line, root) == 1 && index(line, root ".build/") != 1) {
+                rest = substr(line, length(root) + 1)
                 if (rest ~ /^[^:]+:[0-9]+:[0-9]+: warning:/) {
                     split_at = index(rest, ":")
                     file = substr(rest, 1, split_at - 1)

@@ -454,15 +454,17 @@ what it should.
 devkit check-warnings <xcodebuild log> [--expect-compiled <pathspec>]...
 ```
 
-- **Warnings.** A warning is a line that starts with the path of a file of the repository and goes on with the line,
+- **Warnings.** A warning is a line that starts, after any blanks, with the path of a file of the repository and goes on with the line,
   the column and `warning:`. The path is read as xcodebuild prints it (the path the checkout was reached through), as
   SwiftPM prints it (the real path), and with the link that macOS keeps for `/tmp` and `/var`. A file under `.build/`
   belongs to a dependency and does not count; nor does a path outside the repository, a note that quotes a warning, or a
   line in which the path is not first. Colour codes in the log are taken out first, and a byte that is not UTF-8 does
   not hide what follows it.
 - **Compiled.** No warning means something only if the build compiled. A file is compiled when a line that starts with
-  `SwiftCompile`, or a compiler invocation with `-primary-file`, names a Swift file of the repository outside `.build/`. A
-  log that never names the repository, or has no such line, is status 2.
+  `SwiftCompile`, or a compiler invocation with `-primary-file`, names a Swift file of the repository outside `.build/`;
+  the manifest (`Package.swift`, `Package@swift-*.swift`) is no source, so a `swift build -v` log of the Swift Build
+  backend, which names no source file, has no such line. A log that never names the repository, or has no such line, is
+  status 2.
 - **`--expect-compiled`** may be given more than once. Each pathspec lists tracked files (`git ls-files`), and every one
   must be named by a line that starts with `SwiftCompile`; a scheme that lost a target would build, have no warning, and
   pass. A pathspec that matches no tracked file is status 2, so a typo cannot pass. A file the log does not show is
