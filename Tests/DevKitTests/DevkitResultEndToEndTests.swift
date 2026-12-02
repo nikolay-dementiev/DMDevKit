@@ -116,6 +116,28 @@ final class DevkitResultEndToEndTests: XCTestCase {
         }
     }
 
+    func test_anArgumentThatIsNotUTF8_becomesTheReplacementCharacter_andTheFileIsStillWrittenOnce() throws {
+        let sut = try makeSUT()
+        _ = try sut.write("--int before 1")
+        let bad = "\"$(printf 'a\\377b')\""
+
+        let value = try sut.write("--string note \(bad)")
+        let valueObject = try sut.object()
+        let key = try sut.write("--string \"$(printf 'k\\377')\" fine")
+        let keyObject = try sut.object()
+        let message = try sut.run("devkit_result_error environment \(bad)")
+        let errorObject = try sut.object()
+
+        XCTAssertEqual(value.status, 0, "a value is not a mistake: \(value.standardError)")
+        XCTAssertEqual(valueObject["note"] as? String, "a\u{FFFD}b", "the bad byte becomes U+FFFD, as in a file")
+        XCTAssertEqual(key.status, 0, "a key is not a mistake: \(key.standardError)")
+        XCTAssertEqual(keyObject["k\u{FFFD}"] as? String, "fine", "the key the same")
+        XCTAssertEqual(message.status, 0, "the error message of a script is not a mistake: \(message.standardError)")
+        let error = try XCTUnwrap(errorObject["devkit_error"] as? [String: Any], "the reserved key")
+        XCTAssertEqual(error["message"] as? String, "a\u{FFFD}b", "the message the same")
+        XCTAssertFalse(value.standardError.contains("Traceback"), "no traceback: \(value.standardError)")
+    }
+
     func test_error_writesTheReservedKey() throws {
         let sut = try makeSUT()
 
