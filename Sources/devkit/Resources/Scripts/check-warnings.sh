@@ -17,13 +17,15 @@
 # the wrong log, and a log that shows no Swift file of the repository compiled (a second run on a
 # built tree) proves nothing: both are exit 2. A file is compiled when a line that starts with
 # SwiftCompile, or a compiler invocation with -primary-file, names it outside .build/. The
+# root of the repository starts its own path: a copy of it inside another folder is another tree. The
 # manifest (Package.swift, Package@swift-*.swift) is compiled by every SwiftPM build and does not
 # count: the log of a Swift Build backend that names no source file is "compiled nothing", exit 2.
 #
 # --expect-compiled <pathspec> (repeatable) lists the tracked files that match with git ls-files,
 # and every one of them must be named by a line that starts with SwiftCompile: a scheme that lost a
 # target would build, and have no warning in it, and pass. A pathspec that matches no tracked
-# file is exit 2, so that a typo cannot pass.
+# file is exit 2, so that a typo cannot pass. The tracked files are those of the checkout's own repository: the Git
+# variables of the caller (GIT_DIR, GIT_INDEX_FILE and the rest) are cleared before git is asked.
 #
 # Standard output has each warning as file:line:column: warning: message, with the file relative to
 # the repository, or one line when there is none. Under devkit --json the result is
@@ -126,9 +128,14 @@ CHECK_WARNINGS_ROOTS="$ROOTS" awk '
     BEGIN { count = split(ENVIRON["CHECK_WARNINGS_ROOTS"], roots, "\n") }
     index($0, "SwiftCompile ") == 1 || index($0, " -primary-file ") > 0 {
         for (i = 1; i <= count; i++) {
-            rest = $0
-            while ((position = index(rest, roots[i])) > 0) {
-                rest = substr(rest, position + length(roots[i]))
+            from = 1
+            while ((position = index(substr($0, from), roots[i])) > 0) {
+                start = from + position - 1
+                from = start + length(roots[i])
+                # The root starts a path of its own: a blank, a tab, a quote or nothing comes before it. A copy of the path
+                # inside another folder (/archive<root>/...) is no file of this checkout.
+                if (start > 1 && substr($0, start - 1, 1) !~ /[ \t"\047]/) continue
+                rest = substr($0, from)
                 # A name is a whole token: a blank, a quote or the end of the line comes after .swift, so the build/A.swift.o
                 # and the Lib.swiftmodule that a compiler names beside its input are no source file.
                 if (index(rest, ".build/") != 1 && match(rest, /^[^ \t"\047]*\.swift([ \t"\047]|$)/)) {
@@ -181,6 +188,9 @@ sed "s/$(printf '\033')\[[0-9;]*m//g" "$LOG" | CHECK_WARNINGS_ROOTS="$ROOTS" awk
 # Every tracked file that a pathspec names must show in a line that starts with SwiftCompile: a scheme that lost a target
 # would build, have no warning, and pass.
 : > "$WORK/expected.txt"
+# The files of the checkout are the files of its own repository: a Git variable that the caller set (GIT_DIR,
+# GIT_INDEX_FILE, GIT_WORK_TREE and the rest that git names as local to a repository) would point git at another one.
+while IFS= read -r GIT_VARIABLE; do unset "$GIT_VARIABLE"; done < <(git rev-parse --local-env-vars)
 for SPEC in ${EXPECT[@]+"${EXPECT[@]}"}; do
     # core.quotePath=false: git otherwise prints a name with a letter that is not ASCII as "Caf\303\251.swift" in quotes.
     TRACKED="$(git -c core.quotePath=false -C "$ROOT" ls-files -- "$SPEC")" || fail environment "git ls-files failed for the pathspec '$SPEC'"
