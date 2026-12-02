@@ -10,7 +10,8 @@ final class CommandLineRunnerHelpTests: XCTestCase {
         let status = sut.run(arguments: ["alpha", "--help"])
 
         XCTAssertEqual(status, 0, "help is not an error")
-        XCTAssertEqual(doubles.output.standardOutput, "\nDoes the alpha work.\n\n  devkit alpha\n", "the header, without the comment marks")
+        XCTAssertEqual(
+            doubles.output.standardOutput, "\nDoes the alpha work.\n\n  devkit alpha\n", "the header, without the comment marks")
         XCTAssertEqual(doubles.output.standardError, "", "nothing on standard error")
         XCTAssertEqual(doubles.launcher.plans.count, 0, "the script did not run")
         XCTAssertEqual(doubles.scripts.asked.map(\.path), ["/resources/Scripts/alpha.sh"], "the script of the command was read")
@@ -42,8 +43,8 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha", "--help", "--json"])
 
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8)) as? [String: Any],
-            "one JSON object")
+        let document = try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one JSON object")
         XCTAssertEqual(status, 0, "help is not an error")
         XCTAssertEqual(object["command"] as? String, "alpha", "the command")
         XCTAssertEqual(object["text"] as? String, "Does the alpha work.\n", "the help is the text")
@@ -88,14 +89,15 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["--help", "--json"])
 
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8)) as? [String: Any],
-            "one JSON object")
+        let document = try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one JSON object")
         let commands = try XCTUnwrap(object["commands"] as? [[String: Any]], "a list of commands")
         XCTAssertEqual(status, 0, "the catalog is not an error")
         XCTAssertEqual(object["schema"] as? Int, 1, "schema 1")
         XCTAssertEqual(object["devkit"] as? String, "0.1.2-test", "the version")
         XCTAssertEqual(commands.map { $0["name"] as? String }, ["alpha", "beta"], "in the order of the table")
-        XCTAssertEqual(commands.map { $0["summary"] as? String }, ["Do the alpha work", "Do the beta work"], "the one-line summaries")
+        XCTAssertEqual(
+            commands.map { $0["summary"] as? String }, ["Do the alpha work", "Do the beta work"], "the one-line summaries")
         XCTAssertEqual(commands.map { $0["interpreter"] as? String }, ["bash", "python"], "the interpreter of each")
         XCTAssertEqual(commands.map { $0["help"] as? String }, ["Alpha help.\n", "Beta help.\n"], "the help of each script")
         XCTAssertFalse(((object["exits"] as? [String: Any]) ?? [:]).isEmpty, "the exit contract is in the catalog")
@@ -126,8 +128,8 @@ final class CommandLineRunnerHelpTests: XCTestCase {
         let status = sut.run(arguments: ["--help", "--json"])
 
         XCTAssertEqual(status, 70, "devkit's own failure")
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8)) as? [String: Any],
-            "even then one JSON object, an envelope")
+        let document = try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "even then one JSON object, an envelope")
         XCTAssertEqual((object["error"] as? [String: Any])?["kind"] as? String, "environment", "kind environment")
     }
 

@@ -3,12 +3,24 @@ import Foundation
 import DevKitCore
 
 final class EnvelopeStatusTests: XCTestCase {
+    private struct Row {
+        let command: String?
+        let exit: Int32
+        let status: EnvelopeStatus
+
+        init(_ command: String?, _ exit: Int32, _ status: EnvelopeStatus) {
+            self.command = command
+            self.exit = exit
+            self.status = status
+        }
+    }
+
     func test_status_isAFunctionOfTheCommandAndTheExit() {
-        let table: [(command: String?, exit: Int32, status: EnvelopeStatus)] = [
-            ("lint", 0, .ok), ("lint", 1, .failure), ("lint", 2, .usage),
-            ("check-api", 3, .ok), ("check-api", 4, .ok), ("check-api", 1, .failure), ("check-api", 2, .usage),
-            ("lint", 3, .failure), ("lint", 4, .failure), ("ci-changes", 3, .failure),
-            (nil, 64, .usage), ("lint", 70, .usage), ("lint", 129, .failure), ("lint", 143, .failure)
+        let table: [Row] = [
+            Row("lint", 0, .ok), Row("lint", 1, .failure), Row("lint", 2, .usage),
+            Row("check-api", 3, .ok), Row("check-api", 4, .ok), Row("check-api", 1, .failure), Row("check-api", 2, .usage),
+            Row("lint", 3, .failure), Row("lint", 4, .failure), Row("ci-changes", 3, .failure),
+            Row(nil, 64, .usage), Row("lint", 70, .usage), Row("lint", 129, .failure), Row("lint", 143, .failure)
         ]
 
         for row in table {
@@ -46,7 +58,8 @@ final class EnvelopeFactoryTests: XCTestCase {
 
         let envelope = make(exit: 0, result: result)
 
-        XCTAssertEqual(envelope.resultJSON, "{\"b\": 1, \"a\": [true, null, 2.50]}", "key order and numbers stay, the final newline goes")
+        XCTAssertEqual(
+            envelope.resultJSON, "{\"b\": 1, \"a\": [true, null, 2.50]}", "key order and numbers stay, the final newline goes")
         XCTAssertNil(envelope.error, "a good result is no error")
     }
 
@@ -72,7 +85,8 @@ final class EnvelopeFactoryTests: XCTestCase {
         let envelope = make(exit: 2, result: result)
 
         XCTAssertEqual(envelope.exit, 2, "the exit stays")
-        XCTAssertEqual(envelope.error, EnvelopeError(kind: .environment, message: "compiled nothing"), "kind and message are the script's")
+        XCTAssertEqual(
+            envelope.error, EnvelopeError(kind: .environment, message: "compiled nothing"), "kind and message are the script's")
         XCTAssertNil(envelope.resultJSON, "nothing but the error was written, so there is no result")
     }
 
@@ -121,8 +135,10 @@ final class EnvelopeFactoryTests: XCTestCase {
     }
 
     func test_devkitsOwnFailure_hasItsKindAndTheStatusOfItsExit() {
-        let usage = EnvelopeFactory.failure(version: "9.9.9", command: "nope", arguments: [], exit: 64, kind: .usage, message: "unknown command")
-        let software = EnvelopeFactory.failure(version: "9.9.9", command: "lint", arguments: [], exit: 70, kind: .environment, message: "no git")
+        let usage = EnvelopeFactory.failure(
+            version: "9.9.9", command: "nope", arguments: [], exit: 64, kind: .usage, message: "unknown command")
+        let software = EnvelopeFactory.failure(
+            version: "9.9.9", command: "lint", arguments: [], exit: 70, kind: .environment, message: "no git")
 
         XCTAssertEqual(usage.status, .usage, "64 is usage")
         XCTAssertEqual(usage.error, EnvelopeError(kind: .usage, message: "unknown command"), "kind and message as given")

@@ -1,7 +1,8 @@
 import XCTest
 import Foundation
 
-/// `ci-changes` under `devkit --json`: the script prints its text as always and describes the decision in the result file.
+/// `ci-changes` under `devkit --json`: the script prints its text as always and describes the decision in the result
+/// file.
 final class CIChangesResultEndToEndTests: XCTestCase {
     private static let conf = "DEVKIT_CONF_VERSION=1\nCI_LIGHT_JOBS=(lint docs)\nCI_HEAVY_JOBS=(test)\n"
     private static let text = "light=run\nheavy=skip\n"
@@ -22,7 +23,8 @@ final class CIChangesResultEndToEndTests: XCTestCase {
 
         XCTAssertEqual(result.status, 0, "a decision is status 0: \(result.standardError)")
         XCTAssertEqual(result.standardOutput, Self.text, "the two lines of GITHUB_OUTPUT")
-        XCTAssertEqual(try String(contentsOf: sut.resultFile, encoding: .utf8), sut.legacyObject, "the object of --json, byte for byte")
+        let written = try String(contentsOf: sut.resultFile, encoding: .utf8)
+        XCTAssertEqual(written, sut.legacyObject, "the object of --json, byte for byte")
     }
 
     func test_underJSON_theEnvelopeCarriesTheObjectAsResult_andTheTextAsText() throws {
@@ -30,9 +32,10 @@ final class CIChangesResultEndToEndTests: XCTestCase {
 
         let result = try sut.devkit(["--json", "ci-changes", "pull_request", sut.base, "refs/pull/1/merge"])
 
-        let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any],
-            "one JSON document: \(result.standardOutput)")
-        let expected = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(sut.legacyObject.utf8)) as? NSDictionary, "the legacy object")
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let envelope = try XCTUnwrap(document as? [String: Any], "one JSON document: \(result.standardOutput)")
+        let legacy = try JSONSerialization.jsonObject(with: Data(sut.legacyObject.utf8))
+        let expected = try XCTUnwrap(legacy as? NSDictionary, "the legacy object")
         XCTAssertEqual(envelope["status"] as? String, "ok", "a decision is ok")
         XCTAssertEqual(envelope["text"] as? String, Self.text, "the text of standard output")
         XCTAssertEqual(envelope["result"] as? NSDictionary, expected, "the decision, as --json printed it")
@@ -43,8 +46,8 @@ final class CIChangesResultEndToEndTests: XCTestCase {
 
         let result = try sut.devkit(["--json", "ci-changes", "--json", "pull_request", sut.base, "refs/pull/1/merge"])
 
-        let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any],
-            "one JSON document: \(result.standardOutput)")
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let envelope = try XCTUnwrap(document as? [String: Any], "one JSON document: \(result.standardOutput)")
         XCTAssertEqual(envelope["text"] as? String, Self.text, "the text is the human text, the object is the result")
         XCTAssertNotNil(envelope["result"] as? [String: Any], "and the result is the object")
     }
@@ -54,8 +57,9 @@ final class CIChangesResultEndToEndTests: XCTestCase {
         let stray = sut.fixture.directory.appendingPathComponent("stray.json")
         XCTAssertTrue(FileManager.default.createFile(atPath: stray.path, contents: nil), "the stray file exists")
 
-        let viaRunScript = try sut.runScript(["pull_request", sut.base, "refs/pull/1/merge"], adding: ["DEVKIT_RESULT": stray.path])
-        let viaDevkit = try sut.devkit(["ci-changes", "pull_request", sut.base, "refs/pull/1/merge"], adding: ["DEVKIT_RESULT": stray.path])
+        let strayEnvironment = ["DEVKIT_RESULT": stray.path]
+        let viaRunScript = try sut.runScript(["pull_request", sut.base, "refs/pull/1/merge"], adding: strayEnvironment)
+        let viaDevkit = try sut.devkit(["ci-changes", "pull_request", sut.base, "refs/pull/1/merge"], adding: strayEnvironment)
 
         XCTAssertEqual(viaRunScript.standardOutput, Self.text, "run.sh: the plain answer: \(viaRunScript.standardError)")
         XCTAssertEqual(viaDevkit.standardOutput, Self.text, "devkit without --json: the plain answer: \(viaDevkit.standardError)")
@@ -73,7 +77,8 @@ final class CIChangesResultEndToEndTests: XCTestCase {
         var fixture: EndToEndFixture { inner.fixture }
 
         func devkit(_ arguments: [String], adding extra: [String: String] = [:]) throws -> Captured {
-            try fixture.capture(inner.devkit.path, arguments, in: inner.repository, environment: fixture.shimmedEnvironment(adding: extra))
+            try fixture.capture(
+                inner.devkit.path, arguments, in: inner.repository, environment: fixture.shimmedEnvironment(adding: extra))
         }
 
         func runScript(_ arguments: [String], adding extra: [String: String] = [:]) throws -> Captured {
@@ -104,7 +109,8 @@ final class CIChangesResultEndToEndTests: XCTestCase {
         let base = try inner.commitBase()
         try inner.change(from: base, ["README.md": "changed\n"])
         let resultFile = directory.appendingPathComponent("result.json")
-        XCTAssertTrue(FileManager.default.createFile(atPath: resultFile.path, contents: nil), "the result file exists, as devkit makes it")
+        XCTAssertTrue(
+            FileManager.default.createFile(atPath: resultFile.path, contents: nil), "the result file exists, as devkit makes it")
         let legacy = #"{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"#
             + #""paths":[{"path":"README.md","class":"document"}],"groups":{"light":"run","heavy":"skip"},"#
             + #""jobs":[{"name":"lint","group":"light","decision":"run"},{"name":"docs","group":"light","decision":"run"},"#

@@ -3,13 +3,13 @@ import Foundation
 import DevKitCore
 
 final class FoundationProcessLauncherCaptureTests: XCTestCase {
-    private var directory: URL!
+    private var directory = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("devkit-capture-\(UUID().uuidString)",
             isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { [directory] in try? FileManager.default.removeItem(at: directory!) }
+        addTeardownBlock { [directory] in try? FileManager.default.removeItem(at: directory) }
     }
 
     func test_planWithAnOutputFile_writesTheChildsStandardOutputThere_andStandardErrorStaysShared() throws {
@@ -55,7 +55,8 @@ final class FoundationProcessLauncherCaptureTests: XCTestCase {
         _ = try sut.launcher.run(RunPlan(executable: "/bin/bash", arguments: [script], environment: [:],
             standardOutputFile: capture))
 
-        XCTAssertEqual(try Data(contentsOf: capture).count, 1_000_000, "a megabyte is more than a pipe holds, and all of it is kept")
+        let kept = try Data(contentsOf: capture).count
+        XCTAssertEqual(kept, 1_000_000, "a megabyte is more than a pipe holds, and all of it is kept")
     }
 
     func test_aFileThatCannotBeOpened_isCannotStart() throws {

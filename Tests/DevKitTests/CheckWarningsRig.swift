@@ -1,8 +1,9 @@
 import XCTest
 import Foundation
 
-/// A scratch checkout and the canned build logs that `check-warnings` reads. The checkout lies under the temporary folder, which on macOS
-/// is behind a link (`/var` is `/private/var`), so a log can print the path the system gave or the real one.
+/// A scratch checkout and the canned build logs that `check-warnings` reads. The checkout lies under the temporary
+/// folder, which on macOS is behind a link (`/var` is `/private/var`), so a log can print the path the system gave
+/// or the real one.
 struct CheckWarningsRig {
     let fixture: EndToEndFixture
     /// The checkout by the path the system gave it.
@@ -18,7 +19,8 @@ struct CheckWarningsRig {
         self.fixture = fixture
         let repository = try fixture.makeRepository(named: "checkout")
         for folder in ["Sources/Lib", ".build/checkouts/Dep"] {
-            try FileManager.default.createDirectory(at: repository.appendingPathComponent(folder), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: repository.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
         try "let a = 1\n".write(to: repository.appendingPathComponent("Sources/Lib/A.swift"), atomically: true, encoding: .utf8)
         let linkURL = fixture.directory.appendingPathComponent("link")
@@ -28,7 +30,8 @@ struct CheckWarningsRig {
         link = linkURL.path
         resources = EndToEndFixture.resourceFolder(for: testCase)
         resultFile = fixture.directory.appendingPathComponent("result.json")
-        XCTAssertTrue(FileManager.default.createFile(atPath: resultFile.path, contents: nil), "the result file exists, as devkit makes it")
+        XCTAssertTrue(
+            FileManager.default.createFile(atPath: resultFile.path, contents: nil), "the result file exists, as devkit makes it")
     }
 
     var script: URL { resources.appendingPathComponent("Scripts/check-warnings.sh") }
@@ -72,17 +75,19 @@ struct CheckWarningsRig {
         ])
         if let locale { environment["LC_ALL"] = locale }
         try Data().write(to: resultFile)
-        return try fixture.capture("/bin/bash", [script.path] + arguments, in: URL(fileURLWithPath: checkout), environment: environment)
+        return try fixture.capture(
+            "/bin/bash", [script.path] + arguments, in: URL(fileURLWithPath: checkout), environment: environment)
     }
 
     /// The result file as an object.
     func result() throws -> [String: Any] {
-        try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: resultFile)) as? [String: Any], "the result is one JSON object")
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: resultFile))
+        return try XCTUnwrap(object as? [String: Any], "the result is one JSON object")
     }
 
     func git(_ arguments: [String]) throws {
-        let result = try fixture.capture("/usr/bin/env", ["git", "-c", "user.name=probe", "-c", "user.email=probe@example.invalid"]
-            + arguments, in: URL(fileURLWithPath: checkout))
+        let identity = ["git", "-c", "user.name=probe", "-c", "user.email=probe@example.invalid"]
+        let result = try fixture.capture("/usr/bin/env", identity + arguments, in: URL(fileURLWithPath: checkout))
         XCTAssertEqual(result.status, 0, "git \(arguments) works: \(result.standardError)")
     }
 }

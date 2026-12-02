@@ -1,50 +1,22 @@
 import XCTest
 import Foundation
 
-/// `devkit check-warnings <log>`: the warnings of a build log that point into the repository, and the proof that the build compiled.
+/// `devkit check-warnings <log>`: the warnings of a build log that point into the repository, and the proof that the
+/// build compiled.
 /// The cases are those of the self-test of the script it comes from, run here on the built scripts.
 final class CheckWarningsEndToEndTests: XCTestCase {
     func test_aLogIsJudgedByTheWarningsInItsOwnFiles_andByWhetherItCompiledAnything() throws {
         let rig = try makeRig()
-        let c = rig.checkout
-        let coloured = rig.compileSwiftPM(c) + "\n" + c
+        let root = rig.checkout
+        let coloured = rig.compileSwiftPM(root) + "\n" + root
             + "/Sources/Lib/A.swift:3:5: \u{1B}[1;33mwarning: \u{1B}[1;39mvariable was never used\u{1B}[0;0m"
-        let cases: [(name: String, log: String, status: Int32, text: String)] = [
-            ("a warning in the checkout", [rig.compileXcode(c), rig.warning(c)].joined(separator: "\n"), 1,
-                "Sources/Lib/A.swift:3:5: warning"),
-            ("a clean build", rig.compileSwiftPM(c), 0, "no warning"),
-            ("a build that compiled nothing", rig.namesOnly(c), 2, "compiled nothing"),
-            ("a warning in a coloured log", coloured, 1, "Sources/Lib/A.swift:3:5: warning"),
-            ("a warning outside the checkout", rig.compileXcode(c) + "\n/somewhere/else/Sources/X.swift:1:1: warning: x", 0, "no warning"),
-            ("a warning in a dependency under .build",
-                rig.compileXcode(c) + "\n\(c)/.build/checkouts/Dep/Sources/D.swift:1:1: warning: x", 0, "no warning"),
-            ("a compile line that names no Swift file of the checkout",
-                "SwiftCompile normal arm64 Compiling\\ nothing \(c)/Sources/Lib (in target 'Lib' from project 'Lib')\n" + rig.namesOnly(c),
-                2, "compiled nothing"),
-            ("only a dependency under .build compiled",
-                "SwiftCompile normal arm64 \(c)/.build/checkouts/Dep/Sources/D.swift (in target 'Dep' from project 'Dep')\n"
-                    + rig.namesOnly(c), 2, "compiled nothing"),
-            ("a compile line that also names .build/ for its output",
-                "/usr/bin/swift-frontend -frontend -c \(c)/Sources/Lib/A.swift -primary-file \(c)/Sources/Lib/A.swift "
-                    + "-o \(c)/.build/debug/Lib.build/A.swift.o", 0, "no warning"),
-            ("a compile line with an include path under .build/ before the source",
-                "/usr/bin/swift-frontend -frontend -c -I \(c)/.build/debug/Modules -primary-file \(c)/Sources/Lib/A.swift "
-                    + "-module-name Lib", 0, "no warning"),
-            ("a note that quotes a warning",
-                rig.compileXcode(c) + "\n\(c)/Sources/Lib/A.swift:9:1: note: the warning: is silenced here", 0, "no warning"),
-            ("a warning that does not start the line", rig.compileXcode(c) + "\nsee " + rig.warning(c), 0, "no warning"),
-            ("a compile line that names a folder of the checkout and a Swift file elsewhere",
-                "SwiftCompile normal arm64 \(c)/Sources/Lib /somewhere/else/B.swift (in target 'Lib' from project 'Lib')\n"
-                    + rig.namesOnly(c), 2, "compiled nothing"),
-            ("a line that mentions SwiftCompile without starting with it",
-                "echo SwiftCompile normal arm64 \(c)/Sources/Lib/A.swift\n" + rig.namesOnly(c), 2, "compiled nothing"),
-            ("a log that never names the checkout", "Build succeeded", 2, "not a build of this checkout")
-        ]
+        let cases = logCases(rig, root: root, coloured: coloured)
 
         for item in cases {
             let result = try rig.run(log: item.log)
+            let output = result.standardOutput + result.standardError
 
-            XCTAssertEqual(result.status, item.status, "\(item.name): the status; \(result.standardOutput)\(result.standardError)")
+            XCTAssertEqual(result.status, item.status, "\(item.name): the status; \(output)")
             XCTAssertTrue((result.standardOutput + result.standardError).contains(item.text),
                 "\(item.name): says '\(item.text)': \(result.standardOutput)\(result.standardError)")
         }
@@ -76,11 +48,13 @@ final class CheckWarningsEndToEndTests: XCTestCase {
         let log = rig.fixture.directory.appendingPathComponent("log.txt").path
         try rig.compileSwiftPM(rig.checkout).write(toFile: log, atomically: true, encoding: .utf8)
 
-        for arguments in [[], ["--self-test"], [log, "--no-such-option"], [log, "--expect-compiled"], ["--expect-compiled", "x"]] {
+        let mistakes = [[], ["--self-test"], [log, "--no-such-option"], [log, "--expect-compiled"], ["--expect-compiled", "x"]]
+        for arguments in mistakes {
             let result = try rig.runScript(arguments)
 
             XCTAssertEqual(result.status, 2, "\(arguments): wrong usage")
-            XCTAssertTrue(result.standardError.contains("usage: devkit check-warnings"), "\(arguments): the usage line: \(result.standardError)")
+            let line = result.standardError
+            XCTAssertTrue(line.contains("usage: devkit check-warnings"), "\(arguments): the usage line: \(line)")
         }
     }
 
@@ -128,35 +102,104 @@ final class CheckWarningsEndToEndTests: XCTestCase {
 
         let error = try XCTUnwrap(try rig.result()["devkit_error"] as? [String: Any], "the reserved key")
         XCTAssertEqual(error["kind"] as? String, "environment", "the build is what is wrong, not the call")
-        XCTAssertTrue((error["message"] as? String ?? "").contains("compiled nothing"), "the message: \(String(describing: error["message"]))")
+        let message = error["message"] as? String ?? ""
+        XCTAssertTrue(message.contains("compiled nothing"), "the message: \(message)")
     }
 
     func test_underJSON_everyExitIsOneEnvelopeWhoseStatusFollowsTheExit() throws {
         let rig = try makeRig()
         let devkit = EndToEndFixture.devkitURL(for: Self.self)
-        let cases: [(log: String, exit: Int, status: String, kind: String?)] = [
-            (rig.compileSwiftPM(rig.checkout), 0, "ok", nil),
-            ([rig.compileXcode(rig.checkout), rig.warning(rig.checkout)].joined(separator: "\n"), 1, "failure", nil),
-            (rig.namesOnly(rig.checkout), 2, "usage", "environment")
+        let warned = [rig.compileXcode(rig.checkout), rig.warning(rig.checkout)].joined(separator: "\n")
+        let cases = [
+            ExitCase(log: rig.compileSwiftPM(rig.checkout), exit: 0, status: "ok", kind: nil),
+            ExitCase(log: warned, exit: 1, status: "failure", kind: nil),
+            ExitCase(log: rig.namesOnly(rig.checkout), exit: 2, status: "usage", kind: "environment")
         ]
 
         for item in cases {
             let log = rig.fixture.directory.appendingPathComponent("envelope-log.txt")
             try item.log.write(to: log, atomically: true, encoding: .utf8)
 
-            let result = try rig.fixture.capture(devkit.path, ["--json", "check-warnings", log.path],
+            let result = try rig.fixture.capture(
+                devkit.path, ["--json", "check-warnings", log.path],
                 in: URL(fileURLWithPath: rig.checkout), environment: rig.fixture.shimmedEnvironment())
 
-            let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any],
+            let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+            let envelope = try XCTUnwrap(
+                document as? [String: Any],
                 "exit \(item.exit): one JSON document: \(result.standardOutput)\(result.standardError)")
             XCTAssertEqual(envelope["exit"] as? Int, item.exit, "exit \(item.exit): the exit of the document")
             XCTAssertEqual(result.status, Int32(item.exit), "exit \(item.exit): the exit of the process")
             XCTAssertEqual(envelope["status"] as? String, item.status, "exit \(item.exit): the status")
-            XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, item.kind, "exit \(item.exit): the kind of the error")
+            XCTAssertEqual(
+                (envelope["error"] as? [String: Any])?["kind"] as? String, item.kind, "exit \(item.exit): the kind of the error")
         }
     }
 
     // MARK: - Helpers
+
+    /// The canned logs, each with the status and the sentence it must get.
+    private func logCases(_ rig: CheckWarningsRig, root: String, coloured: String) -> [Case] {
+        let compiledNothing = "compiled nothing"
+        let warningText = "Sources/Lib/A.swift:3:5: warning"
+        let outside = "\n/somewhere/else/Sources/X.swift:1:1: warning: x"
+        let dependency = "\n\(root)/.build/checkouts/Dep/Sources/D.swift:1:1: warning: x"
+        let namesNoSwiftFile = "SwiftCompile normal arm64 Compiling\\ nothing \(root)/Sources/Lib "
+            + "(in target 'Lib' from project 'Lib')\n"
+        let onlyDependency = "SwiftCompile normal arm64 \(root)/.build/checkouts/Dep/Sources/D.swift "
+            + "(in target 'Dep' from project 'Dep')\n"
+        let outputUnderBuild = "/usr/bin/swift-frontend -frontend -c \(root)/Sources/Lib/A.swift "
+            + "-primary-file \(root)/Sources/Lib/A.swift -o \(root)/.build/debug/Lib.build/A.swift.o"
+        let includeUnderBuild = "/usr/bin/swift-frontend -frontend -c -I \(root)/.build/debug/Modules "
+            + "-primary-file \(root)/Sources/Lib/A.swift -module-name Lib"
+        let quotedNote = "\n\(root)/Sources/Lib/A.swift:9:1: note: the warning: is silenced here"
+        let folderAndElsewhere = "SwiftCompile normal arm64 \(root)/Sources/Lib /somewhere/else/B.swift "
+            + "(in target 'Lib' from project 'Lib')\n"
+        let cases: [Case] = [
+            Case(name: "a warning in the checkout",
+                 log: [rig.compileXcode(root), rig.warning(root)].joined(separator: "\n"), status: 1, text: warningText),
+            Case(name: "a clean build", log: rig.compileSwiftPM(root), status: 0, text: "no warning"),
+            Case(name: "a build that compiled nothing", log: rig.namesOnly(root), status: 2, text: compiledNothing),
+            Case(name: "a warning in a coloured log", log: coloured, status: 1, text: warningText),
+            Case(name: "a warning outside the checkout", log: rig.compileXcode(root) + outside, status: 0, text: "no warning"),
+            Case(name: "a warning in a dependency under .build", log: rig.compileXcode(root) + dependency, status: 0,
+                 text: "no warning"),
+            Case(name: "a compile line that names no Swift file of the checkout",
+                 log: namesNoSwiftFile + rig.namesOnly(root), status: 2, text: compiledNothing),
+            Case(name: "only a dependency under .build compiled",
+                 log: onlyDependency + rig.namesOnly(root), status: 2, text: compiledNothing),
+            Case(name: "a compile line that also names .build/ for its output", log: outputUnderBuild, status: 0,
+                 text: "no warning"),
+            Case(name: "a compile line with an include path under .build/ before the source", log: includeUnderBuild,
+                 status: 0, text: "no warning"),
+            Case(name: "a note that quotes a warning", log: rig.compileXcode(root) + quotedNote, status: 0,
+                 text: "no warning"),
+            Case(name: "a warning that does not start the line",
+                 log: rig.compileXcode(root) + "\nsee " + rig.warning(root), status: 0, text: "no warning"),
+            Case(name: "a compile line that names a folder of the checkout and a Swift file elsewhere",
+                 log: folderAndElsewhere + rig.namesOnly(root), status: 2, text: compiledNothing),
+            Case(name: "a line that mentions SwiftCompile without starting with it",
+                 log: "echo SwiftCompile normal arm64 \(root)/Sources/Lib/A.swift\n" + rig.namesOnly(root), status: 2,
+                 text: compiledNothing),
+            Case(name: "a log that never names the checkout", log: "Build succeeded", status: 2,
+                 text: "not a build of this checkout")
+        ]
+        return cases
+    }
+
+    private struct Case {
+        let name: String
+        let log: String
+        let status: Int32
+        let text: String
+    }
+
+    private struct ExitCase {
+        let log: String
+        let exit: Int
+        let status: String
+        let kind: String?
+    }
 
     private func makeRig() throws -> CheckWarningsRig {
         let fixture = try EndToEndFixture()

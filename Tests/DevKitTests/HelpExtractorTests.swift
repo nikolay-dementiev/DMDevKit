@@ -22,7 +22,8 @@ final class HelpExtractorTests: XCTestCase {
     }
 
     func test_aScriptWithoutAShebang_startsAtTheFirstLine() {
-        XCTAssertEqual(HelpExtractor.text(fromScript: "# one\n# two\ncode\n"), "one\ntwo\n", "the first line counts when it is a comment")
+        let text = HelpExtractor.text(fromScript: "# one\n# two\ncode\n")
+        XCTAssertEqual(text, "one\ntwo\n", "the first line counts when it is a comment")
     }
 
     func test_aScriptWithNoLeadingComment_hasNoHelp() {

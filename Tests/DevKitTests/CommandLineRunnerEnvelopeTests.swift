@@ -3,11 +3,16 @@ import Foundation
 import DevKitCore
 
 final class CommandLineRunnerEnvelopeTests: XCTestCase {
+    /// Where devkit told the script to put its result: a plan without the variable is a fault the test would show.
+    private static func resultFile(of plan: RunPlan) -> URL {
+        URL(fileURLWithPath: plan.environment["DEVKIT_RESULT"] ?? "/dev/null/no-result-variable")
+    }
+
     func test_json_printsOneEnvelopeOnStandardOutputAndNothingElse() throws {
         let (sut, doubles) = makeSUT()
         doubles.launcher.play = { plan in
-            doubles.files.write("hello\n", to: plan.standardOutputFile!)
-            doubles.files.write("{\"k\": 1}", to: URL(fileURLWithPath: plan.environment["DEVKIT_RESULT"]!))
+            if let captured = plan.standardOutputFile { doubles.files.write("hello\n", to: captured) }
+            doubles.files.write("{\"k\": 1}", to: Self.resultFile(of: plan))
         }
 
         let status = sut.run(arguments: ["--json", "alpha", "x"])
@@ -90,7 +95,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
     func test_json_aResultThatDoesNotParse_isInternalAndExitTwo() throws {
         let (sut, doubles) = makeSUT()
         doubles.launcher.play = { plan in
-            doubles.files.write("{oops", to: URL(fileURLWithPath: plan.environment["DEVKIT_RESULT"]!))
+            doubles.files.write("{oops", to: Self.resultFile(of: plan))
         }
 
         let status = sut.run(arguments: ["--json", "alpha"])
@@ -104,7 +109,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
         for (exit, kind) in [(Int32(2), "environment"), (Int32(1), "internal")] {
             let (sut, doubles) = makeSUT()
             doubles.launcher.outcome = .exited(exit)
-            doubles.launcher.play = { plan in doubles.files.write(line, to: URL(fileURLWithPath: plan.environment["DEVKIT_RESULT"]!)) }
+            doubles.launcher.play = { plan in doubles.files.write(line, to: Self.resultFile(of: plan)) }
 
             _ = sut.run(arguments: ["--json", "alpha"])
 

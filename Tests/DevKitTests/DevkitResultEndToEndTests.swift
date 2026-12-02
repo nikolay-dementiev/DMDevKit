@@ -4,9 +4,11 @@ import Foundation
 final class DevkitResultEndToEndTests: XCTestCase {
     func test_rows_becomeAListOfObjectsWithTypedFields() throws {
         let sut = try makeSUT()
-        try "a.swift\t12\t5\tvariable 'x' was never used\nb.swift\t3\t1\tsecond\n".write(to: sut.file("rows"), atomically: true, encoding: .utf8)
+        let rows = "a.swift\t12\t5\tvariable 'x' was never used\nb.swift\t3\t1\tsecond\n"
+        try rows.write(to: sut.file("rows"), atomically: true, encoding: .utf8)
 
-        let result = try sut.write("--rows warnings file:str,line:int,column:int,message:str \"$ROWS\" --int compiled 14", rows: "rows")
+        let result = try sut.write(
+            "--rows warnings file:str,line:int,column:int,message:str \"$ROWS\" --int compiled 14", rows: "rows")
 
         XCTAssertEqual(result.status, 0, "the result is written: \(result.standardError)")
         let object = try sut.object()
@@ -24,12 +26,14 @@ final class DevkitResultEndToEndTests: XCTestCase {
         let hard = "quote \" back \\ slash / bell \u{07} sep \u{2028} \u{00E9} emoji \u{1F600}"
         try "f\t1\t1\t\(hard)\n".write(to: sut.file("rows"), atomically: true, encoding: .utf8)
 
-        let result = try sut.write("--rows w file:str,line:int,column:int,message:str \"$ROWS\" --string note \"$NOTE\"", rows: "rows",
+        let result = try sut.write(
+            "--rows w file:str,line:int,column:int,message:str \"$ROWS\" --string note \"$NOTE\"", rows: "rows",
             extra: ["NOTE": hard])
 
         XCTAssertEqual(result.status, 0, "the result is written: \(result.standardError)")
         let object = try sut.object()
-        XCTAssertEqual((object["w"] as? [[String: Any]])?.first?["message"] as? String, hard, "escaped by the json module, not by hand")
+        let message = (object["w"] as? [[String: Any]])?.first?["message"] as? String
+        XCTAssertEqual(message, hard, "escaped by the json module, not by hand")
         XCTAssertEqual(object["note"] as? String, hard, "a single string the same")
     }
 
@@ -38,7 +42,8 @@ final class DevkitResultEndToEndTests: XCTestCase {
         try "one\ntwo words\n".write(to: sut.file("lines"), atomically: true, encoding: .utf8)
         try "".write(to: sut.file("none"), atomically: true, encoding: .utf8)
 
-        let result = try sut.write("--strings missing \"$(dirname \"$DEVKIT_RESULT\")/lines\" --strings empty \"$(dirname \"$DEVKIT_RESULT\")/none\"")
+        let folder = "$(dirname \"$DEVKIT_RESULT\")"
+        let result = try sut.write("--strings missing \"\(folder)/lines\" --strings empty \"\(folder)/none\"")
 
         XCTAssertEqual(result.status, 0, "the result is written: \(result.standardError)")
         let object = try sut.object()
@@ -54,7 +59,8 @@ final class DevkitResultEndToEndTests: XCTestCase {
         let text = try String(contentsOf: sut.resultURL, encoding: .utf8)
         let positions = ["\"b\"", "\"a\"", "\"c\""].map { text.range(of: $0)?.lowerBound }
         XCTAssertFalse(positions.contains { $0 == nil }, "all three keys are in the file: \(text)")
-        XCTAssertEqual(positions.compactMap { $0 }, positions.compactMap { $0 }.sorted(), "b, a, c: the order the arguments came in")
+        let found = positions.compactMap { $0 }
+        XCTAssertEqual(found, found.sorted(), "b, a, c: the order the arguments came in")
     }
 
     func test_rawFile_isCopiedByteForByte() throws {
@@ -65,7 +71,8 @@ final class DevkitResultEndToEndTests: XCTestCase {
         let result = try sut.write("--raw \"$(dirname \"$DEVKIT_RESULT\")/raw\"")
 
         XCTAssertEqual(result.status, 0, "the result is written: \(result.standardError)")
-        XCTAssertEqual(try String(contentsOf: sut.resultURL, encoding: .utf8), raw, "an object that a script built itself is not changed")
+        let written = try String(contentsOf: sut.resultURL, encoding: .utf8)
+        XCTAssertEqual(written, raw, "an object that a script built itself is not changed")
     }
 
     func test_withoutTheResultVariable_nothingIsWrittenAndTheStatusIsZero() throws {
@@ -139,10 +146,13 @@ final class DevkitResultEndToEndTests: XCTestCase {
         func file(_ name: String) -> URL { resultURL.deletingLastPathComponent().appendingPathComponent(name) }
 
         func object() throws -> [String: Any] {
-            try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: resultURL)) as? [String: Any], "the result file is one JSON object")
+            let object = try JSONSerialization.jsonObject(with: Data(contentsOf: resultURL))
+            return try XCTUnwrap(object as? [String: Any], "the result file is one JSON object")
         }
 
-        func run(_ body: String, withResultVariable: Bool = true, path: String? = nil, extra: [String: String] = [:]) throws -> Captured {
+        func run(
+            _ body: String, withResultVariable: Bool = true, path: String? = nil, extra: [String: String] = [:]
+        ) throws -> Captured {
             var environment = EndToEndFixture.cleanEnvironment.merging(extra) { _, added in added }
             if withResultVariable { environment["DEVKIT_RESULT"] = resultURL.path }
             if let path { environment["PATH"] = path }
@@ -150,8 +160,10 @@ final class DevkitResultEndToEndTests: XCTestCase {
             return try fixture.capture("/bin/bash", ["-c", script], environment: environment)
         }
 
-        func write(_ arguments: String, rows: String? = nil, withResultVariable: Bool = true, path: String? = nil,
-            extra: [String: String] = [:]) throws -> Captured {
+        func write(
+            _ arguments: String, rows: String? = nil, withResultVariable: Bool = true, path: String? = nil,
+            extra: [String: String] = [:]
+        ) throws -> Captured {
             var extra = extra
             if let rows { extra["ROWS"] = file(rows).path }
             return try run("devkit_result_write \(arguments)", withResultVariable: withResultVariable, path: path, extra: extra)
@@ -164,7 +176,8 @@ final class DevkitResultEndToEndTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let library = EndToEndFixture.resourceFolder(for: Self.self).appendingPathComponent("Scripts/lib/devkit-result.sh")
         let resultURL = fixture.directory.appendingPathComponent("result.json")
-        XCTAssertTrue(FileManager.default.createFile(atPath: resultURL.path, contents: nil), "the result file exists, as devkit makes it")
+        XCTAssertTrue(
+            FileManager.default.createFile(atPath: resultURL.path, contents: nil), "the result file exists, as devkit makes it")
         return SUT(fixture: fixture, library: library, resultURL: resultURL)
     }
 }

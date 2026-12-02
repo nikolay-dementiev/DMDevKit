@@ -29,7 +29,8 @@ final class InvocationParserTests: XCTestCase {
     func test_aLaterJson_goesToTheScript() {
         let invocation = InvocationParser.parse(["ci-changes", "--classify", "--json", "pull_request"])
 
-        XCTAssertEqual(invocation.options, DevKitOptions(json: false, help: false), "an option behind a script argument is the script's")
+        XCTAssertEqual(
+            invocation.options, DevKitOptions(json: false, help: false), "an option behind a script argument is the script's")
         XCTAssertEqual(invocation.arguments, ["--classify", "--json", "pull_request"], "the script gets it unchanged")
     }
 
