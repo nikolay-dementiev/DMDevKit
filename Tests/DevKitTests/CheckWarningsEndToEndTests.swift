@@ -34,6 +34,19 @@ final class CheckWarningsEndToEndTests: XCTestCase {
         XCTAssertTrue(result.standardOutput.contains("Sources/Lib/A.swift:3:5: warning"), "and printed: \(result.standardOutput)")
     }
 
+    func test_aWarningWhoseMessageHoldsAByteThatIsNotUTF8_isInTheResultFileWithTheReplacementCharacter() throws {
+        let rig = try makeRig()
+        var log = Data((rig.compileSwiftPM(rig.checkout) + "\n" + rig.checkout + "/Sources/Lib/A.swift:3:5: warning: bad ").utf8)
+        log.append(0xFF)
+        log.append(Data(" byte\n".utf8))
+
+        let result = try rig.run(logBytes: log)
+
+        XCTAssertEqual(result.status, 1, "a warning is status 1 with the result file as well: \(result.standardError)")
+        let warnings = try XCTUnwrap(try rig.result()["warnings"] as? [[String: Any]], "the warning is in the result")
+        XCTAssertEqual(warnings.first?["message"] as? String, "bad \u{FFFD} byte", "the bad byte becomes U+FFFD, as in the text")
+    }
+
     func test_noLog_isStatusTwo() throws {
         let rig = try makeRig()
 
