@@ -210,6 +210,10 @@ delta is readable in the diff of one file.
 The interface text depends on the compiler and the SDK. CI runs this check on one
 pinned Xcode; after a toolchain change the baseline may need --update with no API change.
 
+The library is compiled for the iOS simulator at the iOS version that its Package.swift declares as its platform
+(18.0 for .iOS(.v18)), so a public signature that uses a newer symbol without @available fails here as it fails in the
+build. A package with no Package.swift or no iOS platform is compiled at 17.0; a manifest that cannot be read is exit 2.
+
 Settings: MODULE and SOURCE\_DIR of devkit.conf are required; SWIFT\_FLAGS, LIBRARY\_EVOLUTION (no unless it says yes),
 DEPENDENCIES and PREPARE are as the library needs them. --since and --self-test read none of them.
 
