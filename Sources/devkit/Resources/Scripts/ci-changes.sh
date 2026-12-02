@@ -58,6 +58,28 @@
 # --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
 # case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
 #
+# --classify reads the paths from standard input: set pipefail when a command pipes them in, because a list that
+# was cut short looks like a whole one. The errexit of the shell sees a command of devkit.conf that fails, but not
+# a failing substitution behind export, readonly or local (assign first, then export), nor a failing [[ ]] or
+# (( )) in the bash of macOS (3.2); a file that sets its own EXIT trap replaces the one that reports the failure.
+# Keep devkit.conf to plain assignments.
+#
+# The object of --json has its own "schema": 1. Before 0.8.0 `devkit ci-changes --json` printed it alone; now
+# --json is an option of devkit and the object is the `result` of the envelope. `run.sh ci-changes --json ...`
+# and `devkit ci-changes -- --json ...` hand --json to this script and print the object alone.
+#
+# Needs no Swift: Bash, git and the usual tools of the system; the object of --json also needs iconv.
+#
+# Example:
+#
+#   printf 'README.md\n' | devkit ci-changes --classify pull_request refs/pull/1/merge
+#   printf 'README.md\n' | devkit --json ci-changes --classify pull_request refs/pull/1/merge
+#
+# In a workflow job, with a checkout of the repository that holds the base commit, and DMDEVKIT set to the folder of
+# the checkout of DMDevKit:
+#
+#   "$DMDEVKIT/Sources/devkit/Resources/run.sh" ci-changes "$EVENT" "$BASE" "$REF" >> "$GITHUB_OUTPUT"
+#
 # Exit codes: 0 decided, whatever the answer, the workflow holds or every case passed; 1 the workflow
 # has a fault or a case failed; 2 wrong usage, a devkit.conf that is refused or has a command that
 # fails, a check or a self-test that cannot be made, text for --json that is not valid UTF-8 (nothing is

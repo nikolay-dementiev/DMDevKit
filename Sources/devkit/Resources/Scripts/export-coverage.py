@@ -7,6 +7,14 @@
 # The files are those under Sources/<target> of the repository that have executable lines; the counts come from xccov.
 # Nothing is written when the export fails.
 #
+# Standard output is the LCOV file's path and the number of files, on one line.
+#
+# Needs python3 and xcrun.
+#
+# Example:
+#
+#   devkit export-coverage tests.xcresult MyLibrary coverage.lcov
+#
 # Exit codes: 0 written, 1 the export failed (no executable file, a bad count, xccov failed), 2 wrong usage or not run
 # through devkit.
 """Export library line coverage from an Xcode result bundle to LCOV."""

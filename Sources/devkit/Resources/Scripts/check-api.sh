@@ -26,6 +26,16 @@
 # The interface text depends on the compiler and the SDK. CI runs this check on one
 # pinned Xcode; after a toolchain change the baseline may need --update with no API change.
 #
+# Settings: MODULE and SOURCE_DIR of devkit.conf are required; SWIFT_FLAGS, LIBRARY_EVOLUTION (no unless it says yes),
+# DEPENDENCIES and PREPARE are as the library needs them. --since and --self-test read none of them.
+#
+# Output is the verdict on standard output; for a difference, the explanation and a unified diff are on standard error.
+# The work files are in .build/devkit/check-api. A comparison and --update need xcrun with the iOS simulator SDK.
+#
+# Example:
+#
+#   devkit check-api --since 1.1.0
+#
 # Exit codes: 0 the same interface, 1 a different interface, 2 the check could not run.
 # With --since: 0 the same, 1 a line was removed or changed, 2 the comparison could not run (no
 # such ref, no baseline in the working tree), 3 lines were only added, 4 the ref holds no

@@ -40,6 +40,22 @@
 # parsing Markdown (Documentation/CLI.md of DMDevKit names the limits): outside code blocks a comment
 # that does not end on its line is a finding, and a link inside one that does is not counted.
 #
+# The check reads README.md and the local reference as plain lines and does not parse Markdown, so it can differ
+# from GitHub: a line that GitHub shows as indented code, or keeps inside HTML such as <pre>, is read like any
+# other, headings and entries too; a code fence counts at any indent, and one behind the marker of a list or of a
+# quote is not seen; code that goes over lines is paired from one blank line to the next with code blocks left out,
+# so it can reach past the start of a code block or of an HTML block.
+#
+# A library links the reference of DMDevKit on its main branch, and Documentation/CLI.md where it has a tool of its
+# own, which then needs a heading `### <tool> <name>` for each local command. With --expect the section links
+# Documentation/CLI.md. In CI, give the job no secrets and a token that can only read.
+#
+# Output is one line with the number of commands; each finding is on standard error.
+#
+# Example:
+#
+#   devkit check-cli-docs
+#
 # Needs python3. Exit codes: 0 all documented; 1 each finding is named on standard error; 2 wrong
 # usage, a devkit.conf that is refused or has a command that fails, no README.md or no markers, no
 # WRAPPERS (without --expect) or a wrong entry of it, a catalog command that fails, does not end or
