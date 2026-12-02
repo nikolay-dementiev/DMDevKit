@@ -14,8 +14,8 @@ swift run --package-path Tools devkit --help
 - Settings come from `devkit.conf` at the repository root (schema version 1). A name that the schema of the pinned
   release does not have is status 2, and so is a line that starts with a name and has a space or a tab before its `=`, or
   after it with a value behind.
-- Only `ci-changes` has a `--json` form. For the other commands it comes with phase 1 of the command line work, in a
-  later release.
+- `devkit <command> --help` prints the header of the script of the command, and `--json` turns the output of any command
+  into one document; see [JSON output and help](#json-output-and-help).
 
 ## Without Swift: run.sh
 
@@ -28,9 +28,94 @@ A job without Swift, such as a filter job on Linux, runs a command from a checko
 It sets what `devkit` sets for the repository of the current folder and starts the script with `/bin/bash`, so the
 arguments, the streams and the exit status are the script's own. Only a command whose script is Bash runs this way. It
 needs Bash, git, the usual tools of the system (such as `awk` and `env`) and what the command itself needs;
-`ci-changes` also uses `grep` and `sed`, and its `--json` needs `iconv`. Exit statuses: those of the script; 64 no
+`ci-changes` also uses `grep` and `sed`, and the object of its result needs `iconv`. Exit statuses: those of the script; 64 no
 command, an unknown one, one that needs `devkit`, or a folder outside a git repository; 70 the command cannot be
 started.
+
+## JSON output and help
+
+Two options belong to `devkit` itself, `--json` and `--help`. They are read before the command and at the start of its
+arguments, in any order; the first other word ends them.
+
+```text
+devkit [--json] [--help] <command> [--json] [--help] [--] [<argument>...]
+```
+
+- `--` ends the options and is consumed, also before the command. A `--json` or `--help` behind it, or behind the first
+  argument of the command, is the command's own: `devkit ci-changes -- --json ...` hands `--json` to the script.
+- `--version` is only the first argument. `devkit --json --version` is an unknown command, status 64.
+- `devkit <command> --help` prints the header of the script of the command, the comment block at its top with the comment
+  marks taken off, and exits 0. `devkit --help <command>` does the same. No script runs.
+- `devkit --help` lists the commands. `devkit --help --json` prints the catalog; `devkit <command> --help --json` is an
+  envelope with the header as `text` and `result` null.
+
+### The envelope
+
+`devkit --json <command> [arguments]` runs the script with its standard output captured, and prints one JSON object on
+one line, the envelope, in place of that output:
+
+```json
+{"schema":1,"devkit":"0.8.0","command":"check-api","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-api: the public interface matches the baseline.\n","error":null}
+```
+
+| Key | Meaning |
+|---|---|
+| `schema` | 1 |
+| `devkit` | the release of `devkit` |
+| `command` | the name of the command, or null when there was none |
+| `arguments` | the arguments after the command, with `--` consumed |
+| `status` | `ok`, `failure` or `usage`, by the table below |
+| `exit` | the exit status of the script, or of `devkit` when no script ran; the process exits with it too |
+| `result` | the object that the script wrote to `DEVKIT_RESULT`, or null |
+| `text` | what the script printed on standard output, without colour codes, in UTF-8 (a byte that is not is replaced) |
+| `error` | null, or `{"kind": ..., "message": ...}` |
+
+Standard error and standard input are the script's own, so a person sees the log as always. The script runs with
+`NO_COLOR=1`.
+
+`status` and `error` follow from the command and the exit:
+
+| Exit | `status` | `error` |
+|---|---|---|
+| 0 | `ok` | null |
+| 1 | `failure` | null |
+| 3 or 4 of `check-api --since` | `ok` | null (these are findings of a comparison, not faults) |
+| 2 | `usage` | what the script says in `devkit_error` (below), else kind `usage` and a message that points at standard error |
+| 64 | `usage` | kind `usage` |
+| 70 | `usage` | kind `environment` |
+| 128 + n | `failure` | kind `signal`, "ended by signal n" |
+
+A result that is not one JSON object, or a result file that cannot be read, is kind `internal` and exit 2.
+
+### The catalog
+
+`devkit --help --json` prints `{"schema":1,"devkit":..,"exits":{..},"commands":[..]}`. `exits` maps each status a caller
+can meet to its meaning. Each command has `name`, `summary`, `interpreter` (`bash` or `python`) and `help`, the header
+that `devkit <command> --help` prints. The list is in the order of the table behind `devkit --help`.
+
+### For script authors: DEVKIT_RESULT
+
+In `--json` mode `devkit` sets `DEVKIT_RESULT` to a file that is empty and private to the run. A script that has something
+to say besides its text writes one JSON object there, and `devkit` embeds it as `result`. Without `--json` the variable is
+not set and a script runs as before. `Scripts/lib/devkit-result.sh` writes the object:
+
+```bash
+. "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
+devkit_result_write --rows warnings file:str,line:int,column:int,message:str "$ROWS_FILE" --int compiled 12 --strings missing "$MISSING_FILE"
+devkit_result_error environment "the build compiled nothing"
+```
+
+- `devkit_result_write` takes `--int KEY NUMBER`, `--string KEY TEXT`, `--strings KEY FILE` (one string for each line),
+  `--rows KEY NAME:TYPE,... FILE` (one object for each line; fields split by tabs; TYPE is `str` or `int`) and
+  `--raw FILE` (the object as it is; it goes alone). Escaping is done by the `json` module of `python3`, never by hand. The
+  file is written once, after every argument has been checked; a mistake prints a line that starts with `devkit-result:`
+  and returns 2.
+- `devkit_result_error KIND MESSAGE` writes `{"devkit_error":{"kind":..,"message":..}}`, with KIND `usage`,
+  `configuration`, `environment` or `internal`. `devkit` takes it as the `error` of the envelope only when the script
+  exits 2; at any other exit it is a result like another.
+- Both do nothing when `DEVKIT_RESULT` is not set, and return 2 when `python3` is not on `PATH`.
+- `run.sh` and `devkit` without `--json` take `DEVKIT_RESULT` out of the environment of the script, so a variable left
+  behind by the caller is never written to.
 
 ## Commands
 
@@ -237,8 +322,8 @@ Tells a CI workflow which jobs a change needs: the `light` jobs read the sources
 build and test.
 
 ```text
-devkit ci-changes [--json] <event> <base> <ref>
-devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
+devkit ci-changes <event> <base> <ref>
+devkit ci-changes --classify <event> <ref> < <changed paths, one per line>
 devkit ci-changes --check-workflow [<file>]
 devkit ci-changes --self-test
 ```
@@ -254,7 +339,7 @@ devkit ci-changes --self-test
 - **Options.** `--classify` decides for the paths on standard input; set `pipefail` when a command pipes them in, because
   a list that was cut short looks like a whole one. `--check-workflow` proves that every job of a workflow
   (`.github/workflows/ci.yml` unless a file is named) asks the answer. `--self-test` proves the decisions in repositories
-  that it makes. `--json` must come first.
+  that it makes. The `--json` of `devkit` wraps the decision in the envelope; see below.
 - **Settings**, all optional. `CI_DOCUMENT_PATHS` and `CI_INERT_PATHS` add `case` patterns, each in quotes; they never take
   a file out of a directory of code or lower a default document. `CI_LIGHT_JOBS` and `CI_HEAVY_JOBS` name the jobs of the
   two groups. A command of the file that fails ends the run with status 2, as far as `errexit` of the shell sees it. It
@@ -269,10 +354,10 @@ devkit ci-changes --self-test
   ends the document, ends the jobs.
 - **Output.** `light=run|skip` and `heavy=run|skip`, as `$GITHUB_OUTPUT` takes them. A decision from a diff lists the
   paths it decided on, on standard error. The runner reads `##[` in a log as a command, so a listed path has a space
-  after the `##`, and the object of `--json` writes the bracket as `\u005b`, which leaves the value as it was.
+  after the `##`, and the object of the result writes the bracket as `\u005b`, which leaves the value as it was.
 - **Exit statuses.** 0 decided, whatever the answer, the workflow holds, or every case passed; 1 the workflow has a fault
   or a case failed; 2 wrong usage, a `devkit.conf` that is refused or has a command that fails, a check or a self-test
-  that cannot be made, text for `--json` that is not valid UTF-8, or not run through `devkit` or `run.sh`.
+  that cannot be made, text for the object that is not valid UTF-8, or not run through `devkit` or `run.sh`.
 
 In a workflow job, with a checkout of the repository that holds the base commit, and `DMDEVKIT` set to the folder of the
 checkout of DMDevKit:
@@ -284,13 +369,15 @@ checkout of DMDevKit:
 For paths of your own, without a repository history:
 
 ```sh
-printf 'README.md\n' | swift run --package-path Tools devkit ci-changes --json --classify pull_request refs/pull/1/merge
+printf 'README.md\n' | swift run --package-path Tools devkit ci-changes --classify pull_request refs/pull/1/merge
+printf 'README.md\n' | swift run --package-path Tools devkit --json ci-changes --classify pull_request refs/pull/1/merge
 ```
 
-In a repository whose `devkit.conf` names no job, it prints one line:
+In a repository whose `devkit.conf` names no job, the second line prints one document. The text is the two lines of the
+first, and the result is the decision as an object:
 
 ```json
-{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"paths":[{"path":"README.md","class":"document"}],"groups":{"light":"run","heavy":"skip"},"jobs":[]}
+{"schema":1,"devkit":"0.8.0","command":"ci-changes","arguments":["--classify","pull_request","refs/pull/1/merge"],"status":"ok","exit":0,"result":{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"paths":[{"path":"README.md","class":"document"}],"groups":{"light":"run","heavy":"skip"},"jobs":[]},"text":"light=run\nheavy=skip\n","error":null}
 ```
 
 - `reason` is `null` when the paths decided. Else it says why every job runs: `event-not-filtered`, `base-unusable`,
@@ -298,7 +385,9 @@ In a repository whose `devkit.conf` names no job, it prints one line:
 - `class` is `inert`, `document` or `code`. A path is the line that was decided on: git puts a name with a quote, a
   backslash or a control character in its own quotes.
 - `jobs` has the jobs that `CI_LIGHT_JOBS` and `CI_HEAVY_JOBS` name, each with `name`, `group` and `decision`.
-- This shape has `schema` 1. Phase 1 of the command line work wraps it in the envelope that every command will share.
+- The object has its own `schema` 1. Before 0.8.0 `devkit ci-changes --json` printed it alone; now `--json` is an option
+  of `devkit` and the object is the `result`. A script that still needs the object alone runs `run.sh ci-changes --json
+  ...`, or `devkit ci-changes -- --json ...`, which hand `--json` to the script.
 
 ### check-cli-docs
 
@@ -354,4 +443,37 @@ devkit check-cli-docs --self-test
 
 ```sh
 swift run --package-path Tools devkit check-cli-docs
+```
+
+### check-warnings
+
+Fails when a build log holds a warning that points into the files of the repository, and proves that the build compiled
+what it should.
+
+```text
+devkit check-warnings <xcodebuild log> [--expect-compiled <pathspec>]...
+```
+
+- **Warnings.** A warning is a line that starts with the path of a file of the repository and goes on with the line,
+  the column and `warning:`. The path is read as xcodebuild prints it (the path the checkout was reached through), as
+  SwiftPM prints it (the real path), and with the link that macOS keeps for `/tmp` and `/var`. A file under `.build/`
+  belongs to a dependency and does not count; nor does a path outside the repository, a note that quotes a warning, or a
+  line in which the path is not first. Colour codes in the log are taken out first, and a byte that is not UTF-8 does
+  not hide what follows it.
+- **Compiled.** No warning means something only if the build compiled. A file is compiled when a line that starts with
+  `SwiftCompile`, or a compiler invocation with `-primary-file`, names a Swift file of the repository outside `.build/`. A
+  log that never names the repository, or has no such line, is status 2.
+- **`--expect-compiled`** may be given more than once. Each pathspec lists tracked files (`git ls-files`), and every one
+  must be named by a line that starts with `SwiftCompile`; a scheme that lost a target would build, have no warning, and
+  pass. A pathspec that matches no tracked file is status 2, so a typo cannot pass. A file the log does not show is
+  status 1 and is listed.
+- **Output.** Each warning as `file:line:column: warning: message`, with the file relative to the repository, on standard
+  output; or one line when there is none. Under `--json` the result is `{"warnings":[{"file","line","column","message"}],
+  "compiled":<number of Swift files>,"missing":[...]}`.
+- **Exit statuses.** 0 no warning and every expected file compiled; 1 a warning or an expected file that did not compile;
+  2 wrong usage, no such log, a log that is not a build of this repository or compiled nothing, or not run through
+  `devkit` or `run.sh`. The result names the kind: `usage`, or `environment` for the log that proves nothing.
+
+```sh
+swift run --package-path Tools devkit check-warnings build.log
 ```
