@@ -87,9 +87,22 @@ public enum HelpMarkdown {
         return line.hasPrefix("- ") ? "- " : nil
     }
 
+    /// The length of a run of three or more `~` or backticks that opens the line: such a run opens a fenced block.
+    private static func fenceRunLength(in line: String) -> Int? {
+        guard let first = line.first, first == "~" || first == "`" else { return nil }
+        let length = line.prefix { $0 == first }.count
+        return length >= 3 ? length : nil
+    }
+
+    /// A line of only `-` or only `=` (blanks allowed) underlines the line above it as a heading, or is a rule.
+    private static func isOnlyMarks(_ line: String) -> Bool {
+        let marks = line.filter { $0 != " " }
+        return marks.isEmpty == false && (marks.allSatisfy { $0 == "-" } || marks.allSatisfy { $0 == "=" })
+    }
+
     /// Where a backslash goes so that this line is not read as a heading or a list item, or nil.
     private static func startEscapeOffset(_ line: String) -> Int? {
-        if line.hasPrefix("#") || line.hasPrefix("+ ") || line.hasPrefix("- ") { return 0 }
+        if line.hasPrefix("#") || line.hasPrefix("+ ") || line.hasPrefix("- ") || isOnlyMarks(line) { return 0 }
         let chars = Array(line)
         var index = 0
         while index < chars.count, chars[index].isNumber { index += 1 }
@@ -117,6 +130,9 @@ public enum HelpMarkdown {
                 if isList, let marker = listMarker(in: rest) {
                     out += marker
                     index += marker.count
+                } else if let length = fenceRunLength(in: rest) {
+                    out += String(repeating: "\\" + String(rest.prefix(1)), count: length)
+                    index += length
                 } else if let offset = startEscapeOffset(rest) {
                     out += rest.prefix(offset) + "\\"
                     index += offset
