@@ -44,7 +44,9 @@ public struct FoundationProcessLauncher: ProcessLauncher {
         process.arguments = plan.arguments
         process.environment = Self.inheritedEnvironment().merging(plan.environment) { _, added in added }
         process.standardInput = standardInput
-        process.standardOutput = standardOutput
+        let capture = try openCapture(for: plan)
+        defer { closeCapture(capture) }
+        process.standardOutput = capture ?? standardOutput
         process.standardError = standardError
         let state = OSAllocatedUnfairLock(initialState: ForwardingState())
         let guards = takeOverSignals(into: state)
@@ -63,6 +65,29 @@ public struct FoundationProcessLauncher: ProcessLauncher {
             : .exited(process.terminationStatus)
         return LaunchResult(outcome: outcome, forwardedSignal: forwarded)
     }
+
+    /// The file that takes the child's standard output, or nil when the plan shares the stream. A file, not a pipe: nothing reads
+    /// while the child runs, so a child that writes more than a pipe holds cannot block.
+    private func openCapture(for plan: RunPlan) throws -> FileHandle? {
+        guard let url = plan.standardOutputFile else { return nil }
+        do {
+            return try FileHandle(forWritingTo: url)
+        } catch {
+            throw DevKitError.cannotStart(executable: plan.executable,
+                reason: "cannot keep the output in \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+    private func closeCapture(_ handle: FileHandle?) {
+        guard let handle else { return }
+        do {
+            try handle.close()
+        } catch {
+            Self.logger.error("closing the output file failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private static let logger = Logger(subsystem: "DMDevKit", category: "launcher")
 
     private static let droppedNames: Set<String> = ["BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4"]
 
