@@ -26,6 +26,10 @@
 # The interface text depends on the compiler and the SDK. CI runs this check on one
 # pinned Xcode; after a toolchain change the baseline may need --update with no API change.
 #
+# The library is compiled for the iOS simulator at the iOS version that its Package.swift declares as its platform
+# (18.0 for .iOS(.v18)), so a public signature that uses a newer symbol without @available fails here as it fails in the
+# build. A package with no Package.swift or no iOS platform is compiled at 17.0; a manifest that cannot be read is exit 2.
+#
 # Settings: MODULE and SOURCE_DIR of devkit.conf are required; SWIFT_FLAGS, LIBRARY_EVOLUTION (no unless it says yes),
 # DEPENDENCIES and PREPARE are as the library needs them. --since and --self-test read none of them.
 #
@@ -871,7 +875,34 @@ if ! SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)" || [ ! -d "$SDK_P
     echo "check-api: the iOS simulator SDK cannot be located." >&2
     exit 2
 fi
-TARGET="arm64-apple-ios17.0-simulator"
+
+# The iOS version is the one the package declares for its own platform, so that a library which uses an iOS 18 symbol
+# without @available fails here as it fails in its build. The manifest is the one source: no setting repeats it. A package
+# with no Package.swift, or with no iOS platform in it, keeps 17.0. A manifest that cannot be read is not guessed.
+IOS_VERSION="17.0"
+if [ -f "$ROOT/Package.swift" ]; then
+    if ! MANIFEST="$(xcrun swift package --package-path "$ROOT" dump-package 2> "$WORK/dump-package.log")"; then
+        echo "check-api: Package.swift cannot be read, so the iOS version of the package is not known. See ${WORK#"$ROOT"/}/dump-package.log" >&2
+        tail -5 "$WORK/dump-package.log" >&2
+        exit 2
+    fi
+    # The single quotes hand the Python program to python3 unexpanded. skipcq: SH-2016
+    if ! IOS_VERSION="$(printf '%s' "$MANIFEST" | python3 -c '
+import json, re, sys
+platforms = json.load(sys.stdin).get("platforms") or []
+versions = [p.get("version", "") for p in platforms if p.get("platformName") == "ios"]
+if not versions:
+    print("17.0")
+elif re.fullmatch(r"[0-9]+(\.[0-9]+)?", versions[0]):
+    print(versions[0] if "." in versions[0] else versions[0] + ".0")
+else:
+    sys.exit(1)
+')"; then
+        echo "check-api: the iOS platform of Package.swift has a version that is not N or N.M." >&2
+        exit 2
+    fi
+fi
+TARGET="arm64-apple-ios${IOS_VERSION}-simulator"
 
 # Bash 3.2, the version macOS ships, treats an empty array as unbound under set -u, hence
 # the ${name[@]+"${name[@]}"} form for arrays that may be empty.
