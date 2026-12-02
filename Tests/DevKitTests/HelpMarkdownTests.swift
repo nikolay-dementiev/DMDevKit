@@ -104,6 +104,28 @@ final class HelpMarkdownTests: XCTestCase {
         XCTAssertEqual(body("Intro\n--since x\n"), "Intro\n--since x", "an option at the start of a line is plain text")
     }
 
+    func test_aRunOfThreeTildesOrBackticksAtTheStartOfALine_isEscapedAndOpensNoFence() {
+        let help = "Intro\n~~~\nafter\n~~~~ four\n```\nsome text\n```\n"
+
+        XCTAssertEqual(body(help), "Intro\n\\~\\~\\~\nafter\n\\~\\~\\~\\~ four\n\\`\\`\\`\nsome text\n\\`\\`\\`",
+            "every character of such a run is escaped, so that no later run closes it as a fence")
+    }
+
+    func test_aRunOfTwoTildes_isNotEscaped() {
+        XCTAssertEqual(body("Intro\n~~ two\n"), "Intro\n~~ two", "two tildes open no fence")
+    }
+
+    func test_aLineOfOnlyDashesOrEquals_isEscapedAndMakesNoHeading() {
+        let help = "Title line\n---\nnext line\n===\n-\n--\n"
+
+        XCTAssertEqual(body(help), "Title line\n\\---\nnext line\n\\===\n\\-\n\\--",
+            "a line that is only dashes or only equals signs is no underline and no rule")
+    }
+
+    func test_aLineOfOnlyDashes_insideAList_isEscaped() {
+        XCTAssertEqual(body("- one\n  ---\n"), "- one\n  \\---", "the continuation of an item is no underline either")
+    }
+
     // MARK: - Lists
 
     func test_aNumberedBlock_isAListWhoseMarkersStayAndWhoseTextIsEscaped() {
