@@ -30,6 +30,31 @@ public struct Invocation: Equatable, Sendable {
 /// arguments, up to the first word that is neither; `--` ends them and is consumed; a later `--json` is the script's.
 public enum InvocationParser {
     public static func parse(_ arguments: [String]) -> Invocation {
-        Invocation(options: DevKitOptions(json: false, help: false), command: nil, arguments: [])
+        var options = DevKitOptions(json: false, help: false)
+        var rest = arguments[...]
+        var ended = readOptions(&rest, into: &options)
+        guard let command = rest.popFirst() else {
+            return Invocation(options: options, command: nil, arguments: [])
+        }
+        if !ended {
+            ended = readOptions(&rest, into: &options)
+        }
+        return Invocation(options: options, command: command, arguments: Array(rest))
+    }
+
+    /// Reads options from the front of `rest`. Returns true when it met the end marker and consumed it.
+    private static func readOptions(_ rest: inout ArraySlice<String>, into options: inout DevKitOptions) -> Bool {
+        while let word = rest.first {
+            switch word {
+            case "--json": options.json = true
+            case "--help": options.help = true
+            case "--":
+                rest.removeFirst()
+                return true
+            default: return false
+            }
+            rest.removeFirst()
+        }
+        return false
     }
 }
