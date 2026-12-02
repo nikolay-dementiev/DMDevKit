@@ -85,7 +85,9 @@ Standard error and standard input are the script's own, so a person sees the log
 | 70 | `usage` | kind `environment` |
 | 128 + n | `failure` | kind `signal`, "ended by signal n" |
 
-A result that is not one JSON object, or a result file that cannot be read, is kind `internal` and exit 2.
+A result file that does not hold one JSON object is kind `internal` and exit 2. A result file that `devkit` cannot read after
+the run (a script that removed it) is another case: exit 70, kind `environment`, and the text of the script is not
+in the envelope.
 
 ### The catalog
 
@@ -97,7 +99,9 @@ that `devkit <command> --help` prints. The list is in the order of the table beh
 
 In `--json` mode `devkit` sets `DEVKIT_RESULT` to a file that is empty and private to the run. A script that has something
 to say besides its text writes one JSON object there, and `devkit` embeds it as `result`. Without `--json` the variable is
-not set and a script runs as before. `Scripts/lib/devkit-result.sh` writes the object:
+not set and a script runs as before. The object is one line: `devkit` embeds the text of the file as it is, so an object on
+several lines would break the one-line envelope, and the helper always writes one line. `Scripts/lib/devkit-result.sh`
+writes the object:
 
 ```bash
 . "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
@@ -112,7 +116,8 @@ devkit_result_error environment "the build compiled nothing"
   and returns 2.
 - `devkit_result_error KIND MESSAGE` writes `{"devkit_error":{"kind":..,"message":..}}`, with KIND `usage`,
   `configuration`, `environment` or `internal`. `devkit` takes it as the `error` of the envelope only when the script
-  exits 2; at any other exit it is a result like another.
+  exits 2. At any other exit it is not taken as the error: the envelope is kind `internal` with exit 2, because a script
+  that reports an error exits 2.
 - Both do nothing when `DEVKIT_RESULT` is not set, and return 2 when `python3` is not on `PATH`.
 - `run.sh` and `devkit` without `--json` take `DEVKIT_RESULT` out of the environment of the script, so a variable left
   behind by the caller is never written to.
