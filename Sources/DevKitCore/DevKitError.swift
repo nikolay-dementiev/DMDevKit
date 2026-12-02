@@ -7,13 +7,15 @@ public enum DevKitError: Error, Equatable {
     case missingResourceFolder(path: String)
     /// The child could not be started.
     case cannotStart(executable: String, reason: String)
+    /// A temporary file that the run needs could not be made or read.
+    case scratchFile(reason: String)
 
     /// The status `devkit` exits with for this failure.
     var exitStatus: Int32 {
         switch self {
         case .notInRepository:
             DevKitStatus.usage
-        case .missingResourceFolder, .cannotStart:
+        case .missingResourceFolder, .cannotStart, .scratchFile:
             DevKitStatus.software
         }
     }
@@ -31,6 +33,8 @@ public enum DevKitError: Error, Equatable {
             "the resource folder \(path) is missing"
         case .cannotStart(let executable, let reason):
             "cannot start \(executable): \(reason)"
+        case .scratchFile(let reason):
+            "temporary file: \(reason)"
         }
     }
 }
