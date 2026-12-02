@@ -22,6 +22,44 @@ final class CheckWarningsEndToEndTests: XCTestCase {
         }
     }
 
+    func test_aWarningIndentedByBlanks_isFound_butNotOneAfterOtherText() throws {
+        let rig = try makeRig()
+        let root = rig.checkout
+        let colour = "\u{1B}[1;33mwarning: \u{1B}[1;39mvariable was never used\u{1B}[0;0m"
+        let cases = [
+            ("four spaces", "    "), ("a tab", "\t"), ("spaces and a tab", "  \t ")
+        ]
+
+        for (name, blanks) in cases {
+            let result = try rig.run(log: rig.compileSwiftPM(root) + "\n" + blanks + root + "/Sources/Lib/A.swift:3:5: " + colour)
+
+            let output = result.standardOutput + result.standardError
+            XCTAssertEqual(result.status, 1, "\(name): the warning of a Swift 6.4 log is found: \(output)")
+            XCTAssertTrue(result.standardOutput.contains("Sources/Lib/A.swift:3:5: warning"), "\(name): and printed")
+        }
+        let quoted = try rig.run(log: rig.compileSwiftPM(root) + "\n  see " + rig.warning(root))
+        XCTAssertEqual(quoted.status, 0, "other text before the path is still no warning: \(quoted.standardOutput)")
+    }
+
+    func test_theManifestOfThePackage_isNotACompiledSourceOfTheBuild() throws {
+        let rig = try makeRig()
+        let root = rig.checkout
+        let compile = "/usr/bin/swift-frontend -frontend -c -primary-file "
+        let logs = [
+            "warning: 'tiny': " + compile + root + "/Package.swift -module-name Tiny",
+            compile + root + "/Package@swift-6.0.swift -module-name Tiny"
+        ]
+
+        for log in logs {
+            let result = try rig.run(log: log + "\n" + rig.namesOnly(root))
+
+            XCTAssertEqual(result.status, 2, "a log with the manifest as its only compile line: \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("compiled nothing"), "and says so: \(result.standardError)")
+        }
+        let withSource = try rig.run(log: logs[0] + "\n" + rig.compileSwiftPM(root))
+        XCTAssertEqual(withSource.status, 0, "the manifest beside a real source does not hide that the source compiled")
+    }
+
     func test_aWarningAfterAByteThatIsNotUTF8_isFound_whateverTheLocaleIs() throws {
         let rig = try makeRig()
         var log = Data((rig.compileSwiftPM(rig.checkout) + "\na byte ").utf8)
