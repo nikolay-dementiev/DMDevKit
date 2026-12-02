@@ -74,7 +74,8 @@ final class CheckWarningsCompiledNamesEndToEndTests: XCTestCase {
 
         let archive = try rig.run(log: "SwiftCompile normal arm64 /archive" + root + "/Sources/Lib/A.swift " + target)
 
-        XCTAssertEqual(archive.status, 2, "a copy of the path under another folder is not this checkout: \(archive.standardOutput)")
+        XCTAssertEqual(
+            archive.status, 2, "a copy of the path under another folder is not this checkout: \(archive.standardOutput)")
         XCTAssertTrue(archive.standardError.contains("compiled nothing"), "and says so: \(archive.standardError)")
         let starts = [
             ("a blank", "SwiftCompile normal arm64 " + root + "/Sources/Lib/A.swift " + target),
