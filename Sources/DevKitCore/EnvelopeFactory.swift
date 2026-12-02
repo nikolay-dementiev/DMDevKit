@@ -68,7 +68,13 @@ public enum EnvelopeFactory {
             return .fault("devkit_error needs a kind of usage, configuration, environment or internal, and a message")
         }
         object.removeValue(forKey: "devkit_error")
-        return .read(resultJSON: object.isEmpty ? nil : compact(object), error: EnvelopeError(kind: kindValue, message: message))
+        guard !object.isEmpty else {
+            return .read(resultJSON: nil, error: EnvelopeError(kind: kindValue, message: message))
+        }
+        guard let rest = compact(object) else {
+            return .fault("the result beside devkit_error could not be written as one JSON document")
+        }
+        return .read(resultJSON: rest, error: EnvelopeError(kind: kindValue, message: message))
     }
 
     private static func compact(_ object: [String: Any]) -> String? {
@@ -95,15 +101,13 @@ public enum EnvelopeFactory {
 
     // MARK: - Text
 
-    private static let colourSequence = try? NSRegularExpression(pattern: "\u{1B}\\[[0-9;?]*[ -/]*[@-~]")
-
     /// The captured text as JSON can carry it: bytes that are not UTF-8 become U+FFFD, colour sequences go.
     private static func plainText(_ output: Data) -> String {
         // The decoding is lossy on purpose: the contract says a byte that is not UTF-8 becomes U+FFFD, never a refusal.
         // swiftlint:disable:next optional_data_string_conversion
         let text = String(decoding: output, as: UTF8.self)
-        guard let colourSequence else { return text }
-        let range = NSRange(text.startIndex..., in: text)
-        return colourSequence.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "")
+        // A literal: the pattern is checked when the package compiles, so there is no error path at run time. It sits here
+        // because a Regex is not Sendable and cannot be a static property.
+        return text.replacing(#/\x1B\[[0-9;?]*[ -\/]*[@-~]/#, with: "")
     }
 }

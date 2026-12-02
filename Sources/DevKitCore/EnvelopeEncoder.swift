@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Writes an envelope as the one JSON document that `--json` prints.
 public enum EnvelopeEncoder {
@@ -21,11 +22,16 @@ public enum EnvelopeEncoder {
         return "{\(fields.joined(separator: ","))}"
     }
 
+    private static let logger = Logger(subsystem: "DMDevKit", category: "envelope")
+
     /// A JSON string literal. Foundation does the escaping, so no character is escaped by hand here; a slash stays as it is.
     static func string(_ value: String) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes]),
             let array = String(data: data, encoding: .utf8)
         else {
+            // Not reachable for a Swift String, which is always valid Unicode. If it ever is, the document stays one valid
+            // JSON text, and the lost value is reported at fault level instead of being dropped without a trace.
+            logger.fault("a string could not be written as JSON; an empty string stands in its place")
             return "\"\""
         }
         return String(array.dropFirst().dropLast())
