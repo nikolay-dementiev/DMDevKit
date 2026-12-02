@@ -69,6 +69,13 @@ public protocol DirectoryInspector {
     func isDirectory(at url: URL) -> Bool
 }
 
+/// Reads the text of a script, for the help of its command.
+public protocol ScriptTextSource {
+    /// The text of the file.
+    /// - Throws: when the file cannot be read.
+    func text(of script: URL) throws -> String
+}
+
 /// The temporary files of one run: the one that keeps a child's output and the one a script writes its result to.
 public protocol ScratchFiles {
     /// An empty file that only the owner can use, a different one each time.

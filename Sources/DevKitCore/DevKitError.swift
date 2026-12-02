@@ -9,13 +9,15 @@ public enum DevKitError: Error, Equatable {
     case cannotStart(executable: String, reason: String)
     /// A temporary file that the run needs could not be made or read.
     case scratchFile(reason: String)
+    /// A script that `--help` has to read could not be read.
+    case unreadableScript(path: String, reason: String)
 
     /// The status `devkit` exits with for this failure.
     var exitStatus: Int32 {
         switch self {
         case .notInRepository:
             DevKitStatus.usage
-        case .missingResourceFolder, .cannotStart, .scratchFile:
+        case .missingResourceFolder, .cannotStart, .scratchFile, .unreadableScript:
             DevKitStatus.software
         }
     }
@@ -35,6 +37,8 @@ public enum DevKitError: Error, Equatable {
             "cannot start \(executable): \(reason)"
         case .scratchFile(let reason):
             "temporary file: \(reason)"
+        case .unreadableScript(let path, let reason):
+            "cannot read \(path): \(reason)"
         }
     }
 }

@@ -10,6 +10,8 @@ public struct CommandLineRunner {
     private let repositoryLocator: any RepositoryLocator
     private let directoryInspector: any DirectoryInspector
     private let output: any TextOutput
+    private let scriptText: any ScriptTextSource
+    private let scratchFiles: any ScratchFiles
 
     /// - Parameters:
     ///   - table: the commands this run knows.
@@ -20,6 +22,8 @@ public struct CommandLineRunner {
     ///   - repositoryLocator: finds the git top level of `workingDirectory`.
     ///   - directoryInspector: checks that `resourceFolder` is there.
     ///   - output: the text of `devkit` itself.
+    ///   - scriptText: reads the script of a command for `--help`.
+    ///   - scratchFiles: makes the files that keep a child's output and its result in `--json` mode.
     public init(
         table: CommandTable,
         version: String,
@@ -28,8 +32,12 @@ public struct CommandLineRunner {
         launcher: any ProcessLauncher,
         repositoryLocator: any RepositoryLocator,
         directoryInspector: any DirectoryInspector,
-        output: any TextOutput
+        output: any TextOutput,
+        scriptText: any ScriptTextSource,
+        scratchFiles: any ScratchFiles
     ) {
+        self.scriptText = scriptText
+        self.scratchFiles = scratchFiles
         self.table = table
         self.version = version
         self.resourceFolder = resourceFolder

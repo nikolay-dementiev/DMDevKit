@@ -17,6 +17,8 @@ let runner = CommandLineRunner(
     launcher: FoundationProcessLauncher(),
     repositoryLocator: GitRepositoryLocator(),
     directoryInspector: directoryInspector,
-    output: FileHandleOutput()
+    output: FileHandleOutput(),
+    scriptText: FoundationScriptTextSource(),
+    scratchFiles: FoundationScratchFiles()
 )
 exit(runner.run(arguments: Array(CommandLine.arguments.dropFirst())))
