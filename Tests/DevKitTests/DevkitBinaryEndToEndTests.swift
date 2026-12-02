@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import DevKitCore
 
 final class DevkitBinaryEndToEndTests: XCTestCase {
     func test_help_listsPrepareSimulatorOnStandardOutput() throws {
@@ -19,6 +20,42 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
 
         XCTAssertEqual(result.status, 0, "--version is not an error")
         XCTAssertEqual(result.standardOutput, "0.7.0\n", "the version of the release that has ci-changes and check-cli-docs")
+    }
+
+    func test_helpWithJson_printsTheCatalogOfEveryCommandOfTheTable() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.fixture.capture(sut.devkit.path, ["--help", "--json"], in: sut.repository)
+
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any],
+            "standard output is one JSON object: \(result.standardOutput)")
+        let names = (object["commands"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
+        XCTAssertEqual(result.status, 0, "the catalog is not an error")
+        XCTAssertEqual(names, CommandTable.standard.commands.map(\.name), "every command, in the order of the table")
+        XCTAssertEqual(object["schema"] as? Int, 1, "schema 1")
+        XCTAssertEqual(result.standardError, "", "nothing on standard error")
+    }
+
+    func test_commandHelp_printsTheHeaderOfTheScript() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.fixture.capture(sut.devkit.path, ["lint", "--help"], in: sut.repository)
+
+        XCTAssertEqual(result.status, 0, "help is not an error")
+        XCTAssertTrue(result.standardOutput.contains("devkit lint"), "the header of lint.sh names the command")
+        XCTAssertFalse(result.standardOutput.contains("#"), "the comment marks are taken off")
+    }
+
+    func test_unknownCommandWithJson_isAnEnvelopeWithStatusSixtyFour() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.fixture.capture(sut.devkit.path, ["--json", "no-such-command"], in: sut.repository)
+
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any],
+            "standard output is one JSON object: \(result.standardOutput)")
+        XCTAssertEqual(result.status, 64, "an unknown command")
+        XCTAssertEqual(object["exit"] as? Int, 64, "the document says the same")
+        XCTAssertEqual(object["status"] as? String, "usage", "status usage")
     }
 
     func test_pathAsCommand_isRejected() throws {
