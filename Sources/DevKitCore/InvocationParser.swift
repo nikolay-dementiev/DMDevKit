@@ -4,11 +4,14 @@ public struct DevKitOptions: Equatable, Sendable {
     public var json: Bool
     /// `--help`: print the help of the command, or the catalog, instead of running.
     public var help: Bool
+    /// `--markdown`: with `--help` and no command, print the per-command part of the command reference.
+    public var markdown: Bool
 
     /// Creates the options.
-    public init(json: Bool, help: Bool) {
+    public init(json: Bool, help: Bool, markdown: Bool = false) {
         self.json = json
         self.help = help
+        self.markdown = markdown
     }
 }
 
@@ -52,6 +55,7 @@ public enum InvocationParser {
             switch word {
             case "--json": options.json = true
             case "--help": options.help = true
+            case "--markdown": options.markdown = true
             case "--":
                 rest.removeFirst()
                 return true
