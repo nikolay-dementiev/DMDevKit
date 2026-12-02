@@ -113,6 +113,12 @@ public struct CommandTable: Sendable, Equatable {
             scriptPath: "Scripts/check-cli-docs.sh",
             summary: "Check that the command line section of README.md lists every command: [--expect <name>...], "
                 + "--self-test"
+        ),
+        Command(
+            name: "check-warnings",
+            scriptPath: "Scripts/check-warnings.sh",
+            summary: "Fail when a build log holds a warning in the files of the repository, or shows nothing compiled: <log> "
+                + "[--expect-compiled <pathspec>]..."
         )
     ])
 }
