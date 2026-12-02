@@ -57,22 +57,29 @@ struct CheckWarningsRig {
     // MARK: Running
 
     /// The script as devkit starts it, with `root` as the repository root, on a log with these lines.
-    func run(log: String, root: String? = nil, extra: [String] = [], locale: String? = nil) throws -> Captured {
-        try run(logBytes: Data(log.utf8), root: root, extra: extra, locale: locale)
+    func run(
+        log: String, root: String? = nil, extra: [String] = [], locale: String? = nil, environment: [String: String] = [:]
+    ) throws -> Captured {
+        try run(logBytes: Data(log.utf8), root: root, extra: extra, locale: locale, environment: environment)
     }
 
-    func run(logBytes: Data, root: String? = nil, extra: [String] = [], locale: String? = nil) throws -> Captured {
+    func run(
+        logBytes: Data, root: String? = nil, extra: [String] = [], locale: String? = nil, environment: [String: String] = [:]
+    ) throws -> Captured {
         let log = fixture.directory.appendingPathComponent("log.txt")
         try logBytes.write(to: log)
-        return try runScript([log.path] + extra, root: root, locale: locale)
+        return try runScript([log.path] + extra, root: root, locale: locale, environment: environment)
     }
 
-    func runScript(_ arguments: [String], root: String? = nil, locale: String? = nil) throws -> Captured {
+    /// `environment` is what the caller of devkit had set, for instance a variable of Git.
+    func runScript(
+        _ arguments: [String], root: String? = nil, locale: String? = nil, environment inherited: [String: String] = [:]
+    ) throws -> Captured {
         let root = root ?? checkout
         var environment = fixture.shimmedEnvironment(adding: [
             "DEVKIT_REPO_ROOT": root, "DEVKIT_RESOURCES": resources.path, "DEVKIT_CONF": root + "/devkit.conf",
             "DEVKIT_WORK": root + "/.build/devkit", "DEVKIT_RESULT": resultFile.path
-        ])
+        ].merging(inherited) { _, added in added })
         if let locale { environment["LC_ALL"] = locale }
         try Data().write(to: resultFile)
         return try fixture.capture(

@@ -67,6 +67,46 @@ final class CheckWarningsCompiledNamesEndToEndTests: XCTestCase {
         XCTAssertFalse(result.standardOutput.contains("\\303"), "no quoted name reaches the report: \(result.standardOutput)")
     }
 
+    func test_aCompiledFile_isUnderTheRootItself_notUnderTheRootInsideAnotherPath() throws {
+        let rig = try makeRig()
+        let root = rig.checkout
+        let target = "(in target 'Lib' from project 'Lib')"
+
+        let archive = try rig.run(log: "SwiftCompile normal arm64 /archive" + root + "/Sources/Lib/A.swift " + target)
+
+        XCTAssertEqual(archive.status, 2, "a copy of the path under another folder is not this checkout: \(archive.standardOutput)")
+        XCTAssertTrue(archive.standardError.contains("compiled nothing"), "and says so: \(archive.standardError)")
+        let starts = [
+            ("a blank", "SwiftCompile normal arm64 " + root + "/Sources/Lib/A.swift " + target),
+            ("a tab", "SwiftCompile normal arm64\t" + root + "/Sources/Lib/A.swift " + target),
+            ("a quote", "SwiftCompile normal arm64 \"" + root + "/Sources/Lib/A.swift\" " + target),
+            ("the link form of the root", "SwiftCompile normal arm64 " + rig.physical + "/Sources/Lib/A.swift " + target)
+        ]
+        for (name, line) in starts {
+            let result = try rig.run(log: line)
+
+            XCTAssertEqual(result.status, 0, "\(name) before the path: the file is compiled: \(result.standardError)")
+        }
+    }
+
+    func test_expectCompiled_isNotChangedByTheGitVariablesTheCallerHad() throws {
+        let rig = try makeRig()
+        let root = rig.checkout
+        try "let b = 1\n".write(toFile: root + "/Sources/Lib/B.swift", atomically: true, encoding: .utf8)
+        try rig.git(["add", "-A", "-f"])
+        let index = rig.fixture.directory.appendingPathComponent("other-index").path
+        let made = try rig.fixture.capture("/usr/bin/env", ["GIT_INDEX_FILE=" + index, "git", "add", "-f", "Sources/Lib/A.swift"],
+            in: URL(fileURLWithPath: root))
+        XCTAssertEqual(made.status, 0, "an index that holds only A.swift: \(made.standardError)")
+
+        let result = try rig.run(
+            log: rig.compileXcode(root), extra: ["--expect-compiled", "Sources/Lib/*.swift"],
+            environment: ["GIT_INDEX_FILE": index])
+
+        XCTAssertEqual(result.status, 1, "the files of the checkout are the files of its own index: \(result.standardOutput)")
+        XCTAssertTrue(result.standardOutput.contains("Sources/Lib/B.swift"), "B.swift is missing: \(result.standardOutput)")
+    }
+
     // MARK: - Helpers
 
     private func makeRig() throws -> CheckWarningsRig {
