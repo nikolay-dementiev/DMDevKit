@@ -98,6 +98,7 @@ fi
 # shellcheck disable=SC2016
 python3 -c '
 import json
+import os
 import sys
 
 expected, label = int(sys.argv[1]), sys.argv[2]
@@ -121,6 +122,13 @@ if type(expected_failures) is not int:
     sys.exit(2)
 if expected_failures:
     actual["expectedFailures"] = expected_failures
+# Under devkit --json the figures are the result, on a pass and on a mismatch alike.
+result_path = os.environ.get("DEVKIT_RESULT")
+if result_path:
+    figures = {"label": label, "expected": expected, "total": actual["totalTestCount"], "passed": actual["passedTests"],
+               "failed": actual["failedTests"], "skipped": actual["skippedTests"], "expectedFailures": expected_failures}
+    with open(result_path, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(figures, separators=(",", ":")) + "\n")
 if not (expected > 0 and actual["totalTestCount"] == expected and actual["passedTests"] + expected_failures == expected
         and actual["failedTests"] == 0 and actual["skippedTests"] == 0):
     print(f"{label}: Expected {expected} tests to run and pass, got {actual}", file=sys.stderr)
