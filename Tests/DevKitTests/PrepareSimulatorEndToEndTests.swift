@@ -30,6 +30,19 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         XCTAssertEqual(throughDevkit, direct, "status, standard output and standard error are the same through devkit")
     }
 
+    func test_json_theResultIsTheUdid() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.fixture.capture(sut.devkit.path, ["--json", "prepare-simulator", "iPhone 15", "17.5"],
+            in: sut.repository, environment: sut.environment)
+
+        XCTAssertEqual(result.status, 0, "the shimmed simulator list has the device: \(result.standardError)")
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        XCTAssertEqual(object["result"] as? [String: String], ["udid": udid], "the result holds the udid and nothing else")
+        XCTAssertEqual(object["text"] as? String, udid + "\n", "the text is still the udid line")
+    }
+
     func test_throughDevkit_missingArgumentsGiveTheScriptsUsageError() throws {
         let sut = try makeSUT()
 
