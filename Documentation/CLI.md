@@ -120,6 +120,26 @@ devkit_result_error environment "the build compiled nothing"
 - `run.sh` and `devkit` without `--json` take `DEVKIT_RESULT` out of the environment of the script, so a variable left
   behind by the caller is never written to.
 
+### Results of the commands
+
+Under `--json` these commands put an object in `result`; without it they print what they printed before. The keys of every
+object are camelCase (`expectedFailures`), which is the one spelling rule of the results, and they are frozen with the
+release: a key is never renamed or removed within a major version. A key that is not in the table is not written.
+
+| Command | Keys | When |
+|---|---|---|
+| `lint` | `files` (int, the files linted), `analyzed` (int, only with `--analyze`), `violations` (rows, below) | exit 0, with no row, and exit 1 |
+| `count-tests` | `label` (string), `expected` (int, the test methods in the sources), `total`, `passed`, `failed`, `skipped`, `expectedFailures` (int, 0 when the bundle has none) | exit 0 and exit 1 |
+| `check-api` | `delta` (`none`, `added` or `removed`; `removed` also means changed) | compare and `--since`; compare ends 1 for anything but `none`, `--since` ends 0 for `added` |
+| `check-api --since` | `baseline` (`missing`, when the ref holds no baseline; there is no `delta` then) | exit 0 |
+| `check-api --update` | `updated` (true) | exit 0 |
+| `prepare-simulator` | `udid` (string) | exit 0 |
+| `check-release` | `version`, `released` (`YYYY-MM-DD`), `pod` (the frozen pod version, not written when the library has no pod) | exit 0 only |
+
+A row of `lint.violations` has `file` (string), `line` (int), `column` (int, or null when SwiftLint gives none), `severity`
+(`error` or `warning`), `rule` (the identifier of the rule) and `message`. The rows follow SwiftLint's json reporter through
+a mapping inside devkit, so a release of SwiftLint cannot change a key.
+
 ## Exit statuses
 
 | Status | Meaning |
