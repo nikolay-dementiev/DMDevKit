@@ -33,6 +33,13 @@ final class EnvelopeEncoderTests: XCTestCase {
         XCTAssertEqual((object["error"] as? [String: Any])?["message"] as? String, "no log", "the error message")
     }
 
+    func test_theToolObject_hasTheNameBeforeTheVersion() {
+        let text = EnvelopeEncoder.encode(makeEnvelope())
+
+        XCTAssertTrue(text.contains("\"schema\":2,\"tool\":{\"name\":\"devkit\",\"version\":\"9.9.9\"},\"command\":"),
+            "schema 2, then the tool as name and version, then the command: \(text)")
+    }
+
     func test_noCommandNoResultNoError_areNull() throws {
         let text = EnvelopeEncoder.encode(makeEnvelope(command: nil, resultJSON: nil, error: nil))
 
