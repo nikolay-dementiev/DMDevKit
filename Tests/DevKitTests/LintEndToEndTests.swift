@@ -60,25 +60,45 @@ final class LintEndToEndTests: XCTestCase {
             "the message names the folder")
     }
 
-    func test_includedFolderWithoutSwiftFiles_passesSwiftLintsOwnStatusThrough() throws {
+    func test_includedFolderWithoutSwiftFiles_isAFailureOfTheRunNotAFinding() throws {
         let sut = try makeSUT(files: [:])
 
         let result = try sut.run(["lint"])
 
-        XCTAssertEqual(result.status, 1, "SwiftLint's own status for 'No lintable files found'")
+        XCTAssertEqual(result.status, 2, "SwiftLint ends with 1 for 'No lintable files found', which is no finding: status 2")
         XCTAssertTrue(result.standardError.contains("No lintable files found"), "its message is shown: \(result.standardError)")
         XCTAssertEqual(result.standardOutput, "", "no summary on failure")
     }
 
-    func test_violation_failsWithTheToolsStatusAndShowsTheReportWithoutProgressLines() throws {
+    func test_violation_isAFindingAndShowsTheReportWithoutProgressLines() throws {
         let sut = try makeSUT(files: ["Sources/A.swift": "let maybe: Int? = 1\nlet forced = maybe!\n"])
 
         let result = try sut.run(["lint"])
 
-        XCTAssertEqual(result.status, 2, "--strict makes a violation fatal: SwiftLint's status 2 passes through")
+        XCTAssertEqual(result.status, 1, "--strict makes a violation fatal: SwiftLint's status 2 is a finding, status 1 of devkit")
         XCTAssertTrue(result.standardError.contains("force_unwrapping"), "the report names the rule: \(result.standardError)")
         XCTAssertFalse(result.standardError.contains("Linting '"), "the per-file progress lines are filtered out")
         XCTAssertEqual(result.standardOutput, "", "no summary on failure")
+    }
+
+    func test_aConfigurationSwiftLintCannotRead_isAFailureOfTheRunNotAFinding() throws {
+        let sut = try makeSUT(
+            config: "swiftlint_version: \(RealSwiftLint.version)\nincluded:\n  - Sources\nthis is: [not valid yaml\n")
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 2, "SwiftLint aborts with 134 on a configuration it cannot read: a failure, status 2")
+        XCTAssertEqual(try errorKind(of: result), "environment", "the kind says that the tool failed, not that the code has a finding")
+    }
+
+    func test_aDownloadThatFails_isAFailureOfTheRunWithStatusTwo() throws {
+        let sut = try makeSUT(seed: false)
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 2, "curl ends with 22 in this fixture: the run ends with 2, whatever the tool says")
+        XCTAssertEqual(try errorKind(of: result), "environment", "a download that fails is the environment, not a status outside the contract")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sut.curlLog.path), "the download was tried")
     }
 
     func test_lint_cannotBeWeakenedByAnExportedShasum() throws {
@@ -119,12 +139,12 @@ final class LintEndToEndTests: XCTestCase {
             "the usage line is printed: \(result.standardError)")
     }
 
-    func test_analyzeWithAnUnreadableLog_passesSwiftLintsStatusThrough() throws {
+    func test_analyzeWithAnUnreadableLog_isAFailureOfTheRun() throws {
         let sut = try makeSUT()
 
         let result = try sut.run(["lint", "--analyze", "nolog.log"])
 
-        XCTAssertEqual(result.status, 1, "SwiftLint's own status")
+        XCTAssertEqual(result.status, 2, "SwiftLint ends with 1 for a log it cannot read, which is no finding")
         XCTAssertTrue(result.standardError.contains("Could not read compiler log"),
             "its message is shown: \(result.standardError)")
     }
@@ -190,6 +210,12 @@ final class LintEndToEndTests: XCTestCase {
             return try fixture.capture(devkit.path, arguments, in: repository,
                 environment: fixture.shimmedEnvironment(adding: adding))
         }
+    }
+
+    private func errorKind(of result: Captured) throws -> String? {
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        return (object["error"] as? [String: Any])?["kind"] as? String
     }
 
     private func makeSUT(
