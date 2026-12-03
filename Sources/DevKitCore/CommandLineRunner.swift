@@ -53,8 +53,7 @@ public struct CommandLineRunner {
     public func run(arguments: [String]) -> Int32 {
         let invocation = InvocationParser.parse(arguments)
         if arguments.first == "--version", !invocation.options.markdown {
-            output.writeOut("\(version)\n")
-            return 0
+            return printVersion(asEnvelope: invocation.options.json)
         }
         if invocation.options.markdown {
             guard invocation.options.help, invocation.command == nil, !invocation.options.json else {
@@ -219,6 +218,17 @@ public struct CommandLineRunner {
         return printFailure(
             tool: tool, command: command, arguments: arguments, exit: status, kind: known?.kind ?? .internal,
             message: message)
+    }
+
+    private func printVersion(asEnvelope: Bool) -> Int32 {
+        guard asEnvelope else {
+            output.writeOut("\(version)\n")
+            return ExitContract.success
+        }
+        let envelope = Envelope(tool: tool, command: nil, arguments: [], status: .ok, exit: ExitContract.success,
+            resultJSON: "{\"version\":\(EnvelopeEncoder.string(version))}", text: "\(version)\n", error: nil)
+        output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
+        return ExitContract.success
     }
 
     private func printFailure(
