@@ -13,6 +13,10 @@
 # too. Nothing is expected to skip by design here: a job whose tests may skip on some device keeps
 # its own reader, which names the tests that may.
 #
+# A test that meets its XCTExpectFailure is an expected failure to xcresulttool, not a pass. It counts
+# as passed here, and the output names how many there were. A test whose expectation is not met is a
+# failed test.
+#
 # --label names the count in every message, such as the platform of the run.
 #
 # Output is one line with the number of tests; a disagreement is named on standard error.
