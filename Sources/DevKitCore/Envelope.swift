@@ -7,18 +7,12 @@ public enum EnvelopeStatus: String, Sendable, Equatable {
     /// A mistake of the call, or a command that could not run.
     case usage
 
-    /// The status of an exit. It depends on the command only where a command's exit does not mean what the others' do:
-    /// `check-api` ends with 3 or 4 for a baseline that lost a line or is missing, which a caller accepts until the exit
-    /// codes are normalized.
-    public init(exit: Int32, command: String?) {
-        if command == "check-api" && (exit == 3 || exit == 4) {
-            self = .ok
-            return
-        }
+    /// The status of an exit: 0 is `ok`, 2 is `usage`, anything else (a finding, or 128 + n for a signal) is `failure`.
+    public init(exit: Int32) {
         switch exit {
-        case 0:
+        case ExitContract.success:
             self = .ok
-        case 2, 64, 70:
+        case ExitContract.failure:
             self = .usage
         default:
             self = .failure

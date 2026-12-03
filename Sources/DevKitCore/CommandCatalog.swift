@@ -18,17 +18,13 @@ public struct CatalogEntry: Sendable, Equatable {
     }
 }
 
-/// The catalog that `devkit --help --json` prints, schema 1.
+/// The catalog that `devkit --help --json` prints, schema 2.
 public enum CommandCatalog {
     /// The exit statuses a caller can meet, in the order of the list.
     private static let exits: [(code: String, meaning: String)] = [
         ("0", "ok: the check ran and found nothing, or the action succeeded"),
         ("1", "failure: the check ran and found a problem"),
-        ("2", "usage or could not run: bad arguments, a refused devkit.conf, or input that is not what the command needs"),
-        ("3", "check-api --since only: the baseline lost a line; counted as ok in the envelope until statuses are normalized"),
-        ("4", "check-api --since only: the baseline is missing; counted as ok in the envelope until the statuses are normalized"),
-        ("64", "devkit itself: no command, an unknown command, or run outside a git repository"),
-        ("70", "devkit itself: the resource folder is missing, or git or the interpreter cannot start"),
+        ("2", "usage or could not run: bad arguments, a refused devkit.conf, input that is not what the command needs, or devkit itself failed; the kind of the error says which"),
         ("128+n", "ended by signal n")
     ]
 

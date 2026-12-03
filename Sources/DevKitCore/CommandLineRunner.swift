@@ -67,11 +67,11 @@ public struct CommandLineRunner {
         }
         guard let command = table.command(named: name) else {
             if invocation.options.json {
-                return printFailure(tool: tool, command: name, arguments: invocation.arguments, exit: DevKitStatus.usage,
+                return printFailure(tool: tool, command: name, arguments: invocation.arguments, exit: ExitContract.failure,
                     kind: .usage, message: "unknown command '\(name)'")
             }
             output.writeError("devkit: unknown command '\(name)'\n\(usage())")
-            return DevKitStatus.usage
+            return ExitContract.failure
         }
         if invocation.options.help {
             return printHelp(for: command, invocation)
@@ -89,11 +89,11 @@ public struct CommandLineRunner {
             return 0
         }
         if options.json {
-            return printFailure(tool: tool, command: nil, arguments: [], exit: DevKitStatus.usage, kind: .usage,
+            return printFailure(tool: tool, command: nil, arguments: [], exit: ExitContract.failure, kind: .usage,
                 message: "no command was given")
         }
         output.writeError(usage())
-        return DevKitStatus.usage
+        return ExitContract.failure
     }
 
     private func launch(_ command: Command, _ invocation: Invocation) -> Int32 {
@@ -104,7 +104,7 @@ public struct CommandLineRunner {
             let root = try repositoryLocator.topLevel(of: workingDirectory)
             guard invocation.options.json else {
                 let plan = makePlan(for: command, arguments: invocation.arguments, root: root, capture: nil, resultFile: nil)
-                return ExitMapping.status(for: try launcher.run(plan))
+                return humanStatus(of: ExitMapping.resolution(for: try launcher.run(plan)))
             }
             let capture = try scratchFiles.makeFile()
             scratch.append(capture)
@@ -112,14 +112,34 @@ public struct CommandLineRunner {
             scratch.append(resultFile)
             let plan = makePlan(
                 for: command, arguments: invocation.arguments, root: root, capture: capture, resultFile: resultFile)
-            let exit = ExitMapping.status(for: try launcher.run(plan))
+            let resolution = ExitMapping.resolution(for: try launcher.run(plan))
+            var exit = ExitContract.failure
+            var outside: Int32?
+            switch resolution {
+            case .status(let status):
+                exit = status
+            case .outsideContract(let status):
+                outside = status
+            }
             let envelope = EnvelopeFactory.make(
                 tool: tool, command: command.name, arguments: invocation.arguments, exit: exit,
-                output: try scratchFiles.contents(of: capture), result: try scratchFiles.contents(of: resultFile))
+                output: try scratchFiles.contents(of: capture), result: try scratchFiles.contents(of: resultFile),
+                outsideContract: outside)
             output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
             return envelope.exit
         } catch {
             return report(error, command: command.name, arguments: invocation.arguments, json: invocation.options.json)
+        }
+    }
+
+    /// The status of a script's end when no envelope is printed: a status outside the contract is named on standard error.
+    private func humanStatus(of resolution: ExitContract.Reported) -> Int32 {
+        switch resolution {
+        case .status(let status):
+            return status
+        case .outsideContract(let status):
+            output.writeError("devkit: the script ended with status \(status), which the contract of 0, 1 and 2 does not have\n")
+            return ExitContract.failure
         }
     }
 
@@ -167,10 +187,10 @@ public struct CommandLineRunner {
         let message = "--markdown goes with --help and no command, and not with --json"
         guard invocation.options.json else {
             output.writeError("devkit: \(message)\n")
-            return DevKitStatus.usage
+            return ExitContract.failure
         }
         return printFailure(tool: tool, command: invocation.command, arguments: invocation.arguments,
-            exit: DevKitStatus.usage, kind: .usage, message: message)
+            exit: ExitContract.failure, kind: .usage, message: message)
     }
 
     private func catalogEntries() throws -> [CatalogEntry] {
@@ -191,7 +211,7 @@ public struct CommandLineRunner {
     private func report(_ error: any Error, command: String?, arguments: [String], json: Bool) -> Int32 {
         let known = error as? DevKitError
         let message = known?.message ?? error.localizedDescription
-        let status = known?.exitStatus ?? DevKitStatus.software
+        let status = known?.exitStatus ?? ExitContract.failure
         guard json else {
             output.writeError("devkit: \(message)\n")
             return status

@@ -14,12 +14,7 @@ public enum DevKitError: Error, Equatable {
 
     /// The status `devkit` exits with for this failure.
     var exitStatus: Int32 {
-        switch self {
-        case .notInRepository:
-            DevKitStatus.usage
-        case .missingResourceFolder, .cannotStart, .scratchFile, .unreadableScript:
-            DevKitStatus.software
-        }
+        ExitContract.failure
     }
 
     /// What the envelope calls this failure.

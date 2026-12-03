@@ -3,29 +3,13 @@ import Foundation
 import DevKitCore
 
 final class EnvelopeStatusTests: XCTestCase {
-    private struct Row {
-        let command: String?
-        let exit: Int32
-        let status: EnvelopeStatus
-
-        init(_ command: String?, _ exit: Int32, _ status: EnvelopeStatus) {
-            self.command = command
-            self.exit = exit
-            self.status = status
-        }
-    }
-
-    func test_status_isAFunctionOfTheCommandAndTheExit() {
-        let table: [Row] = [
-            Row("lint", 0, .ok), Row("lint", 1, .failure), Row("lint", 2, .usage),
-            Row("check-api", 3, .failure), Row("check-api", 4, .failure), Row("check-api", 1, .failure), Row("check-api", 2, .usage),
-            Row("lint", 3, .failure), Row("lint", 4, .failure), Row("ci-changes", 3, .failure),
-            Row("lint", 129, .failure), Row("lint", 143, .failure)
+    func test_status_isAFunctionOfTheExit() {
+        let table: [(exit: Int32, status: EnvelopeStatus)] = [
+            (0, .ok), (1, .failure), (2, .usage), (3, .failure), (4, .failure), (129, .failure), (143, .failure)
         ]
 
         for row in table {
-            XCTAssertEqual(EnvelopeStatus(exit: row.exit, command: row.command), row.status,
-                "\(row.command ?? "no command") exit \(row.exit) is \(row.status.rawValue)")
+            XCTAssertEqual(EnvelopeStatus(exit: row.exit), row.status, "exit \(row.exit) is \(row.status.rawValue)")
         }
     }
 }
@@ -45,12 +29,9 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     func test_aFindingIsNotAnError() {
         let one = make(exit: 1, output: "found\n")
-        let three = make(command: "check-api", exit: 3, output: "")
 
         XCTAssertEqual(one.status, .failure, "exit 1 is a failure")
         XCTAssertNil(one.error, "a finding is the result of the command, not a fault of the call")
-        XCTAssertEqual(three.status, .ok, "check-api 3 is ok until phase 4")
-        XCTAssertNil(three.error, "and has no error")
     }
 
     func test_aResultObject_isEmbeddedAsTheScriptWroteIt() {

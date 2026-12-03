@@ -50,7 +50,7 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
     }
 
     func test_exitStatus_isTheChildsExitCode() {
-        for code: Int32 in [0, 1, 2, 7] {
+        for code: Int32 in [0, 1, 2, 130] {
             let (sut, doubles) = makeSUT()
             doubles.launcher.result = LaunchResult(outcome: .exited(code), forwardedSignal: nil)
 
