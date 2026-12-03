@@ -127,7 +127,7 @@ public enum HelpMarkdown {
                     index += 1
                 }
                 let rest = String(chars[index...].prefix { $0 != "\n" })
-                if isList, let marker = listMarker(in: rest) {
+                if isList, isOnlyMarks(rest) == false, let marker = listMarker(in: rest) {
                     out += marker
                     index += marker.count
                 } else if let length = fenceRunLength(in: rest) {
@@ -158,6 +158,15 @@ public enum HelpMarkdown {
         return out
     }
 
+    /// Whether the line that starts after the line feed at `index` opens a block, which ends any code span before it.
+    private static func opensBlock(after index: Int, in chars: [Character]) -> Bool {
+        let start = index + 1
+        guard start < chars.count else { return false }
+        let line = String(chars[start...].prefix { $0 != "\n" })
+        let text = String(line.drop { $0 == " " })
+        return fenceRunLength(in: text) != nil || startEscapeOffset(text) != nil || listMarker(in: text) != nil
+    }
+
     /// A backtick run at `index`: a code span when a run of the same length follows, else literal backticks.
     private static func appendSpanOrLiteral(_ chars: [Character], at index: Int, to out: inout String) -> Int {
         var end = index
@@ -165,6 +174,7 @@ public enum HelpMarkdown {
         let length = end - index
         var scan = end
         while scan < chars.count {
+            if chars[scan] == "\n", opensBlock(after: scan, in: chars) { break }
             guard chars[scan] == "`" else {
                 scan += 1
                 continue
