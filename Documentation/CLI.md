@@ -42,7 +42,8 @@ devkit [--json] [--help] <command> [--json] [--help] [--] [<argument>...]
 
 - `--` ends the options and is consumed, also before the command. A `--json` or `--help` behind it, or behind the first
   argument of the command, is the command's own: `devkit ci-changes -- --json ...` hands `--json` to the script.
-- `--version` is only the first argument. `devkit --json --version` prints the version as an envelope whose `result` is `{"version": ...}`.
+- `--version` is only the first argument. `devkit --version --json` prints the version as an envelope whose `result` is
+  `{"version": ...}`. `devkit --json --version` is an unknown command, status 2.
 - `devkit <command> --help` prints the header of the script of the command, the comment block at its top with the comment
   marks taken off, and exits 0. `devkit --help <command>` does the same. No script runs.
 - `devkit --help` lists the commands. `devkit --help --json` prints the catalog; `devkit <command> --help --json` is an
