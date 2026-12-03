@@ -67,6 +67,16 @@
 # and an '[Unreleased]:' line, when there is one, that compares from the version ('.../compare/<version>...HEAD').
 # A '## [Unreleased]' heading with no such line is a problem too. A changelog without link lines is not asked for any.
 #
+# Settings: FROZEN_POD_VERSION and MODULE (or PODSPEC, relative to the repository root) for a repository with a
+# pod; COCOAPODS="none" for one without. --notes reads no devkit.conf.
+#
+# Output is the verdict on standard output and each problem on standard error. Under GitHub Actions the added
+# public lines are also a warning annotation. Needs git and python3.
+#
+# Example:
+#
+#   devkit check-release 1.2.0
+#
 # Exit codes: 0 ready, 1 not ready, 2 wrong usage or the comparison could not run.
 
 set -euo pipefail

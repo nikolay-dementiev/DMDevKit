@@ -50,11 +50,17 @@ public struct CommandLineRunner {
 
     /// Runs one invocation and returns the exit status of `devkit`.
     public func run(arguments: [String]) -> Int32 {
-        if arguments.first == "--version" {
+        let invocation = InvocationParser.parse(arguments)
+        if arguments.first == "--version", !invocation.options.markdown {
             output.writeOut("\(version)\n")
             return 0
         }
-        let invocation = InvocationParser.parse(arguments)
+        if invocation.options.markdown {
+            guard invocation.options.help, invocation.command == nil, !invocation.options.json else {
+                return refuseMarkdown(invocation)
+            }
+            return printMarkdown()
+        }
         guard let name = invocation.command else {
             return runWithoutCommand(invocation.options)
         }
@@ -138,15 +144,39 @@ public struct CommandLineRunner {
     private func printCatalog() -> Int32 {
         do {
             try requireResourceFolder()
-            let entries = try table.commands.map { command in
-                let script = resourceFolder.appendingPathComponent(command.scriptPath)
-                return CatalogEntry(name: command.name, summary: command.summary, interpreter: command.interpreter,
-                    help: HelpExtractor.text(fromScript: try scriptText.text(of: script)))
-            }
-            output.writeOut(CommandCatalog.document(version: version, entries: entries) + "\n")
+            output.writeOut(CommandCatalog.document(version: version, entries: try catalogEntries()) + "\n")
             return 0
         } catch {
             return report(error, command: nil, arguments: [], json: true)
+        }
+    }
+
+    private func printMarkdown() -> Int32 {
+        do {
+            try requireResourceFolder()
+            output.writeOut(HelpMarkdown.commandsPart(entries: try catalogEntries()))
+            return 0
+        } catch {
+            return report(error, command: nil, arguments: [], json: false)
+        }
+    }
+
+    /// `--markdown` is the reference of all commands: it goes with `--help`, with no command and without `--json`.
+    private func refuseMarkdown(_ invocation: Invocation) -> Int32 {
+        let message = "--markdown goes with --help and no command, and not with --json"
+        guard invocation.options.json else {
+            output.writeError("devkit: \(message)\n")
+            return DevKitStatus.usage
+        }
+        return printFailure(version: version, command: invocation.command, arguments: invocation.arguments,
+            exit: DevKitStatus.usage, kind: .usage, message: message)
+    }
+
+    private func catalogEntries() throws -> [CatalogEntry] {
+        try table.commands.map { command in
+            let script = resourceFolder.appendingPathComponent(command.scriptPath)
+            return CatalogEntry(name: command.name, summary: command.summary, interpreter: command.interpreter,
+                help: HelpExtractor.text(fromScript: try scriptText.text(of: script)))
         }
     }
 

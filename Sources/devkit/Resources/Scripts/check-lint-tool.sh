@@ -16,6 +16,12 @@
 # 4. A download or an unpack that fails returns its own status and leaves no part file and no
 #    unpack folder behind.
 #
+# Output is one `ok` line for each behaviour and a last line.
+#
+# Example:
+#
+#   devkit check-lint-tool
+#
 # Exit codes: 0 all four hold, 1 one does not, 2 a program that the check needs is missing.
 
 set -euo pipefail

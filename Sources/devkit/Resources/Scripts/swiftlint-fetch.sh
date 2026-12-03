@@ -4,6 +4,12 @@
 #
 #   devkit swiftlint-fetch <version>      such as 0.65.1
 #
+# Needs curl (for the first fetch of a version), unzip and shasum.
+#
+# Example:
+#
+#   devkit swiftlint-fetch 0.65.1
+#
 # The archive is checked against the checksum table of DMDevKit before it is unpacked. A version that is not
 # in the table is status 2. Exit codes: 0 the tool is there, 2 wrong usage or a version without a checksum;
 # a failing download or unpack ends the script with its own status.

@@ -90,4 +90,21 @@ final class InvocationParserTests: XCTestCase {
         XCTAssertEqual(invocation.command, "--version", "only --json, --help and -- are devkit's options")
         XCTAssertTrue(invocation.options.json, "--json behind the command word is at the start of its arguments")
     }
+
+    func test_markdown_isReadAsAnOptionInBothPlaces() {
+        let before = InvocationParser.parse(["--help", "--markdown"])
+        let after = InvocationParser.parse(["lint", "--markdown", "--help"])
+
+        XCTAssertEqual(before.options, DevKitOptions(json: false, help: true, markdown: true), "both before any command")
+        XCTAssertNil(before.command, "no command")
+        XCTAssertTrue(after.options.markdown, "at the start of the arguments of a command")
+        XCTAssertEqual(after.arguments, [], "and not passed on")
+    }
+
+    func test_aLaterMarkdown_goesToTheScript() {
+        let invocation = InvocationParser.parse(["lint", "--analyze", "--markdown"])
+
+        XCTAssertFalse(invocation.options.markdown, "behind a script argument it is the script's")
+        XCTAssertEqual(invocation.arguments, ["--analyze", "--markdown"], "the script gets it unchanged")
+    }
 }

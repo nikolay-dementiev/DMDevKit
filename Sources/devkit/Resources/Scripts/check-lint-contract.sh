@@ -28,6 +28,15 @@
 # applies there too, so an Outside fixture holds none of what it reports. The first folder of an
 # Outside path must be one that .swiftlint.yml includes, or SwiftLint does not lint the file.
 #
+# Settings: SOURCE_DIR and RULES of devkit.conf; FIXTURE_DIR is Fixtures/Lint unless it is set.
+#
+# Output is one line with the numbers of rules, expected lines and fixtures; each line that differs is on standard
+# error. Needs python3, and what devkit lint needs.
+#
+# Example:
+#
+#   devkit check-lint-contract
+#
 # Exit codes: 0 every rule fires where expected and nowhere else, 1 a line differs, 2 the check
 # could not be made. A tool that fails by itself, such as the fetch of SwiftLint or python3, can
 # end the script with its own status.

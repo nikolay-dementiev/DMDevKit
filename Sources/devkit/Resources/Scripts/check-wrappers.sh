@@ -40,6 +40,13 @@
 # devkit, blanks, and the name of one of its commands, such as `devkit lint`. The message names the file.
 # A line that only spells those words, an echo for instance, is taken for a run: list the script, or reword it.
 #
+# Output is one line for each wrapper that holds and a last line with their number; each fault is on standard
+# error. Only .sh wrappers are checked.
+#
+# Example:
+#
+#   devkit check-wrappers
+#
 # Exit codes: 0 all hold, 1 one does not, 2 wrong usage, a setting that is missing or wrong, or a
 # wrapper missing from the folder.
 

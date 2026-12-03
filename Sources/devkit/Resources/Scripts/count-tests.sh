@@ -15,6 +15,14 @@
 #
 # --label names the count in every message, such as the platform of the run.
 #
+# Output is one line with the number of tests; a disagreement is named on standard error.
+#
+# Needs git, python3 and xcrun.
+#
+# Example:
+#
+#   devkit count-tests --label iOS tests.xcresult 'Tests/*.swift'
+#
 # Exit codes: 0 every test ran and passed, 1 the counts disagree (or there is no test method), 2 the
 # check could not be made: wrong usage, a search or xcresulttool that failed, a summary that cannot
 # be read. A search that fails is never an expected count of 0.

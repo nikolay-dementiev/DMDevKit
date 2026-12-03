@@ -4,6 +4,8 @@
 #
 #   devkit prepare-simulator <device type name> <version> [iOS|watchOS]
 #
+# Example:
+#
 #   udid="$(devkit prepare-simulator "iPhone 17" 26.5)"
 #   udid="$(devkit prepare-simulator "Apple Watch Series 11 (46mm)" 26.5 watchOS)"
 #

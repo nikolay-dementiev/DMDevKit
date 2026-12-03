@@ -31,6 +31,14 @@
 # the repository, or one line when there is none. Under devkit --json the result is
 #   {"warnings":[{"file":..,"line":..,"column":..,"message":..}],"compiled":<count of files>,"missing":[..]}
 #
+# Under --json the result names the kind of a failure: usage, or environment for a log that proves nothing.
+#
+# Needs no Swift: Bash, git and the usual tools of the system.
+#
+# Example:
+#
+#   devkit check-warnings build.log
+#
 # Exit codes: 0 no warning in the files of the repository, and every expected file compiled;
 # 1 a warning, or an expected file that the log does not show compiled; 2 wrong usage, no such
 # log, a log that is not a build of this repository or that compiled nothing, or run outside
