@@ -210,6 +210,8 @@ devkit check-api               compare, exit 1 on any difference
 devkit check-api --update      rewrite the baseline from the current sources
 devkit check-api --since <ref> print the lines the baseline lost, changed or gained since
                                a git ref, such as a release tag, without a compiler
+devkit check-api --since <ref> --summary
+                               the same as Markdown for a job summary; exit 0 for any delta
 devkit check-api --self-test   run the normalisation on the cases in the Fixtures/API/normalizer
                                folder of DMDevKit, no compiler needed
 ```
