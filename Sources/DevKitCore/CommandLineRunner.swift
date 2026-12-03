@@ -225,8 +225,16 @@ public struct CommandLineRunner {
             output.writeOut("\(version)\n")
             return ExitContract.success
         }
+        struct VersionResult: Encodable { let version: String }
+        let resultJSON: String
+        do {
+            resultJSON = String(decoding: try JSONEncoder().encode(VersionResult(version: version)), as: UTF8.self)
+        } catch {
+            return printFailure(tool: tool, command: nil, arguments: [], exit: ExitContract.failure, kind: .internal,
+                message: "the version could not be encoded: \(error.localizedDescription)")
+        }
         let envelope = Envelope(tool: tool, command: nil, arguments: [], status: .ok, exit: ExitContract.success,
-            resultJSON: "{\"version\":\(EnvelopeEncoder.string(version))}", text: "\(version)\n", error: nil)
+            resultJSON: resultJSON, text: "\(version)\n", error: nil)
         output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
         return ExitContract.success
     }
