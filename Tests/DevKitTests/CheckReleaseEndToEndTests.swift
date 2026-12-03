@@ -226,6 +226,41 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         XCTAssertTrue(third.standardError.contains("devkit.conf"), "the file is named: \(third.standardError)")
     }
 
+    func test_json_aReleaseThatAgrees_hasTheVersionTheDateAndThePod() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.run(["--json", "1.1.0"], devkitArguments: true)
+
+        XCTAssertEqual(result.status, 0, "nothing is wrong: \(result.standardError)")
+        XCTAssertEqual(try resultObject(of: result), ["version": "1.1.0", "released": "2026-10-03", "pod": "1.1.0"],
+            "the version, the date of the heading and the frozen pod version")
+    }
+
+    func test_json_aRepositoryWithoutAPod_hasNoPodKey() throws {
+        let sut = try makeSUT(conf: Self.confWithoutPod)
+        try FileManager.default.removeItem(at: sut.repository.appendingPathComponent("Lib.podspec"))
+
+        let result = try sut.run(["--json", "1.1.0"], devkitArguments: true)
+
+        XCTAssertEqual(try resultObject(of: result), ["version": "1.1.0", "released": "2026-10-03"],
+            "no pod, so the key is not written")
+    }
+
+    func test_json_aReleaseThatFails_hasNoResult() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.run(["--json", "9.9.9"], devkitArguments: true)
+
+        XCTAssertNotEqual(result.status, 0, "the changelog has no 9.9.9")
+        XCTAssertNil(try resultObject(of: result), "the result is written on exit 0 only")
+    }
+
+    private func resultObject(of result: Captured) throws -> [String: String]? {
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        return object["result"] as? [String: String]
+    }
+
     // MARK: - A repository without a pod
 
     func test_aRepositoryDeclaredWithoutAPod_passesAndTheSummaryNamesNoPod() throws {
@@ -510,9 +545,10 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         let devkit: URL
         let resources: URL
 
-        func run(_ arguments: [String], adding extra: [String: String] = [:]) throws -> Captured {
-            try fixture.capture(devkit.path, ["check-release"] + arguments, in: repository,
-                environment: fixture.shimmedEnvironment(adding: extra))
+        func run(_ arguments: [String], adding extra: [String: String] = [:], devkitArguments: Bool = false) throws -> Captured {
+            // With devkitArguments the first argument is an option of devkit, which goes before the command.
+            let all = devkitArguments ? [arguments[0], "check-release"] + arguments.dropFirst() : ["check-release"] + arguments
+            return try fixture.capture(devkit.path, all, in: repository, environment: fixture.shimmedEnvironment(adding: extra))
         }
 
         func write(_ path: String, _ text: String) throws {
