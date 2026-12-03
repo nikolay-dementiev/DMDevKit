@@ -101,6 +101,32 @@ final class LintEndToEndTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: sut.curlLog.path), "the download was tried")
     }
 
+    func test_json_aCleanRun_hasTheFileCountAndNoViolation() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 0, "no violation: \(result.standardError)")
+        let object = try XCTUnwrap(try resultObject(of: result), "the result is there")
+        XCTAssertEqual(object["files"] as? Int, 1, "the files that were linted")
+        XCTAssertEqual((object["violations"] as? [Any])?.count, 0, "no violation, no row")
+        XCTAssertNil(object["analyzed"], "no analyzer, no key")
+    }
+
+    func test_json_aViolation_isARowAndStatusOne() throws {
+        let sut = try makeSUT(files: ["Sources/A.swift": "let maybe: Int? = 1\nlet forced = maybe!\n"])
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 1, "a violation is a finding")
+        let object = try XCTUnwrap(try resultObject(of: result), "the result is there on a finding")
+        let rows = try XCTUnwrap(object["violations"] as? [[String: Any]], "rows")
+        XCTAssertEqual(rows.count, 1, "one violation")
+        XCTAssertEqual(rows.first?["rule"] as? String, "force_unwrapping", "the rule")
+        XCTAssertEqual(rows.first?["line"] as? Int, 2, "the line")
+        XCTAssertEqual(object["files"] as? Int, 1, "the files that were linted")
+    }
+
     func test_lint_cannotBeWeakenedByAnExportedShasum() throws {
         let sut = try makeSUT(seed: false)
         let folder = sut.repository.appendingPathComponent(".build/tools/swiftlint-\(RealSwiftLint.version)", isDirectory: true)
@@ -210,6 +236,12 @@ final class LintEndToEndTests: XCTestCase {
             return try fixture.capture(devkit.path, arguments, in: repository,
                 environment: fixture.shimmedEnvironment(adding: adding))
         }
+    }
+
+    private func resultObject(of result: Captured) throws -> [String: Any]? {
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        return object["result"] as? [String: Any]
     }
 
     private func errorKind(of result: Captured) throws -> String? {
