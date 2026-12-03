@@ -64,6 +64,28 @@ final class CheckApiEndToEndTests: XCTestCase {
         XCTAssertFalse(result.standardError.contains("-  public"), "nothing was removed: \(result.standardError)")
     }
 
+    func test_json_compareAndUpdate_sayWhatTheyFound() throws {
+        let sut = try makeSUT()
+
+        let updated = try sut.json(["--update"])
+        XCTAssertEqual(updated.status, 0, "the baseline is written")
+        XCTAssertEqual(updated.result as? [String: Bool], ["updated": true], "--update says that it wrote the baseline")
+
+        let same = try sut.json([])
+        XCTAssertEqual(same.status, 0, "the same interface")
+        XCTAssertEqual(same.result as? [String: String], ["delta": "none"], "nothing differs")
+
+        try sut.replaceInSource("public func keep() {}", with: "public func keep() {}\n    public func more() {}")
+        let added = try sut.json([])
+        XCTAssertEqual(added.status, 1, "any difference fails")
+        XCTAssertEqual(added.result as? [String: String], ["delta": "added"], "lines were only added")
+
+        try sut.replaceInSource("public func renameMe() {}", with: "")
+        let removed = try sut.json([])
+        XCTAssertEqual(removed.status, 1, "any difference fails")
+        XCTAssertEqual(removed.result as? [String: String], ["delta": "removed"], "a line was removed")
+    }
+
     func test_aRenamedPrivateFunctionAndAMovedType_leaveTheInterfaceUnchanged() throws {
         let sut = try makeSUT()
         _ = try sut.run(["--update"])
@@ -339,6 +361,15 @@ final class CheckApiEndToEndTests: XCTestCase {
             XCTAssertEqual(object["exit"] as? Int, Int(captured.status), "the envelope carries the exit of the process")
             let result = object["result"] as? [String: Any]
             return (captured.status, result?["delta"] as? String, result?["baseline"] as? String)
+        }
+
+        /// `check-api <arguments>` run as `devkit --json`: the status of the process and the `result` of the envelope.
+        func json(_ arguments: [String]) throws -> (status: Int32, result: Any?) {
+            let captured = try fixture.capture(devkit.path, ["--json", "check-api"] + arguments, in: repository,
+                environment: fixture.shimmedEnvironment())
+            let document = try JSONSerialization.jsonObject(with: Data(captured.standardOutput.utf8))
+            let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(captured.standardOutput)")
+            return (captured.status, object["result"])
         }
 
         func write(_ path: String, _ text: String) throws {
