@@ -18,6 +18,30 @@ final class CountTestsEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, "count-tests: all 3 tests ran and passed.\n", "the one summary line")
     }
 
+    func test_json_theResultHasTheFiguresOfTheBundle() throws {
+        let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 1, expectedFailures: 2))
+
+        let result = try sut.runJSON(["--label", "iOS", "Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 0, "the tests ran and passed: \(result.standardError)")
+        XCTAssertEqual(try sut.resultObject(of: result),
+            NSDictionary(dictionary: ["label": "iOS", "expected": 3, "total": 3, "passed": 1, "failed": 0, "skipped": 0,
+                "expectedFailures": 2] as [String: Any]),
+            "the figures, camelCase, with expectedFailures counted")
+    }
+
+    func test_json_aMismatchIsAFindingWithTheSameFigures() throws {
+        let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 2, failed: 1))
+
+        let result = try sut.runJSON(["Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 1, "a failed test is a finding")
+        XCTAssertEqual(try sut.resultObject(of: result),
+            NSDictionary(dictionary: ["label": "count-tests", "expected": 3, "total": 3, "passed": 2, "failed": 1, "skipped": 0,
+                "expectedFailures": 0] as [String: Any]),
+            "the figures are there on exit 1 as well")
+    }
+
     func test_aLostTestClass_isStatusOneWithTheCounts() throws {
         let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 1, passed: 1))
 
@@ -358,6 +382,17 @@ final class CountTestsEndToEndTests: XCTestCase {
         func run(_ arguments: [String]) throws -> Captured {
             try fixture.capture(devkit.path, ["count-tests"] + arguments, in: repository,
                 environment: fixture.shimmedEnvironment())
+        }
+
+        func runJSON(_ arguments: [String]) throws -> Captured {
+            try fixture.capture(devkit.path, ["--json", "count-tests"] + arguments, in: repository,
+                environment: fixture.shimmedEnvironment())
+        }
+
+        func resultObject(of result: Captured) throws -> NSDictionary? {
+            let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+            let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+            return object["result"] as? NSDictionary
         }
     }
 
