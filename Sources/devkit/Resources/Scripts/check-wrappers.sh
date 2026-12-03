@@ -18,7 +18,7 @@
 #    arguments reach it as they were given: plain, with a space, with a newline, empty, a star, a
 #    dash, with quotes.
 # 2. Started with no argument and from its own folder, it passes none, and finds the root.
-# 3. The status of the shim is the status of the script: 0, 1, 2, 64, 70 and 130.
+# 3. The status of the shim is the status of the script: 0, 1, 2 and 130.
 # 4. Standard output and standard error are the shim's, byte for byte, with nothing added, whatever
 #    the status. The script that prints a simulator's UDID depends on this.
 # 5. The script ends in an exec: the process that was started is the process of the shim, so a
@@ -32,6 +32,8 @@
 #    not, so running the wrapper alone would pass a #!/bin/sh wrapper that breaks on a Linux runner.
 #    #!/usr/bin/env bash is
 #    refused too: a wrapper must not depend on the bash that the PATH of the caller finds.
+# 9. No line of the wrapper that is not a comment ends with `exit N` for an N other than 0, 1 or 2: the contract of
+#    devkit has no other status, and the 70 that the wrappers used for a cd that failed is 2 now.
 #
 # All of it is checked in a scratch repository whose path holds a space, so that a wrapper which
 # does not quote the root it changes to, or the path of its own folder, fails.
@@ -222,7 +224,7 @@ for STEM in "${STEMS[@]}"; do
     fi
 
     CHECKS=$((CHECKS + 1))
-    for WANTED in 0 1 2 64 70 130; do
+    for WANTED in 0 1 2 130; do
         run "$SCRIPT" "$WORK/elsewhere" "$WANTED"
         if [ "$STATUS" -ne "$WANTED" ]; then
             fail "$STEM.sh ended with status $STATUS where the shim ended with $WANTED"
@@ -257,6 +259,15 @@ for STEM in "${STEMS[@]}"; do
     IFS= read -r FIRST_LINE < "$SCRIPT" || true
     if [ "$FIRST_LINE" != "#!/bin/bash" ]; then
         fail "$STEM.sh starts with [$FIRST_LINE], not [#!/bin/bash]"
+    fi
+
+    # A status of its own in the text of the wrapper, such as the 70 that wrappers used for a failed cd. The contract of
+    # devkit is 0, 1 or 2 for every command; a status that is given by a variable is not read.
+    CHECKS=$((CHECKS + 1))
+    OWN_STATUS="$(LC_ALL=C sed -n -E -e '/^[[:space:]]*#/d' \
+        -e 's/^(.*[^[:alnum:]_-])?exit[[:space:]]+([0-9]+)([^0-9].*)?$/\2/p' "$SCRIPT" | { grep -vxE '[012]' || true; } | sed -n '1p')"
+    if [ -n "$OWN_STATUS" ]; then
+        fail "$STEM.sh ends with status $OWN_STATUS of its own: a wrapper ends with 0, 1 or 2"
     fi
 
     CHECKS=$((CHECKS + 1))

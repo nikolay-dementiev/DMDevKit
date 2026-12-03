@@ -399,7 +399,7 @@ Each wrapper, copied into a scratch repository that has a Tools/ folder, is chec
    arguments reach it as they were given: plain, with a space, with a newline, empty, a star, a
    dash, with quotes.
 2. Started with no argument and from its own folder, it passes none, and finds the root.
-3. The status of the shim is the status of the script: 0, 1, 2, 64, 70 and 130.
+3. The status of the shim is the status of the script: 0, 1, 2 and 130.
 4. Standard output and standard error are the shim's, byte for byte, with nothing added, whatever
    the status. The script that prints a simulator's UDID depends on this.
 5. The script ends in an exec: the process that was started is the process of the shim, so a
@@ -413,6 +413,8 @@ Each wrapper, copied into a scratch repository that has a Tools/ folder, is chec
    not, so running the wrapper alone would pass a #!/bin/sh wrapper that breaks on a Linux runner.
    \#!/usr/bin/env bash is
    refused too: a wrapper must not depend on the bash that the PATH of the caller finds.
+9. No line of the wrapper that is not a comment ends with `exit N` for an N other than 0, 1 or 2: the contract of
+   devkit has no other status, and the 70 that the wrappers used for a cd that failed is 2 now.
 
 All of it is checked in a scratch repository whose path holds a space, so that a wrapper which
 does not quote the root it changes to, or the path of its own folder, fails.
