@@ -79,15 +79,42 @@ SWIFTLINT="$(swiftlint_fetch "$ROOT" "$VERSION" lint)" || {
     exit 2
 }
 
+# lint_result <files linted> [<files analyzed> <SwiftLint arguments of the run that found the violations>...]: the result of the
+# command under --json. The violations come from a second run with the json reporter of SwiftLint, made only after a finding,
+# and are mapped to the rows of devkit by lib/lint-result.py. Without arguments after the counts there is no violation.
+lint_result() {
+    [ -n "${DEVKIT_RESULT:-}" ] || return 0
+    local report object counts=("$1")
+    report="$(mktemp)"
+    object="$(mktemp)"
+    shift
+    if [ "$#" -gt 0 ] && [ "$1" != "-" ]; then
+        counts+=("$1")
+    fi
+    [ "$#" -eq 0 ] || shift
+    if [ "$#" -gt 0 ]; then
+        "$SWIFTLINT" "$@" --quiet --reporter json > "$report" 2> /dev/null || true
+    else
+        printf '[]\n' > "$report"
+    fi
+    if python3 "$DEVKIT_RESOURCES/Scripts/lib/lint-result.py" "$report" "${counts[@]}" > "$object"; then
+        devkit_result_write --raw "$object"
+    fi
+    rm -f "$report" "$object"
+}
+
 cd "$ROOT"
 # Not --quiet: the summary names how many files were linted.
 STATUS=0
 REPORT="$("$SWIFTLINT" lint --strict 2>&1)" || STATUS=$?
+LINTED="$(printf '%s\n' "$REPORT" | sed -n 's/^Done linting!.* in \([0-9][0-9]*\) files*\.$/\1/p')"
 if [ "$STATUS" -ne 0 ]; then
     printf '%s\n' "$REPORT" | grep -vE "^Linting '" >&2
+    if [ "$STATUS" -eq 2 ]; then
+        lint_result "${LINTED:-0}" - lint --strict
+    fi
     swiftlint_ended "$STATUS"
 fi
-LINTED="$(printf '%s\n' "$REPORT" | sed -n 's/^Done linting!.* in \([0-9][0-9]*\) files*\.$/\1/p')"
 if [ -z "$LINTED" ] || [ "$LINTED" -eq 0 ]; then
     printf '%s\n' "$REPORT" >&2
     echo "lint: SwiftLint linted no file" >&2
@@ -104,6 +131,9 @@ if [ "${1:-}" = "--analyze" ]; then
         || STATUS=$?
     if [ "$STATUS" -ne 0 ]; then
         printf '%s\n' "$REPORT" >&2
+        if [ "$STATUS" -eq 2 ]; then
+            lint_result "$LINTED" - analyze --strict --compiler-log-path "$2"
+        fi
         swiftlint_ended "$STATUS"
     fi
     FILES="$(printf '%s\n' "$REPORT" | sed -n 's/^Done analyzing!.* in \([0-9][0-9]*\) files*\.$/\1/p')"
@@ -116,3 +146,4 @@ if [ "${1:-}" = "--analyze" ]; then
 fi
 
 echo "lint: no violations (SwiftLint $("$SWIFTLINT" version)) in $LINTED files$ANALYZED."
+lint_result "$LINTED" "${FILES:--}"
