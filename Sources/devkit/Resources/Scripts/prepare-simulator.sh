@@ -29,6 +29,12 @@
 
 set -euo pipefail
 
+# Under `devkit --json` the result is {"udid": ...}; run on its own, the script does not need devkit.
+if [ -n "${DEVKIT_RESULT:-}" ]; then
+    # shellcheck source=SCRIPTDIR/lib/devkit-result.sh
+    . "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
+fi
+
 readonly WAIT_SECONDS=300
 readonly POLL_SECONDS=10
 
@@ -143,3 +149,6 @@ else
 fi
 xcrun simctl bootstatus "$UDID" -b >&2 || fail "$DEVICE_NAME ($UDID) did not finish booting"
 printf '%s\n' "$UDID"
+if [ -n "${DEVKIT_RESULT:-}" ]; then
+    devkit_result_write --string udid "$UDID"
+fi
