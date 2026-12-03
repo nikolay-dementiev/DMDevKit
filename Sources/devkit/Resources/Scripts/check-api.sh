@@ -1010,6 +1010,8 @@ if [ "${1:-}" = "--update" ]; then
     mkdir -p "$(dirname "$BASELINE")"
     cp "$CURRENT" "$BASELINE"
     echo "check-api: baseline updated: ${BASELINE#"$ROOT"/}"
+    printf '{"updated":true}\n' > "$WORK/updated.json"
+    devkit_result_write --raw "$WORK/updated.json"
     exit 0
 fi
 
@@ -1027,6 +1029,7 @@ fi
 
 if diff -u --label "$(basename "$BASELINE")" --label "current interface" "$WORK/baseline.txt" "$CURRENT" > "$WORK/api.diff"; then
     echo "check-api: the public interface matches the baseline."
+    devkit_result_write --string delta none
     exit 0
 fi
 
@@ -1036,4 +1039,10 @@ echo "  A '+' line is new public API. A case of a public enum, a protocol requir
 echo "  that makes an existing call ambiguous are breaking and need a new major version; a requirement with a default implementation is additive only" >&2
 echo "  when its name is new to the protocol and to its extensions. When the line is additive, run devkit check-api --update and commit the baseline." >&2
 cat "$WORK/api.diff" >&2
+# A removed or changed line is a '-' line of the diff; the two header lines of the diff are no line of the interface.
+if tail -n +3 "$WORK/api.diff" | grep -q '^-'; then
+    devkit_result_write --string delta removed
+else
+    devkit_result_write --string delta added
+fi
 exit 1
