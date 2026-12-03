@@ -246,6 +246,15 @@ final class CheckReleaseEndToEndTests: XCTestCase {
             "no pod, so the key is not written")
     }
 
+    func test_json_aReleaseThatFailsAfterTheComparison_hasNotTheResultOfCheckApi() throws {
+        let sut = try makeSUT(release: Release(baselineNow: .removed))
+
+        let result = try sut.run(["--json", "1.1.0"], devkitArguments: true)
+
+        XCTAssertEqual(result.status, 1, "a removed line needs a new major version")
+        XCTAssertNil(try resultObject(of: result), "the delta that check-api found is not the result of check-release")
+    }
+
     func test_json_aReleaseThatFails_hasNoResult() throws {
         let sut = try makeSUT()
 
