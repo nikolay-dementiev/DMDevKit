@@ -14,6 +14,11 @@ let package = Package(
         // encoder and the catalog document. Nothing else of DMDevKit is public through it.
         .library(name: "DevKitContract", targets: ["DevKitContract"]),
     ],
+    dependencies: [
+        // Only the tests read Markdown, to check the structure of the generated reference with a CommonMark parser. A package that
+        // depends on DMDevKit does not fetch it: the dependency of a test target of a dependency is not resolved.
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
+    ],
     targets: [
         // The contract: the only part of DMDevKit that a library product exposes.
         .target(name: "DevKitContract"),
@@ -27,7 +32,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DevKitTests",
-            dependencies: ["DevKitCore", "DevKitContract", "devkit"]
+            dependencies: ["DevKitCore", "DevKitContract", "devkit", .product(name: "Markdown", package: "swift-markdown")]
         ),
     ],
     swiftLanguageModes: [.v6]
