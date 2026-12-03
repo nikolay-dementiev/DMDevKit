@@ -18,9 +18,9 @@ final class EnvelopeStatusTests: XCTestCase {
     func test_status_isAFunctionOfTheCommandAndTheExit() {
         let table: [Row] = [
             Row("lint", 0, .ok), Row("lint", 1, .failure), Row("lint", 2, .usage),
-            Row("check-api", 3, .ok), Row("check-api", 4, .ok), Row("check-api", 1, .failure), Row("check-api", 2, .usage),
+            Row("check-api", 3, .failure), Row("check-api", 4, .failure), Row("check-api", 1, .failure), Row("check-api", 2, .usage),
             Row("lint", 3, .failure), Row("lint", 4, .failure), Row("ci-changes", 3, .failure),
-            Row(nil, 64, .usage), Row("lint", 70, .usage), Row("lint", 129, .failure), Row("lint", 143, .failure)
+            Row("lint", 129, .failure), Row("lint", 143, .failure)
         ]
 
         for row in table {
@@ -127,12 +127,17 @@ final class EnvelopeFactoryTests: XCTestCase {
         XCTAssertEqual(envelope.error?.message, "the command ended with 2; see standard error", "and it points at standard error")
     }
 
-    func test_aScriptThatEndedWithSeventy_isUsageWithTheKindEnvironment() {
-        let envelope = make(exit: 70)
+    func test_aStatusOutsideTheContract_isExitTwoWithTheKindInternalAndTheStatusInTheMessage() {
+        let envelope = EnvelopeFactory.make(
+            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 2,
+            output: Data("text\n".utf8), result: Data("{\"a\":1}".utf8), outsideContract: 70)
 
-        XCTAssertEqual(envelope.status, .usage, "70 is usage")
-        XCTAssertEqual(envelope.error?.kind, .environment, "the machine lacks something, not a mistake of the call")
-        XCTAssertEqual(envelope.error?.message, "the command ended with 70; see standard error", "it points at standard error")
+        XCTAssertEqual(envelope.exit, 2, "the contract has no 70")
+        XCTAssertEqual(envelope.status, .usage, "exit 2 is usage")
+        XCTAssertEqual(envelope.error, EnvelopeError(kind: .internal, message: "the script ended with status 70"),
+            "the status that the script gave is named")
+        XCTAssertNil(envelope.resultJSON, "the result of a script that broke the contract is not trusted")
+        XCTAssertEqual(envelope.text, "text\n", "the text is kept")
     }
 
     func test_aSignal_isFailureWithKindSignal() {
@@ -144,13 +149,13 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     func test_devkitsOwnFailure_hasItsKindAndTheStatusOfItsExit() {
         let usage = EnvelopeFactory.failure(
-            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "nope", arguments: [], exit: 64, kind: .usage, message: "unknown command")
+            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "nope", arguments: [], exit: 2, kind: .usage, message: "unknown command")
         let software = EnvelopeFactory.failure(
-            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 70, kind: .environment, message: "no git")
+            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 2, kind: .environment, message: "no git")
 
-        XCTAssertEqual(usage.status, .usage, "64 is usage")
+        XCTAssertEqual(usage.status, .usage, "2 is usage")
         XCTAssertEqual(usage.error, EnvelopeError(kind: .usage, message: "unknown command"), "kind and message as given")
-        XCTAssertEqual(software.status, .usage, "70 is usage with kind environment")
+        XCTAssertEqual(software.status, .usage, "2 is usage, here with kind environment")
         XCTAssertEqual(software.error?.kind, .environment, "kind environment")
         XCTAssertEqual(software.text, "", "nothing ran, so no text")
     }

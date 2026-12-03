@@ -29,7 +29,7 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
 
         let status = sut.run(arguments: ["--markdown"])
 
-        XCTAssertEqual(status, 64, "--markdown alone is a mistake of the caller")
+        XCTAssertEqual(status, 2, "--markdown alone is a mistake of the caller")
         XCTAssertTrue(
             doubles.output.standardError.contains(Self.refusal), "it says what goes with it: \(doubles.output.standardError)")
         XCTAssertEqual(doubles.output.standardOutput, "", "nothing on standard output")
@@ -41,7 +41,7 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
 
             let status = sut.run(arguments: arguments)
 
-            XCTAssertEqual(status, 64, "\(arguments): the part is for no command")
+            XCTAssertEqual(status, 2, "\(arguments): the part is for no command")
             XCTAssertTrue(doubles.output.standardError.contains(Self.refusal), "\(arguments): it says why")
             XCTAssertEqual(doubles.launcher.plans.count, 0, "\(arguments): no script ran")
         }
@@ -52,7 +52,7 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
 
         let status = sut.run(arguments: ["--help", "--markdown", "--json"])
 
-        XCTAssertEqual(status, 64, "the part has no JSON form")
+        XCTAssertEqual(status, 2, "the part has no JSON form")
         let document = try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8))
         let object = try XCTUnwrap(document as? [String: Any], "one JSON object")
         let error = try XCTUnwrap(object["error"] as? [String: Any], "an error")
@@ -67,7 +67,7 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
 
             let status = sut.run(arguments: arguments)
 
-            XCTAssertEqual(status, 64, "\(arguments): --version does not take --markdown")
+            XCTAssertEqual(status, 2, "\(arguments): --version does not take --markdown")
             XCTAssertTrue(doubles.output.standardError.contains(Self.refusal), "\(arguments): it says why")
             XCTAssertEqual(doubles.output.standardOutput, "", "\(arguments): the version is not printed")
         }
@@ -100,7 +100,7 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
 
         let status = sut.run(arguments: ["--help", "--markdown"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure, as for the catalog")
+        XCTAssertEqual(status, 2, "devkit's own failure, as for the catalog")
         XCTAssertTrue(doubles.output.standardError.contains("cannot read /resources/Scripts/alpha.sh"), "the file is named")
         XCTAssertEqual(doubles.output.standardOutput, "", "no half of a part is printed")
     }

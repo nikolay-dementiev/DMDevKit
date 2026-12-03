@@ -57,7 +57,7 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["nope", "--help"])
 
-        XCTAssertEqual(status, 64, "an unknown command")
+        XCTAssertEqual(status, 2, "an unknown command")
         XCTAssertTrue(doubles.output.standardError.contains("unknown command 'nope'"), "it is named on standard error")
     }
 
@@ -67,7 +67,7 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha", "--help"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure")
+        XCTAssertEqual(status, 2, "devkit's own failure")
         XCTAssertTrue(doubles.output.standardError.contains("cannot read /resources/Scripts/alpha.sh"), "the file is named")
     }
 
@@ -129,7 +129,7 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["--help", "--json"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure")
+        XCTAssertEqual(status, 2, "devkit's own failure")
         let document = try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8))
         let object = try XCTUnwrap(document as? [String: Any], "even then one JSON object, an envelope")
         XCTAssertEqual((object["error"] as? [String: Any])?["kind"] as? String, "environment", "kind environment")

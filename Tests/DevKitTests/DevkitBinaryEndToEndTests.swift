@@ -53,8 +53,8 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
 
         let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any],
             "standard output is one JSON object: \(result.standardOutput)")
-        XCTAssertEqual(result.status, 64, "an unknown command")
-        XCTAssertEqual(object["exit"] as? Int, 64, "the document says the same")
+        XCTAssertEqual(result.status, 2, "an unknown command")
+        XCTAssertEqual(object["exit"] as? Int, 2, "the document says the same")
         XCTAssertEqual(object["status"] as? String, "usage", "status usage")
     }
 
@@ -65,7 +65,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
         for name in [script.path, "Scripts/prepare-simulator.sh", "../prepare-simulator"] {
             let result = try sut.fixture.capture(sut.devkit.path, [name], in: sut.repository)
 
-            XCTAssertEqual(result.status, 64, "'\(name)' is not a command")
+            XCTAssertEqual(result.status, 2, "'\(name)' is not a command")
             XCTAssertTrue(result.standardError.contains("unknown command"), "the message says so")
         }
     }
@@ -99,7 +99,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
 
         let result = try sut.fixture.capture(sut.devkit.path, ["prepare-simulator", "iPhone 15", "17.5"], in: plain)
 
-        XCTAssertEqual(result.status, 64, "no repository, no command (EX_USAGE)")
+        XCTAssertEqual(result.status, 2, "no repository, no command (2, kind usage)")
         XCTAssertTrue(result.standardError.contains("is not inside a git repository"), "the message says what is wrong")
     }
 
@@ -115,7 +115,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
         let result = try sut.fixture.capture(sut.devkit.path, ["check-release"], in: plain,
             environment: sut.fixture.shimmedEnvironment())
 
-        XCTAssertEqual(result.status, 64, "the status of a lookup that failed stays the one of a mistake of the caller")
+        XCTAssertEqual(result.status, 2, "the status of a lookup that failed stays the one of a mistake of the caller")
         XCTAssertTrue(result.standardError.contains("is not inside a git repository"),
             "the old words stay: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("detected dubious ownership in repository at '/x'"),
@@ -149,7 +149,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
         let command = try sut.fixture.capture(copy.path, ["prepare-simulator", "iPhone 15", "17.5"], in: sut.repository)
 
         XCTAssertEqual(help.status, 0, "--help needs no resources")
-        XCTAssertEqual(command.status, 70, "a command without its scripts is a broken installation (EX_SOFTWARE)")
+        XCTAssertEqual(command.status, 2, "a command without its scripts is a broken installation (2, kind environment)")
         XCTAssertTrue(command.standardError.contains("the resource folder"), "the message says what is missing")
         XCTAssertTrue(command.standardError.contains(lonely.path), "the message names where devkit looked")
     }

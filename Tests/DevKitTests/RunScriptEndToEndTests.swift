@@ -68,7 +68,7 @@ final class RunScriptEndToEndTests: XCTestCase {
         for (arguments, named) in cases {
             let result = try sut.run(arguments)
 
-            XCTAssertEqual(result.status, 64, "\(arguments): \(result.standardError)")
+            XCTAssertEqual(result.status, 2, "\(arguments): \(result.standardError)")
             XCTAssertTrue(result.standardError.contains(named),
                 "\(arguments): the message says '\(named)': \(result.standardError)")
             XCTAssertEqual(result.standardOutput, "", "\(arguments): nothing on standard output")
@@ -81,7 +81,7 @@ final class RunScriptEndToEndTests: XCTestCase {
         let result = try sut.fixture.capture(sut.runScript.path, ["ci-changes"], in: sut.fixture.directory,
             environment: sut.fixture.shimmedEnvironment())
 
-        XCTAssertEqual(result.status, 64, "no repository, no command: \(result.standardError)")
+        XCTAssertEqual(result.status, 2, "no repository, no command: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("not a git repository"), "git says why: \(result.standardError)")
     }
 
@@ -99,9 +99,9 @@ final class RunScriptEndToEndTests: XCTestCase {
         let withoutScripts = try alone.fixture.capture(copy.path, ["ci-changes"], in: alone.repository,
             environment: alone.fixture.shimmedEnvironment())
 
-        XCTAssertEqual(withoutGit.status, 70, "git cannot run: \(withoutGit.standardError)")
-        XCTAssertEqual(withoutAwk.status, 70, "the environment cannot be read: \(withoutAwk.standardError)")
-        XCTAssertEqual(withoutScripts.status, 70, "no scripts beside run.sh: \(withoutScripts.standardError)")
+        XCTAssertEqual(withoutGit.status, 2, "git cannot run: \(withoutGit.standardError)")
+        XCTAssertEqual(withoutAwk.status, 2, "the environment cannot be read: \(withoutAwk.standardError)")
+        XCTAssertEqual(withoutScripts.status, 2, "no scripts beside run.sh: \(withoutScripts.standardError)")
     }
 
     /// `cd` into an empty name stays where it is, so a folder found with a failing tool would be the caller's.
