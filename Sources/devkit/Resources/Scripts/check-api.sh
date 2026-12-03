@@ -41,9 +41,11 @@
 #   devkit check-api --since 1.1.0
 #
 # Exit codes: 0 the same interface, 1 a different interface, 2 the check could not run.
-# With --since: 0 the same, 1 a line was removed or changed, 2 the comparison could not run (no
-# such ref, no baseline in the working tree), 3 lines were only added, 4 the ref holds no
-# baseline: its interface was not recorded.
+# With --since: 0 the same, or lines were only added, or the ref holds no baseline; 1 a line was
+# removed or changed; 2 the comparison could not run (no such ref, no baseline in the working
+# tree). Under --json the result says which of the 0 cases it was: "delta" is "none", "added" or
+# "removed", and "baseline" is "missing" when the ref holds none (the interface was not recorded,
+# and there is no delta then).
 
 set -euo pipefail
 
@@ -60,6 +62,9 @@ BASELINE="$ROOT/Fixtures/API/public-interface.txt"
 WORK="$DEVKIT_WORK/check-api"
 
 mkdir -p "$WORK"
+
+# shellcheck source=SCRIPTDIR/lib/devkit-result.sh
+. "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
 
 # Header comments carry the compiler version and flags; imports are not API; an empty
 # line only marks where a source file ended. The compiler emits declarations in the
@@ -750,7 +755,7 @@ if [ "${1:-}" = "--self-test" ]; then
     expect_since() {
         local name="$1" expected_status="$2" expected_text="$3" status=0
         shift 3
-        env ${GIT_LOCAL_VARIABLES[@]+"${GIT_LOCAL_VARIABLES[@]}"} DEVKIT_REPO_ROOT="$SCRATCH" DEVKIT_WORK="$SCRATCH/.build/devkit" \
+        env -u DEVKIT_RESULT ${GIT_LOCAL_VARIABLES[@]+"${GIT_LOCAL_VARIABLES[@]}"} DEVKIT_REPO_ROOT="$SCRATCH" DEVKIT_WORK="$SCRATCH/.build/devkit" \
             "$DEVKIT_RESOURCES/Scripts/check-api.sh" --since "$@" > "$WORK/$name.out" 2> "$WORK/$name.error" || status=$?
         if [ "$status" = "$expected_status" ] && grep -q -F -- "$expected_text" "$WORK/$name.out" "$WORK/$name.error"; then
             echo "check-api: ok   $name"
@@ -779,17 +784,17 @@ if [ "${1:-}" = "--self-test" ]; then
     scratch_git tag recorded
     expect_since since-same 0 "the same declarations" recorded
     printf 'public struct First {\n  public func keep()\n  public func more()\n}\n' > "$SCRATCH_BASELINE"
-    expect_since since-added 3 "Added" recorded
+    expect_since since-added 0 "Added" recorded
     # The heading of the added lines is the reminder that a reviewer reads: what in them breaks.
-    expect_since since-added-names-an-enum-case 3 "case of a public enum" recorded
-    expect_since since-added-names-a-requirement-without-a-default 3 "without a default implementation" recorded
-    expect_since since-added-says-when-a-default-is-additive 3 "its name is new to the protocol" recorded
+    expect_since since-added-names-an-enum-case 0 "case of a public enum" recorded
+    expect_since since-added-names-a-requirement-without-a-default 0 "without a default implementation" recorded
+    expect_since since-added-says-when-a-default-is-additive 0 "its name is new to the protocol" recorded
     printf 'public struct First {\n}\n' > "$SCRATCH_BASELINE"
     expect_since since-removed 1 "Removed or changed" recorded
     printf 'public struct First {\n  public func keep()\n}\n' > "$SCRATCH_BASELINE"
     expect_since since-unknown-ref 2 "is not a commit" no-such-ref
     expect_since since-ref-that-looks-like-an-option 2 "usage" -x
-    expect_since since-ref-without-a-baseline 4 "holds no baseline" no-baseline
+    expect_since since-ref-without-a-baseline 0 "holds no baseline" no-baseline
     rm "$SCRATCH_BASELINE"
     expect_since since-no-baseline-in-the-working-tree 2 "no baseline at" recorded
     expect_since since-no-baseline-anywhere 2 "no baseline at" no-baseline
@@ -822,7 +827,8 @@ if [ "${1:-}" = "--since" ]; then
     fi
     if [ -z "$LISTING" ]; then
         echo "check-api: $REF holds no baseline at $BASELINE_PATH: its interface was not recorded."
-        exit 4
+        devkit_result_write --string baseline missing
+        exit 0
     fi
     if ! git -C "$ROOT" show "$REF:$BASELINE_PATH" > "$WORK/since-baseline.txt"; then
         echo "check-api: could not read $BASELINE_PATH at $REF." >&2
@@ -834,14 +840,30 @@ if [ "${1:-}" = "--since" ]; then
     fi
     STATUS=0
     delta "$WORK/since-old.txt" "$WORK/since-new.txt" > "$WORK/since.delta" || STATUS=$?
+    # The status of delta is its own (0 the same, 1 removed or changed, 3 only added), not that of the script.
     case "$STATUS" in
-        0) echo "check-api: the baseline at $REF and the baseline of the working tree have the same declarations." ;;
-        1 | 3)
+        0)
+            echo "check-api: the baseline at $REF and the baseline of the working tree have the same declarations."
+            devkit_result_write --string delta none
+            exit 0
+            ;;
+        1)
             echo "check-api: the baseline of the working tree differs from the baseline at $REF."
             cat "$WORK/since.delta"
+            devkit_result_write --string delta removed
+            exit 1
+            ;;
+        3)
+            echo "check-api: the baseline of the working tree differs from the baseline at $REF."
+            cat "$WORK/since.delta"
+            devkit_result_write --string delta added
+            exit 0
+            ;;
+        *)
+            echo "check-api: the comparison of the baselines stopped with status $STATUS." >&2
+            exit 2
             ;;
     esac
-    exit "$STATUS"
 fi
 
 # The settings of the repository. Only the compile modes need them: --self-test and --since end above.
