@@ -6,6 +6,8 @@
 #   devkit check-api --update      rewrite the baseline from the current sources
 #   devkit check-api --since <ref> print the lines the baseline lost, changed or gained since
 #                                  a git ref, such as a release tag, without a compiler
+#   devkit check-api --since <ref> --summary
+#                                  the same as Markdown for a job summary; exit 0 for any delta
 #   devkit check-api --self-test   run the normalisation on the cases in the Fixtures/API/normalizer
 #                                  folder of DMDevKit, no compiler needed
 #
@@ -805,6 +807,21 @@ fi
 # The baseline of the working tree is the interface of the library only while the comparison
 # below passes, which CI runs on every commit.
 if [ "${1:-}" = "--since" ]; then
+    # --summary is the delta as Markdown for a job summary: a heading, an empty line and the text of --since indented by four
+    # spaces, so that no line of a fork's baseline can close a code fence. It ends 0 for any delta, since the comparison of the job
+    # is the one that fails; it ends 2 only when the comparison could not run.
+    if [ "${3:-}" = "--summary" ]; then
+        SUMMARY_STATUS=0
+        env -u DEVKIT_RESULT "$0" --since "${2:-}" > "$WORK/summary-delta.txt" 2>&1 || SUMMARY_STATUS=$?
+        echo "### Public interface against the base of the pull request"
+        echo
+        sed 's/^/    /' "$WORK/summary-delta.txt"
+        if [ "$SUMMARY_STATUS" -eq 0 ] || { [ "$SUMMARY_STATUS" -eq 1 ] && grep -q '^Removed or changed' "$WORK/summary-delta.txt"; }; then
+            exit 0
+        fi
+        cat "$WORK/summary-delta.txt" >&2
+        exit 2
+    fi
     REF="${2:-}"
     case "$REF" in
         '' | -*)
