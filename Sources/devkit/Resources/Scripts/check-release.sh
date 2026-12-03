@@ -89,6 +89,8 @@ if [ -z "${DEVKIT_REPO_ROOT:-}" ] || [ -z "${DEVKIT_RESOURCES:-}" ] || [ -z "${D
     echo "check-release: run it as 'devkit check-release'" >&2
     exit 2
 fi
+# shellcheck source=SCRIPTDIR/lib/devkit-result.sh
+. "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
 ROOT="$DEVKIT_REPO_ROOT"
 CHANGELOG="$ROOT/CHANGELOG.md"
 # PODSPEC, FROZEN_POD_VERSION and COCOAPODS come from devkit.conf, which is read after --notes and
@@ -109,7 +111,7 @@ self_test() {
     FROZEN_POD_VERSION="1.1.0"
     local podspec_name="Lib.podspec"
     # A scenario runs the real check-api and the loader of devkit.conf from a scratch copy of the resource folder.
-    for tool in Scripts/check-api.sh Scripts/lib/devkit-conf.sh; do
+    for tool in Scripts/check-api.sh Scripts/lib/devkit-conf.sh Scripts/lib/devkit-result.sh; do
         if [ ! -f "$DEVKIT_RESOURCES/$tool" ]; then
             echo "check-release: self-test: $DEVKIT_RESOURCES/$tool does not exist" >&2
             exit 2
@@ -362,6 +364,7 @@ SHIM
         mkdir -p "$resources/Scripts/lib"
         cp "$DEVKIT_RESOURCES/Scripts/check-release.sh" "$resources/Scripts/check-release.sh"
         cp "$DEVKIT_RESOURCES/Scripts/lib/devkit-conf.sh" "$resources/Scripts/lib/devkit-conf.sh"
+        cp "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh" "$resources/Scripts/lib/devkit-result.sh"
         if [ "$S_API" = "stub" ]; then
             printf '#!/bin/bash\necho "%s"\nexit %s\n' "$S_STUB_TEXT" "$S_STUB_STATUS" > "$resources/Scripts/check-api.sh"
         else
@@ -995,9 +998,21 @@ if [ -n "$PREVIOUS" ]; then
                 ;;
         esac
         DELTA_STATUS=0
-        DELTA="$("$DEVKIT_RESOURCES/Scripts/check-api.sh" --since "$PREVIOUS" 2>&1)" || DELTA_STATUS=$?
+        # The comparison has a result of its own, which is not the result of this command.
+        DELTA="$(env -u DEVKIT_RESULT "$DEVKIT_RESOURCES/Scripts/check-api.sh" --since "$PREVIOUS" 2>&1)" || DELTA_STATUS=$?
         case "$DELTA_STATUS" in
-            0) ;;
+            0)
+                # Lines that were only added, and a release that holds no baseline, end with 0 as well: the text says which.
+                if printf '%s\n' "$DELTA" | grep -q '^Added'; then
+                    REMINDER="check-release: lines were added to the interface since $PREVIOUS. Review each one: a new case of a public enum, a protocol requirement added without a default implementation and an overload that makes an existing call ambiguous are breaking and need a new major version; a requirement with a default implementation is additive only when its name is new to the protocol and to its extensions."
+                    echo "$REMINDER"
+                    if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+                        echo "::warning::$REMINDER"
+                    fi
+                elif printf '%s\n' "$DELTA" | grep -q 'holds no baseline'; then
+                    echo "check-release: the interface was not compared with $PREVIOUS: that release holds no baseline."
+                fi
+                ;;
             1)
                 # A script that stops on an error exits with 1 as well, so the exit code
                 # counts only with the heading of the lines that were removed or changed.
@@ -1013,18 +1028,6 @@ if [ -n "$PREVIOUS" ]; then
                         ;;
                 esac
                 ;;
-            3)
-                # The reminder is a line of the log that nobody may read. Under GitHub Actions it is
-                # also a warning annotation, which a pull request shows.
-                REMINDER="check-release: lines were added to the interface since $PREVIOUS. Review each one: a new case of a public enum, a protocol requirement added without a default implementation and an overload that makes an existing call ambiguous are breaking and need a new major version; a requirement with a default implementation is additive only when its name is new to the protocol and to its extensions."
-                echo "$REMINDER"
-                if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-                    echo "::warning::$REMINDER"
-                fi
-                ;;
-            4)
-                echo "check-release: the interface was not compared with $PREVIOUS: that release holds no baseline."
-                ;;
             *)
                 PROBLEMS+=("the interface could not be compared with $PREVIOUS: $(printf '%s\n' "$DELTA" | sed -n '1p')")
                 COULD_NOT_COMPARE=1
@@ -1036,7 +1039,7 @@ if [ -n "$PREVIOUS" ]; then
             PROBLEMS+=("Scripts/check-api-digester.sh is there and is not executable, so the digester did not run: chmod +x Scripts/check-api-digester.sh")
             COULD_NOT_COMPARE=1
         elif [ -x "$ROOT/Scripts/check-api-digester.sh" ]; then
-            if [ "$DELTA_STATUS" -eq 4 ]; then
+            if [ "$DELTA_STATUS" -eq 0 ] && printf '%s\n' "$DELTA" | grep -q 'holds no baseline'; then
                 echo "check-release: the digester was not run against $PREVIOUS: that release holds no baseline."
             elif [ "$RAISES_MAJOR" -eq 0 ] && [ "$COULD_NOT_COMPARE" -eq 0 ]; then
                 DIGEST_STATUS=0
@@ -1072,3 +1075,8 @@ if [ "$HAS_POD" -eq 1 ]; then
     POD_CLAUSE="; the pod stays at $FROZEN_POD_VERSION"
 fi
 echo "check-release: the changelog agrees on $VERSION, released $HEADING_DATE$POD_CLAUSE."
+if [ "$HAS_POD" -eq 1 ]; then
+    devkit_result_write --string version "$VERSION" --string released "$HEADING_DATE" --string pod "$FROZEN_POD_VERSION"
+else
+    devkit_result_write --string version "$VERSION" --string released "$HEADING_DATE"
+fi
