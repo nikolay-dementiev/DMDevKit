@@ -138,6 +138,53 @@ final class CheckApiEndToEndTests: XCTestCase {
         XCTAssertNil(result.delta, "there is nothing to compare, so there is no delta")
     }
 
+    // MARK: - The summary
+
+    /// The text that the inline step "Write the interface delta against the base to the job summary" of the ci.yml of DMAction
+    /// (68cc5fc), DMUnLoader (8be9392) and DMVariableBlurView (09a7d60) appends to the job summary: a heading, an empty line and
+    /// the output of `check-api --since` with four spaces in front of each line, so that no line can close a fence.
+    private func inlineStepSummary(of delta: String) -> String {
+        let indented = delta.split(separator: "\n", omittingEmptySubsequences: false).dropLast().map { "    " + $0 }
+        return "### Public interface against the base of the pull request\n\n" + indented.joined(separator: "\n") + "\n"
+    }
+
+    func test_summary_isTheTextOfTheInlineStepOfTheLibraries() throws {
+        let sut = try makeSUT()
+        _ = try sut.run(["--update"])
+        try sut.git(["add", "-f", "Fixtures"])
+        try sut.git(["commit", "-q", "-m", "baseline"])
+        try sut.git(["tag", "recorded"])
+
+        let same = try sut.run(["--since", "recorded", "--summary"])
+        XCTAssertEqual(same.status, 0, "nothing changed: \(same.standardError)")
+        XCTAssertEqual(same.standardOutput, inlineStepSummary(of: try sut.run(["--since", "recorded"]).standardOutput),
+            "the same interface: the text of the inline step")
+
+        try sut.replaceInSource("public func keep() {}", with: "public func keep() {}\n    public func more() {}")
+        _ = try sut.run(["--update"])
+        let added = try sut.run(["--since", "recorded", "--summary"])
+        XCTAssertEqual(added.status, 0, "lines were only added: the summary is information")
+        XCTAssertEqual(added.standardOutput, inlineStepSummary(of: try sut.run(["--since", "recorded"]).standardOutput),
+            "added lines: the text of the inline step")
+
+        try sut.replaceInSource("public func renameMe() {}", with: "")
+        _ = try sut.run(["--update"])
+        let removed = try sut.run(["--since", "recorded", "--summary"])
+        XCTAssertEqual(removed.status, 0, "a removed line is shown, and the comparison of the job is the one that fails")
+        XCTAssertEqual(removed.standardOutput, inlineStepSummary(of: try sut.run(["--since", "recorded"]).standardOutput),
+            "removed lines: the text of the inline step")
+    }
+
+    func test_summary_aComparisonThatCannotRun_isStatusTwoWithTheTextOnStandardError() throws {
+        let sut = try makeSUT()
+        _ = try sut.run(["--update"])
+
+        let result = try sut.run(["--since", "no-such-ref", "--summary"])
+
+        XCTAssertEqual(result.status, 2, "an unknown ref could not be compared")
+        XCTAssertTrue(result.standardError.contains("is not a commit"), "the reason is on standard error: \(result.standardError)")
+    }
+
     // MARK: - Library evolution
 
     func test_libraryEvolution_isOnlyEnabledByTheValueYes() throws {
