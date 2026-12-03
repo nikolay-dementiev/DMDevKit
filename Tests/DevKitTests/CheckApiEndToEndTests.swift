@@ -84,28 +84,36 @@ final class CheckApiEndToEndTests: XCTestCase {
         try sut.git(["commit", "-q", "-m", "baseline"])
         try sut.git(["tag", "recorded"])
 
-        XCTAssertEqual(try sut.run(["--since", "recorded"]).status, 0, "nothing changed since the tag")
+        let same = try sut.since("recorded")
+        XCTAssertEqual(same.status, 0, "nothing changed since the tag")
+        XCTAssertEqual(same.delta, "none", "the delta is none")
 
         try sut.replaceInSource("public func keep() {}", with: "public func keep() {}\n    public func more() {}")
         _ = try sut.run(["--update"])
-        XCTAssertEqual(try sut.run(["--since", "recorded"]).status, 3, "lines were only added")
+        let added = try sut.since("recorded")
+        XCTAssertEqual(added.status, 0, "lines were only added: a finding of a comparison is not a fault, and not a breaking change")
+        XCTAssertEqual(added.delta, "added", "the delta is added")
 
         try sut.replaceInSource("public func renameMe() {}", with: "")
         _ = try sut.run(["--update"])
-        XCTAssertEqual(try sut.run(["--since", "recorded"]).status, 1, "a line was removed")
+        let removed = try sut.since("recorded")
+        XCTAssertEqual(removed.status, 1, "a line was removed")
+        XCTAssertEqual(removed.delta, "removed", "the delta is removed")
 
         XCTAssertEqual(try sut.run(["--since", "no-such-ref"]).status, 2, "an unknown ref could not be compared")
     }
 
-    func test_since_aRefThatHoldsNoBaseline_isStatusFour() throws {
+    func test_since_aRefThatHoldsNoBaseline_isStatusZeroWithTheBaselineMissing() throws {
         let sut = try makeSUT()
         try sut.git(["commit", "-q", "--allow-empty", "-m", "no baseline"])
         try sut.git(["tag", "bare"])
         _ = try sut.run(["--update"])
 
-        let result = try sut.run(["--since", "bare"])
+        let result = try sut.since("bare")
 
-        XCTAssertEqual(result.status, 4, "the interface of that ref was not recorded: \(result.standardError)")
+        XCTAssertEqual(result.status, 0, "the interface of that ref was not recorded, which is no fault of the caller")
+        XCTAssertEqual(result.baseline, "missing", "the result says that the baseline is missing")
+        XCTAssertNil(result.delta, "there is nothing to compare, so there is no delta")
     }
 
     // MARK: - Library evolution
@@ -320,6 +328,17 @@ final class CheckApiEndToEndTests: XCTestCase {
 
         func run(_ arguments: [String]) throws -> Captured {
             try fixture.capture(devkit.path, ["check-api"] + arguments, in: repository, environment: fixture.shimmedEnvironment())
+        }
+
+        /// `check-api --since <ref>` run as `devkit --json`: the status of the process and the `delta` and `baseline` keys of the result.
+        func since(_ ref: String) throws -> (status: Int32, delta: String?, baseline: String?) {
+            let captured = try fixture.capture(devkit.path, ["--json", "check-api", "--since", ref], in: repository,
+                environment: fixture.shimmedEnvironment())
+            let document = try JSONSerialization.jsonObject(with: Data(captured.standardOutput.utf8))
+            let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(captured.standardOutput)")
+            XCTAssertEqual(object["exit"] as? Int, Int(captured.status), "the envelope carries the exit of the process")
+            let result = object["result"] as? [String: Any]
+            return (captured.status, result?["delta"] as? String, result?["baseline"] as? String)
         }
 
         func write(_ path: String, _ text: String) throws {
