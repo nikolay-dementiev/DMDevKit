@@ -144,9 +144,9 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     func test_devkitsOwnFailure_hasItsKindAndTheStatusOfItsExit() {
         let usage = EnvelopeFactory.failure(
-            version: "9.9.9", command: "nope", arguments: [], exit: 64, kind: .usage, message: "unknown command")
+            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "nope", arguments: [], exit: 64, kind: .usage, message: "unknown command")
         let software = EnvelopeFactory.failure(
-            version: "9.9.9", command: "lint", arguments: [], exit: 70, kind: .environment, message: "no git")
+            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 70, kind: .environment, message: "no git")
 
         XCTAssertEqual(usage.status, .usage, "64 is usage")
         XCTAssertEqual(usage.error, EnvelopeError(kind: .usage, message: "unknown command"), "kind and message as given")
@@ -156,9 +156,9 @@ final class EnvelopeFactoryTests: XCTestCase {
     }
 
     func test_text_hasNoColourAndNoBrokenBytes() {
-        let coloured = EnvelopeFactory.make(version: "9.9.9", command: "lint", arguments: [], exit: 0,
+        let coloured = EnvelopeFactory.make(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 0,
             output: Data("\u{1B}[31mred\u{1B}[0m \u{1B}[1;32mgreen\u{1B}[0m\n".utf8), result: nil)
-        let broken = EnvelopeFactory.make(version: "9.9.9", command: "lint", arguments: [], exit: 0,
+        let broken = EnvelopeFactory.make(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 0,
             output: Data([0x61, 0xFF, 0x62]), result: nil)
 
         XCTAssertEqual(coloured.text, "red green\n", "colour sequences are removed in JSON mode")
@@ -168,7 +168,7 @@ final class EnvelopeFactoryTests: XCTestCase {
     // MARK: - Helpers
 
     private func make(command: String = "lint", exit: Int32, output: String = "", result: String? = nil) -> Envelope {
-        EnvelopeFactory.make(version: "9.9.9", command: command, arguments: ["--analyze", "x.log"], exit: exit,
+        EnvelopeFactory.make(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: command, arguments: ["--analyze", "x.log"], exit: exit,
             output: Data(output.utf8), result: result.map { Data($0.utf8) })
     }
 }

@@ -91,7 +91,7 @@ final class CommandLineRunnerMarkdownTests: XCTestCase {
 
         XCTAssertTrue(
             doubles.output.standardOutput.hasPrefix("Usage: devkit <command> [arguments]\n"), "--help is the usage text")
-        XCTAssertTrue(secondDoubles.output.standardOutput.hasPrefix("{\"schema\":1,"), "--help --json is the catalog")
+        XCTAssertTrue(secondDoubles.output.standardOutput.hasPrefix("{\"schema\":2,"), "--help --json is the catalog")
     }
 
     func test_aScriptThatCannotBeRead_isDevkitsFailure() {

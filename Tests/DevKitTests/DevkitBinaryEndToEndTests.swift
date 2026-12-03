@@ -32,7 +32,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
         let names = (object["commands"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
         XCTAssertEqual(result.status, 0, "the catalog is not an error")
         XCTAssertEqual(names, CommandTable.standard.commands.map(\.name), "every command, in the order of the table")
-        XCTAssertEqual(object["schema"] as? Int, 1, "schema 1")
+        XCTAssertEqual(object["schema"] as? Int, 2, "schema 2")
         XCTAssertEqual(result.standardError, "", "nothing on standard error")
     }
 
