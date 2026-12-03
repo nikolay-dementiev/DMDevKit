@@ -9,7 +9,7 @@ swift run --package-path Tools devkit --help
 
 - The usage lines below leave out `swift run --package-path Tools`.
 - `devkit --help` lists the commands and `devkit --version` prints the release.
-- When no script ran, the status is 64 for a mistake of the caller and 70 for a failure of `devkit` itself; see [Exit statuses](#exit-statuses). Every other status is the script's own.
+- `devkit` ends with 0, 1 or 2, or 128 + n for a signal; see [Exit statuses](#exit-statuses). A status of a script outside that set is turned into 2 with the error kind `internal`.
 - Settings come from `devkit.conf` at the repository root (schema version 1). A name that the schema of the pinned
   release does not have is status 2, and so is a line that starts with a name and has a space or a tab before its `=`, or
   after it with a value behind.
@@ -27,8 +27,8 @@ A job without Swift, such as a filter job on Linux, runs a command from a checko
 It sets what `devkit` sets for the repository of the current folder and starts the script with `/bin/bash`, so the
 arguments, the streams and the exit status are the script's own. Only a command whose script is Bash runs this way. It
 needs Bash, git, the usual tools of the system (such as `awk` and `env`) and what the command itself needs;
-`ci-changes` also uses `grep` and `sed`, and the object of its result needs `iconv`. Exit statuses: those of the script; 64 no
-command, an unknown one, one that needs `devkit`, or a folder outside a git repository; 70 the command cannot be
+`ci-changes` also uses `grep` and `sed`, and the object of its result needs `iconv`. Exit statuses: those of the script; 2 no
+command, an unknown one, one that needs `devkit`, a folder outside a git repository, or a command that cannot be
 started.
 
 ## JSON output and help
@@ -42,7 +42,7 @@ devkit [--json] [--help] <command> [--json] [--help] [--] [<argument>...]
 
 - `--` ends the options and is consumed, also before the command. A `--json` or `--help` behind it, or behind the first
   argument of the command, is the command's own: `devkit ci-changes -- --json ...` hands `--json` to the script.
-- `--version` is only the first argument. `devkit --json --version` is an unknown command, status 64.
+- `--version` is only the first argument. `devkit --json --version` prints the version as an envelope whose `result` is `{"version": ...}`.
 - `devkit <command> --help` prints the header of the script of the command, the comment block at its top with the comment
   marks taken off, and exits 0. `devkit --help <command>` does the same. No script runs.
 - `devkit --help` lists the commands. `devkit --help --json` prints the catalog; `devkit <command> --help --json` is an
@@ -54,13 +54,13 @@ devkit [--json] [--help] <command> [--json] [--help] [--] [<argument>...]
 one line, the envelope, in place of that output:
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-api","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-api: the public interface matches the baseline.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-api","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-api: the public interface matches the baseline.\n","error":null}
 ```
 
 | Key | Meaning |
 |---|---|
-| `schema` | 1 |
-| `devkit` | the release of `devkit` |
+| `schema` | 2 |
+| `tool` | `{"name": "devkit", "version": ...}`: the name of the tool and its release |
 | `command` | the name of the command, or null when there was none |
 | `arguments` | the arguments after the command, with `--` consumed |
 | `status` | `ok`, `failure` or `usage`, by the table below |
@@ -78,19 +78,17 @@ Standard error and standard input are the script's own, so a person sees the log
 |---|---|---|
 | 0 | `ok` | null |
 | 1 | `failure` | null |
-| 3 or 4 of `check-api --since` | `ok` | null (these are findings of a comparison, not faults) |
 | 2 | `usage` | what the script says in `devkit_error` (below), else kind `usage` and a message that points at standard error |
-| 64 | `usage` | kind `usage` |
-| 70 | `usage` | kind `environment` |
+| any other status of the script, except 129 to 159 | `failure` | kind `internal`, "the script ended with status N", exit 2, `result` null |
 | 128 + n | `failure` | kind `signal`, "ended by signal n" |
 
 A result file that does not hold one JSON object is kind `internal` and exit 2. A result file that `devkit` cannot read after
-the run (a script that removed it) is another case: exit 70, kind `environment`, and the text of the script is not
+the run (a script that removed it) is another case: exit 2, kind `environment`, and the text of the script is not
 in the envelope.
 
 ### The catalog
 
-`devkit --help --json` prints `{"schema":1,"devkit":..,"exits":{..},"commands":[..]}`. `exits` maps each status a caller
+`devkit --help --json` prints `{"schema":2,"tool":{..},"exits":{..},"commands":[..]}`. `exits` maps each status a caller
 can meet to its meaning. Each command has `name`, `summary`, `interpreter` (`bash` or `python`) and `help`, the header
 that `devkit <command> --help` prints. The list is in the order of the table behind `devkit --help`.
 
@@ -126,10 +124,12 @@ devkit_result_error environment "the build compiled nothing"
 | Status | Meaning |
 |---|---|
 | 0 | The script succeeded, or `--help` or `--version` ran. |
-| the script's own | Any status the script exits with. The libraries' scripts use 1 for findings and 2 for usage and configuration errors, so `devkit` leaves both to them. |
+| 1 | A finding: a check ran and found something. The script's own status. |
+| 2 | A failure: a mistake of the caller, a configuration or environment problem, or an internal error; the kind is in `error.kind` of the envelope. This is also what `devkit` itself ends with when no script ran: no command, an unknown command, a working directory in which git cannot find the repository (the message quotes the first line git wrote, such as a refusal over the ownership of the folder), a missing folder with the scripts, or git or the interpreter that cannot start. |
 | 128 + n | A signal ended the script, or `devkit` forwarded the signal n (SIGINT is 130, SIGTERM is 143). |
-| 64 | A mistake of the caller, and no script ran: no command, an unknown command, or a working directory in which git cannot find the repository (the message quotes the first line git wrote, such as a refusal over the ownership of the folder). |
-| 70 | `devkit` itself failed, and no script ran: the folder with the scripts is missing, git or the interpreter cannot start, or any other error of `devkit`. |
+
+Any other status of a script (3 to 128, and 160 to 255) is not part of the contract. `devkit` ends with 2 and the kind
+`internal`, and says "the script ended with status N".
 
 ## Commands
 
