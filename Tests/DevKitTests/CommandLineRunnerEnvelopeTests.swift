@@ -236,6 +236,24 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
         XCTAssertEqual(try envelope(doubles)["command"] as? String, "--version", "it is an unknown command word")
     }
 
+    func test_version_thenJson_isAnEnvelopeWithTheVersionAsTheResult() throws {
+        let (sut, doubles) = makeSUT()
+
+        let status = sut.run(arguments: ["--version", "--json"])
+
+        XCTAssertEqual(status, 0, "the version is not an error")
+        let object = try envelope(doubles)
+        XCTAssertTrue(object["command"] is NSNull, "no command ran")
+        XCTAssertEqual(object["arguments"] as? [String], [], "no arguments")
+        XCTAssertEqual(object["status"] as? String, "ok", "status ok")
+        XCTAssertEqual(object["exit"] as? Int, 0, "exit 0")
+        XCTAssertEqual((object["result"] as? [String: Any])?["version"] as? String, "0.1.2-test", "the version is the result")
+        XCTAssertEqual(object["text"] as? String, "0.1.2-test\n", "the text is what --version prints")
+        XCTAssertTrue(object["error"] is NSNull, "no error")
+        XCTAssertEqual((object["tool"] as? [String: Any])?["version"] as? String, "0.1.2-test", "the tool is named in it as always")
+        XCTAssertEqual(doubles.launcher.plans.count, 0, "no script ran")
+    }
+
     // MARK: - Helpers
 
     struct Doubles {
