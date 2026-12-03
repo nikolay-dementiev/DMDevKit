@@ -171,7 +171,7 @@ name on that runtime is used; when the image has none, the script creates it fro
 type. The device is booted, and the script waits until the boot completes. A job passes the
 udid to xcodebuild as id=\<udid\>, never a name and an OS: a hosted image can list a runtime
 with no device in it, and a destination that names a missing device fails before the build
-(exit 70).
+(xcodebuild ends with status 70).
 
 Standard output is the udid and nothing else. Standard error carries the progress, the runtime
 used and whether the device was created.
@@ -227,9 +227,11 @@ devkit check-api --since 1.1.0
 ```
 
 Exit codes: 0 the same interface, 1 a different interface, 2 the check could not run.
-With --since: 0 the same, 1 a line was removed or changed, 2 the comparison could not run (no
-such ref, no baseline in the working tree), 3 lines were only added, 4 the ref holds no
-baseline: its interface was not recorded.
+With --since: 0 the same, or lines were only added, or the ref holds no baseline; 1 a line was
+removed or changed; 2 the comparison could not run (no such ref, no baseline in the working
+tree). Under --json the result says which of the 0 cases it was: "delta" is "none", "added" or
+"removed", and "baseline" is "missing" when the ref holds none (the interface was not recorded,
+and there is no delta then).
 
 ### export-coverage
 
@@ -535,9 +537,10 @@ Example:
 devkit lint
 ```
 
-Exit codes: 0 no violation; the status of SwiftLint when it reports one; 2 wrong usage, a version that is not in the
-checksum table of DMDevKit, an included folder that does not exist, or no file linted or analyzed. A download or an
-unpack that fails ends the run with its own status.
+Exit codes: 0 no violation; 1 a violation, which SwiftLint reports with its status 2; 2 anything else: wrong usage, a
+version that is not in the checksum table of DMDevKit, an included folder that does not exist, no file linted or
+analyzed, a download or an unpack that fails, or SwiftLint itself failing (status 1 for a path or a log it cannot use,
+134 when it aborts on a configuration it cannot read). The kind of the error is environment for the last three.
 
 ### swiftlint-fetch
 
@@ -556,8 +559,8 @@ devkit swiftlint-fetch 0.65.1
 ```
 
 The archive is checked against the checksum table of DMDevKit before it is unpacked. A version that is not
-in the table is status 2. Exit codes: 0 the tool is there, 2 wrong usage or a version without a checksum;
-a failing download or unpack ends the script with its own status.
+in the table is status 2. Exit codes: 0 the tool is there, 2 wrong usage, a version without a checksum, or a
+download or an unpack that fails (the kind of the error is environment for the last two).
 
 ### ci-changes
 
