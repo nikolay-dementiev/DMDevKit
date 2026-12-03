@@ -18,7 +18,7 @@
 # type. The device is booted, and the script waits until the boot completes. A job passes the
 # udid to xcodebuild as id=<udid>, never a name and an OS: a hosted image can list a runtime
 # with no device in it, and a destination that names a missing device fails before the build
-# (exit 70).
+# (exit 2).
 #
 # Standard output is the udid and nothing else. Standard error carries the progress, the runtime
 # used and whether the device was created.
