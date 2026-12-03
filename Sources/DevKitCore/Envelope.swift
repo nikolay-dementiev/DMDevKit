@@ -54,10 +54,24 @@ public struct EnvelopeError: Sendable, Equatable {
     }
 }
 
-/// The document that `--json` prints, schema 1.
+/// The name and the release of the tool that printed a document: `devkit`, or a feature CLI that shares the encoder.
+public struct ToolIdentity: Sendable, Equatable {
+    /// The name of the tool.
+    public let name: String
+    /// The release of the tool.
+    public let version: String
+
+    /// Creates the identity.
+    public init(name: String, version: String) {
+        self.name = name
+        self.version = version
+    }
+}
+
+/// The document that `--json` prints, schema 2.
 public struct Envelope: Sendable, Equatable {
-    /// The release of `devkit` that printed the document.
-    public let devkit: String
+    /// The tool that printed the document.
+    public let tool: ToolIdentity
     /// The name of the command, or nil when the call named none.
     public let command: String?
     /// The arguments of the command, as the script got them.
@@ -75,10 +89,10 @@ public struct Envelope: Sendable, Equatable {
 
     /// Creates the document.
     public init(
-        devkit: String, command: String?, arguments: [String], status: EnvelopeStatus, exit: Int32,
+        tool: ToolIdentity, command: String?, arguments: [String], status: EnvelopeStatus, exit: Int32,
         resultJSON: String?, text: String, error: EnvelopeError?
     ) {
-        self.devkit = devkit
+        self.tool = tool
         self.command = command
         self.arguments = arguments
         self.status = status

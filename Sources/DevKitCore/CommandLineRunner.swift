@@ -4,6 +4,7 @@ import Foundation
 public struct CommandLineRunner {
     private let table: CommandTable
     private let version: String
+    private var tool: ToolIdentity { ToolIdentity(name: "devkit", version: version) }
     private let resourceFolder: URL
     private let workingDirectory: URL
     private let launcher: any ProcessLauncher
@@ -66,7 +67,7 @@ public struct CommandLineRunner {
         }
         guard let command = table.command(named: name) else {
             if invocation.options.json {
-                return printFailure(version: version, command: name, arguments: invocation.arguments, exit: DevKitStatus.usage,
+                return printFailure(tool: tool, command: name, arguments: invocation.arguments, exit: DevKitStatus.usage,
                     kind: .usage, message: "unknown command '\(name)'")
             }
             output.writeError("devkit: unknown command '\(name)'\n\(usage())")
@@ -88,7 +89,7 @@ public struct CommandLineRunner {
             return 0
         }
         if options.json {
-            return printFailure(version: version, command: nil, arguments: [], exit: DevKitStatus.usage, kind: .usage,
+            return printFailure(tool: tool, command: nil, arguments: [], exit: DevKitStatus.usage, kind: .usage,
                 message: "no command was given")
         }
         output.writeError(usage())
@@ -113,7 +114,7 @@ public struct CommandLineRunner {
                 for: command, arguments: invocation.arguments, root: root, capture: capture, resultFile: resultFile)
             let exit = ExitMapping.status(for: try launcher.run(plan))
             let envelope = EnvelopeFactory.make(
-                version: version, command: command.name, arguments: invocation.arguments, exit: exit,
+                tool: tool, command: command.name, arguments: invocation.arguments, exit: exit,
                 output: try scratchFiles.contents(of: capture), result: try scratchFiles.contents(of: resultFile))
             output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
             return envelope.exit
@@ -129,7 +130,7 @@ public struct CommandLineRunner {
             let help = HelpExtractor.text(fromScript: try scriptText.text(of: script))
             if invocation.options.json {
                 let envelope = EnvelopeFactory.make(
-                    version: version, command: command.name, arguments: invocation.arguments, exit: 0,
+                    tool: tool, command: command.name, arguments: invocation.arguments, exit: 0,
                     output: Data(help.utf8), result: nil)
                 output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
             } else {
@@ -144,7 +145,7 @@ public struct CommandLineRunner {
     private func printCatalog() -> Int32 {
         do {
             try requireResourceFolder()
-            output.writeOut(CommandCatalog.document(version: version, entries: try catalogEntries()) + "\n")
+            output.writeOut(CommandCatalog.document(tool: tool, entries: try catalogEntries()) + "\n")
             return 0
         } catch {
             return report(error, command: nil, arguments: [], json: true)
@@ -168,7 +169,7 @@ public struct CommandLineRunner {
             output.writeError("devkit: \(message)\n")
             return DevKitStatus.usage
         }
-        return printFailure(version: version, command: invocation.command, arguments: invocation.arguments,
+        return printFailure(tool: tool, command: invocation.command, arguments: invocation.arguments,
             exit: DevKitStatus.usage, kind: .usage, message: message)
     }
 
@@ -196,15 +197,15 @@ public struct CommandLineRunner {
             return status
         }
         return printFailure(
-            version: version, command: command, arguments: arguments, exit: status, kind: known?.kind ?? .internal,
+            tool: tool, command: command, arguments: arguments, exit: status, kind: known?.kind ?? .internal,
             message: message)
     }
 
     private func printFailure(
-        version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
+        tool: ToolIdentity, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
     ) -> Int32 {
         let envelope = EnvelopeFactory.failure(
-            version: version, command: command, arguments: arguments, exit: exit, kind: kind, message: message)
+            tool: tool, command: command, arguments: arguments, exit: exit, kind: kind, message: message)
         output.writeOut(EnvelopeEncoder.encode(envelope) + "\n")
         return exit
     }

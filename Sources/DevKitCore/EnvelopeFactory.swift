@@ -8,16 +8,16 @@ public enum EnvelopeFactory {
     ///   - output: what the command wrote to standard output.
     ///   - result: the bytes of the file that `DEVKIT_RESULT` named, or nil when there was none.
     public static func make(
-        version: String, command: String?, arguments: [String], exit: Int32, output: Data, result: Data?
+        tool: ToolIdentity, command: String?, arguments: [String], exit: Int32, output: Data, result: Data?
     ) -> Envelope {
         let text = plainText(output)
         switch readResult(result, exit: exit) {
         case .fault(let message):
-            return Envelope(devkit: version, command: command, arguments: arguments,
+            return Envelope(tool: tool, command: command, arguments: arguments,
                 status: EnvelopeStatus(exit: 2, command: command), exit: 2, resultJSON: nil, text: text,
                 error: EnvelopeError(kind: .internal, message: message))
         case .read(let resultJSON, let reported):
-            return Envelope(devkit: version, command: command, arguments: arguments,
+            return Envelope(tool: tool, command: command, arguments: arguments,
                 status: EnvelopeStatus(exit: exit, command: command), exit: exit, resultJSON: resultJSON, text: text,
                 error: reported ?? defaultError(exit: exit))
         }
@@ -25,9 +25,9 @@ public enum EnvelopeFactory {
 
     /// The envelope of a call that never ran a script, or that `devkit` ended itself.
     public static func failure(
-        version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
+        tool: ToolIdentity, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
     ) -> Envelope {
-        Envelope(devkit: version, command: command, arguments: arguments, status: EnvelopeStatus(exit: exit, command: command),
+        Envelope(tool: tool, command: command, arguments: arguments, status: EnvelopeStatus(exit: exit, command: command),
             exit: exit, resultJSON: nil, text: "", error: EnvelopeError(kind: kind, message: message))
     }
 

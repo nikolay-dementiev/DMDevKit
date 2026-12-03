@@ -33,7 +33,7 @@ public enum CommandCatalog {
     ]
 
     /// The document on one line, without a final newline.
-    public static func document(version: String, entries: [CatalogEntry]) -> String {
+    public static func document(tool: ToolIdentity, entries: [CatalogEntry]) -> String {
         let exitFields = exits.map { "\(EnvelopeEncoder.string($0.code)):\(EnvelopeEncoder.string($0.meaning))" }
         let commands = entries.map { entry in
             let interpreter: String
@@ -44,7 +44,7 @@ public enum CommandCatalog {
             return "{\"name\":\(EnvelopeEncoder.string(entry.name)),\"summary\":\(EnvelopeEncoder.string(entry.summary))," +
                 "\"interpreter\":\(EnvelopeEncoder.string(interpreter)),\"help\":\(EnvelopeEncoder.string(entry.help))}"
         }
-        return "{\"schema\":1,\"devkit\":\(EnvelopeEncoder.string(version)),\"exits\":{\(exitFields.joined(separator: ","))}," +
+        return "{\"schema\":\(EnvelopeEncoder.schema),\"tool\":\(EnvelopeEncoder.tool(tool)),\"exits\":{\(exitFields.joined(separator: ","))}," +
             "\"commands\":[\(commands.joined(separator: ","))]}"
     }
 }
