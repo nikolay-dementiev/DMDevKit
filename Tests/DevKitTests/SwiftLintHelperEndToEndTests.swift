@@ -95,7 +95,9 @@ final class SwiftLintHelperEndToEndTests: XCTestCase {
         let result = try sut.fixture.capture("/bin/bash", [script.path, RealSwiftLint.version], in: sut.repository,
             environment: environment)
 
-        XCTAssertNotEqual(result.status, 2, "positive control: with the line removed the fake shasum passes the check")
+        XCTAssertFalse(result.standardError.contains("It was removed"),
+            "positive control: with the line removed the fake shasum passes the check, so the archive is not refused: " +
+            "\(result.standardError)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: sut.unzipLog.path),
             "positive control: the tampered archive reached the unpack")
     }
