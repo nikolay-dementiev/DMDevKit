@@ -86,6 +86,20 @@ final class CheckApiEndToEndTests: XCTestCase {
         XCTAssertEqual(removed.result as? [String: String], ["delta": "removed"], "a line was removed")
     }
 
+    func test_json_compare_aRemovalBeforeAHugeAddition_isStillRemoved() throws {
+        let sut = try makeSUT()
+        _ = try sut.json(["--update"])
+        // The removed line comes first in the diff and more than a pipe buffer of added lines follows it: a reader that stops at
+        // the first '-' line must not turn the result of the removal into "added".
+        let many = (0..<6000).map { "    public func zzAdded\(String(format: "%05d", $0))() {}" }.joined(separator: "\n")
+        try sut.replaceInSource("public func renameMe() {}", with: many)
+        let result = try sut.json([])
+
+        XCTAssertEqual(result.status, 1, "any difference fails")
+        XCTAssertEqual(result.result as? [String: String], ["delta": "removed"],
+            "the renamed function is a removal, however much was added after it")
+    }
+
     func test_aRenamedPrivateFunctionAndAMovedType_leaveTheInterfaceUnchanged() throws {
         let sut = try makeSUT()
         _ = try sut.run(["--update"])
