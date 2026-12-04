@@ -57,7 +57,7 @@ final class RunScriptEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, "light=run\nheavy=skip\n", "its own answer")
     }
 
-    func test_whatCannotBeRunThisWay_isStatus64() throws {
+    func test_whatCannotBeRunThisWay_isStatusTwo() throws {
         let sut = try makeSUT()
         let cases: [([String], String)] = [
             ([], "usage:"), ([""], "usage:"), (["no-such-command"], "unknown command"), (["../run"], "unknown command"),
@@ -75,7 +75,7 @@ final class RunScriptEndToEndTests: XCTestCase {
         }
     }
 
-    func test_aFolderOutsideARepository_isStatus64_withTheLineOfGit() throws {
+    func test_aFolderOutsideARepository_isStatusTwo_withTheLineOfGit() throws {
         let sut = try makeSUT()
 
         let result = try sut.fixture.capture(sut.runScript.path, ["ci-changes"], in: sut.fixture.directory,
@@ -85,7 +85,7 @@ final class RunScriptEndToEndTests: XCTestCase {
         XCTAssertTrue(result.standardError.contains("not a git repository"), "git says why: \(result.standardError)")
     }
 
-    func test_aCommandThatCannotBeStarted_isStatus70() throws {
+    func test_aCommandThatCannotBeStarted_isStatusTwo() throws {
         let noGit = try makeSUT()
         try noGit.fixture.writeShim(named: "git", body: "exit 127\n")
         let noAwk = try makeSUT()

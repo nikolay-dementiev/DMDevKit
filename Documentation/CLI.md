@@ -537,8 +537,8 @@ devkit check-lint-contract
 ```
 
 Exit codes: 0 every rule fires where expected and nowhere else, 1 a line differs, 2 the check
-could not be made. A tool that fails by itself, such as the fetch of SwiftLint or python3, can
-end the script with its own status.
+could not be made. The fetch of SwiftLint ends 2 when it fails, and the script ends with that status; a tool
+that fails by itself with any other status, such as python3, is reported by devkit as 2 with the kind internal.
 
 ### lint
 
