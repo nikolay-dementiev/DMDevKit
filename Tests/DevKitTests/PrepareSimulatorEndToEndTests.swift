@@ -109,7 +109,8 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         let unsupported = try failure(of: try makeSUT(supportedDeviceTypes: "", listingStatus: 1), ["iPhone 15", "17.5"])
         let noRuntime = try failure(of: sut, ["iPhone 15", "99.9"], extra: ["PREPARE_SIMULATOR_WAIT_SECONDS": "0"])
 
-        for (name, result) in [("unknown device type", unknown), ("unsupported runtime", unsupported), ("no runtime", noRuntime)] {
+        let cases = [("unknown device type", unknown), ("unsupported runtime", unsupported), ("no runtime", noRuntime)]
+        for (name, result) in cases {
             XCTAssertEqual(result.captured.status, 2, "\(name): a listing that fails is only a log, the failure is 2")
             XCTAssertEqual(result.kind, "environment", "\(name): kind environment")
         }

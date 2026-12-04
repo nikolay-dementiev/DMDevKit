@@ -250,7 +250,8 @@ final class LintEndToEndTests: XCTestCase {
         func seedSwiftLintWhoseJsonReporterFails() throws {
             let real = fixture.directory.appendingPathComponent("real", isDirectory: true)
             try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
-            let unzip = try fixture.capture("/usr/bin/unzip", ["-q", "-o", try RealSwiftLint.archive().path, "swiftlint", "-d", real.path])
+            let archive = try RealSwiftLint.archive().path
+            let unzip = try fixture.capture("/usr/bin/unzip", ["-q", "-o", archive, "swiftlint", "-d", real.path])
             XCTAssertEqual(unzip.status, 0, "the real tool is unpacked: \(unzip.standardError)")
             let staging = fixture.directory.appendingPathComponent("fake", isDirectory: true)
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -260,10 +261,11 @@ final class LintEndToEndTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wrapper.path)
             let folder = repository.appendingPathComponent(".build/tools/swiftlint-\(RealSwiftLint.version)", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let zip = try fixture.capture("/usr/bin/zip", ["-q", "-j", folder.appendingPathComponent("portable_swiftlint.zip").path,
-                wrapper.path])
+            let archiveOfWrapper = folder.appendingPathComponent("portable_swiftlint.zip").path
+            let zip = try fixture.capture("/usr/bin/zip", ["-q", "-j", archiveOfWrapper, wrapper.path])
             XCTAssertEqual(zip.status, 0, "the archive of the wrapper is made: \(zip.standardError)")
-            try fixture.writeShim(named: "shasum", body: "echo 'c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0  -'\n")
+            let checksum = "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0"
+            try fixture.writeShim(named: "shasum", body: "echo '\(checksum)  -'\n")
         }
 
         func run(_ arguments: [String], adding: [String: String] = [:]) throws -> Captured {
