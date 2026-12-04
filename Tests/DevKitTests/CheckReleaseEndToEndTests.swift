@@ -73,6 +73,33 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         XCTAssertFalse(result.standardOutput.contains("::warning::"), "no annotation outside GitHub Actions")
     }
 
+    func test_aHugeAddition_stillPassesWithTheReminderAndTheAnnotation() throws {
+        let sut = try makeSUT(release: Release(baselineNow: .hugeAddition))
+
+        let result = try sut.run(["1.1.0"], adding: ["GITHUB_ACTIONS": "true"])
+
+        XCTAssertEqual(result.status, 0, "lines that were only added pass: \(result.standardError)")
+        XCTAssertTrue(result.standardOutput.contains("lines were added to the interface since 1.0.0"),
+            "the reminder is printed however much was added: \(result.standardOutput.prefix(300))")
+        XCTAssertTrue(result.standardOutput.contains("::warning::check-release: lines were added to the interface"),
+            "the annotation too")
+    }
+
+    func test_anAddedDeclarationWithThePhraseOfTheDiagnostic_doesNotSkipTheDigester() throws {
+        let sut = try makeSUT(release: Release(baselineNow: .addedWithTheDiagnosticPhrase))
+        let marker = sut.repository.appendingPathComponent("digester-ran")
+        try sut.write("Scripts/check-api-digester.sh", "#!/bin/bash\ntouch \"\(marker.path)\"\nexit 0\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755],
+            ofItemAtPath: sut.repository.appendingPathComponent("Scripts/check-api-digester.sh").path)
+
+        let result = try sut.run(["1.1.0"])
+
+        XCTAssertEqual(result.status, 0, "an added line passes: \(result.standardError)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path),
+            "the previous release holds a baseline, so the digester runs: \(result.standardOutput)")
+        XCTAssertFalse(result.standardOutput.contains("the digester was not run"), "it does not say it was skipped")
+    }
+
     func test_anAddedLine_isAlsoAWarningAnnotationUnderGitHubActions() throws {
         let sut = try makeSUT(release: Release(baselineNow: .added))
 
@@ -424,9 +451,18 @@ final class CheckReleaseEndToEndTests: XCTestCase {
 
     enum Baseline {
         case keep, added, removed
+        /// More than a pipe buffer of added lines.
+        case hugeAddition
+        /// An added declaration that holds the words of the diagnostic for a release without a baseline.
+        case addedWithTheDiagnosticPhrase
 
         var text: String {
             switch self {
+            case .hugeAddition:
+                "public struct First {\n  public func keep()\n"
+                    + (0..<6000).map { "  public func more\(String(format: "%05d", $0))()\n" }.joined() + "}\n"
+            case .addedWithTheDiagnosticPhrase:
+                "public struct First {\n  public func keep()\n  public func more(_ text: String = \"holds no baseline\")\n}\n"
             case .keep: "public struct First {\n  public func keep()\n}\n"
             case .added: "public struct First {\n  public func keep()\n  public func more()\n}\n"
             case .removed: "public struct First {\n}\n"
