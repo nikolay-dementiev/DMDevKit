@@ -198,9 +198,11 @@ with no device in it, and a destination that names a missing device fails before
 Standard output is the udid and nothing else. Standard error carries the progress, the runtime
 used and whether the device was created.
 
-Exit codes: 0 the simulator is booted. 1 no available runtime of that platform and version is
+Exit codes: 0 the simulator is booted. 2 no available runtime of that platform and version is
 listed within five minutes, the device type does not exist or the runtime does not support it,
-or a step on the device failed. 2 wrong usage.
+a step on the device failed, or the usage is wrong; under `devkit --json` the kind of the error
+is environment for the first four and usage for the last. The script never ends 1: it checks
+nothing, so it has no finding.
 
 ### check-api
 

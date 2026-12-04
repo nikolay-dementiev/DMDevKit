@@ -23,9 +23,11 @@
 # Standard output is the udid and nothing else. Standard error carries the progress, the runtime
 # used and whether the device was created.
 #
-# Exit codes: 0 the simulator is booted. 1 no available runtime of that platform and version is
+# Exit codes: 0 the simulator is booted. 2 no available runtime of that platform and version is
 # listed within five minutes, the device type does not exist or the runtime does not support it,
-# or a step on the device failed. 2 wrong usage.
+# a step on the device failed, or the usage is wrong; under `devkit --json` the kind of the error
+# is environment for the first four and usage for the last. The script never ends 1: it checks
+# nothing, so it has no finding.
 
 set -euo pipefail
 
@@ -39,9 +41,17 @@ fi
 readonly WAIT_SECONDS="${PREPARE_SIMULATOR_WAIT_SECONDS:-300}"
 readonly POLL_SECONDS=10
 
+# What the job asked for is not on the image, or a step on the device failed: a failure, not a finding of a check.
+environment_failure() {
+    if [ -n "${DEVKIT_RESULT:-}" ]; then
+        devkit_result_error environment "$1"
+    fi
+    exit 2
+}
+
 fail() {
     echo "prepare-simulator: $*" >&2
-    exit 1
+    environment_failure "$*"
 }
 
 # A version is digits and dots: it starts and ends with a digit and has no doubled dot. A case
@@ -116,7 +126,7 @@ while :; do
     if [ $((SECONDS - started)) -ge "$WAIT_SECONDS" ]; then
         echo "prepare-simulator: no available $PLATFORM $VERSION runtime after $WAIT_SECONDS seconds. The runtimes are:" >&2
         xcrun simctl list runtimes >&2
-        exit 1
+        environment_failure "no available $PLATFORM $VERSION runtime after $WAIT_SECONDS seconds"
     fi
     sleep "$POLL_SECONDS"
 done
@@ -126,12 +136,12 @@ case "$status" in
     4)
         echo "prepare-simulator: there is no device type named $DEVICE_NAME. The device types are:" >&2
         xcrun simctl list devicetypes >&2
-        exit 1
+        environment_failure "there is no device type named $DEVICE_NAME"
         ;;
     5)
         echo "prepare-simulator: $DEVICE_NAME is not supported by the $PLATFORM $VERSION runtime. The runtimes are:" >&2
         xcrun simctl list runtimes >&2
-        exit 1
+        environment_failure "$DEVICE_NAME is not supported by the $PLATFORM $VERSION runtime"
         ;;
     *)
         fail "could not read the simulator list (exit $status)"
