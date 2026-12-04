@@ -12,4 +12,11 @@ let envelope = Envelope(
     text: "\(version)\n",
     error: nil
 )
-print(EnvelopeEncoder.encode(envelope))
+
+// With a second argument it prints the catalog of a feature CLI whose command has no interpreter (a Swift command).
+if CommandLine.arguments.count > 2 {
+    let entry = CatalogEntry(name: "build", summary: "Build it", interpreter: nil, help: "Builds.\n")
+    print(CommandCatalog.document(tool: ToolIdentity(name: "feature", version: version), entries: [entry]))
+} else {
+    print(EnvelopeEncoder.encode(envelope))
+}

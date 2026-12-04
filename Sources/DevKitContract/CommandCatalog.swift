@@ -4,13 +4,14 @@ public struct CatalogEntry: Sendable, Equatable {
     public let name: String
     /// One line that says what the command does.
     public let summary: String
-    /// What runs the script of the command.
-    public let interpreter: Interpreter
+    /// What runs the script of the command, or `nil` for a command that is not a script (a Swift command of a feature CLI);
+    /// the catalog leaves the key out then.
+    public let interpreter: Interpreter?
     /// The header of the script, with the comment marks taken off.
     public let help: String
 
     /// Creates the entry of one command.
-    public init(name: String, summary: String, interpreter: Interpreter, help: String) {
+    public init(name: String, summary: String, interpreter: Interpreter?, help: String) {
         self.name = name
         self.summary = summary
         self.interpreter = interpreter
@@ -33,13 +34,14 @@ public enum CommandCatalog {
     public static func document(tool: ToolIdentity, entries: [CatalogEntry]) -> String {
         let exitFields = exits.map { "\(EnvelopeEncoder.string($0.code)):\(EnvelopeEncoder.string($0.meaning))" }
         let commands = entries.map { entry in
-            let interpreter: String
+            var interpreterField = ""
             switch entry.interpreter {
-            case .bash: interpreter = "bash"
-            case .python: interpreter = "python"
+            case .bash: interpreterField = "\"interpreter\":\"bash\","
+            case .python: interpreterField = "\"interpreter\":\"python\","
+            case nil: break
             }
             return "{\"name\":\(EnvelopeEncoder.string(entry.name)),\"summary\":\(EnvelopeEncoder.string(entry.summary))," +
-                "\"interpreter\":\(EnvelopeEncoder.string(interpreter)),\"help\":\(EnvelopeEncoder.string(entry.help))}"
+                "\(interpreterField)\"help\":\(EnvelopeEncoder.string(entry.help))}"
         }
         let schema = EnvelopeEncoder.schema
         let toolField = EnvelopeEncoder.tool(tool)

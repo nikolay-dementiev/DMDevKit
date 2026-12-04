@@ -25,6 +25,23 @@ final class ContractConsumerEndToEndTests: XCTestCase {
         XCTAssertEqual(printed.standardOutput, expected.standardOutput, "the same envelope, byte for byte")
     }
 
+    func test_aPackageOutsideTheGraph_printsACatalogEntryWithoutAnInterpreterAndWithoutTheKey() throws {
+        let fixture = try EndToEndFixture()
+        let directory = fixture.directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let package = Self.consumerPackage()
+
+        let printed = try fixture.capture("/usr/bin/swift",
+            ["run", "--package-path", package.path, "--scratch-path", directory.appendingPathComponent("consumer-build").path,
+                "consumer", "1.0.0", "catalog"],
+            in: directory, timeout: 600)
+
+        XCTAssertEqual(printed.status, 0, "the consumer builds and runs: \(printed.standardError.suffix(600))")
+        let document = try JSONSerialization.jsonObject(with: Data(printed.standardOutput.utf8)) as? [String: Any]
+        let commands = try XCTUnwrap(document?["commands"] as? [[String: Any]], "commands: \(printed.standardOutput)")
+        XCTAssertEqual(commands.first?.keys.sorted(), ["help", "name", "summary"], "an entry without an interpreter has no key")
+    }
+
     private static func consumerPackage(file: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(file)").deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("ContractConsumer", isDirectory: true)

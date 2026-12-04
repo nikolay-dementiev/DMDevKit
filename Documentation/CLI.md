@@ -91,7 +91,8 @@ in the envelope.
 
 `devkit --help --json` prints `{"schema":2,"tool":{..},"exits":{..},"commands":[..]}`. `exits` maps each status a caller
 can meet to its meaning. Each command has `name`, `summary`, `interpreter` (`bash` or `python`) and `help`, the header
-that `devkit <command> --help` prints. The list is in the order of the table behind `devkit --help`.
+that `devkit <command> --help` prints. The key `interpreter` is left out (it is never `null`) for a command that is not a
+script, such as a Swift command of a feature CLI that builds its catalog with `DevKitContract`; every command of `devkit` has it. The list is in the order of the table behind `devkit --help`.
 
 ### For script authors: DEVKIT_RESULT
 
