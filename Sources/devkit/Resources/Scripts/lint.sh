@@ -97,10 +97,17 @@ lint_result() {
     else
         printf '[]\n' > "$report"
     fi
-    if python3 "$DEVKIT_RESOURCES/Scripts/lib/lint-result.py" "$report" "${counts[@]}" > "$object"; then
-        devkit_result_write --raw "$object"
+    local mapped=0
+    python3 "$DEVKIT_RESOURCES/Scripts/lib/lint-result.py" "$report" "${counts[@]}" > "$object" || mapped=$?
+    if [ "$mapped" -eq 0 ]; then
+        devkit_result_write --raw "$object" || mapped=$?
     fi
     rm -f "$report" "$object"
+    if [ "$mapped" -ne 0 ]; then
+        # A violation that was found and cannot be reported is not a finding the caller can read: a failure.
+        devkit_result_error environment "the report of SwiftLint could not be mapped to the result of lint (status $mapped)"
+        exit 2
+    fi
 }
 
 cd "$ROOT"
