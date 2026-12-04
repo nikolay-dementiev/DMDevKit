@@ -998,18 +998,26 @@ if [ -n "$PREVIOUS" ]; then
                 ;;
         esac
         DELTA_STATUS=0
+        # Whether a line of the text of the comparison starts with a prefix. Plain pattern matching: no pipe that a reader can close
+        # early, so a long delta cannot change the answer.
+        delta_has_line_starting() {
+            case "$DELTA" in
+                "$1"* | *$'\n'"$1"*) return 0 ;;
+            esac
+            return 1
+        }
         # The comparison has a result of its own, which is not the result of this command.
         DELTA="$(env -u DEVKIT_RESULT "$DEVKIT_RESOURCES/Scripts/check-api.sh" --since "$PREVIOUS" 2>&1)" || DELTA_STATUS=$?
         case "$DELTA_STATUS" in
             0)
                 # Lines that were only added, and a release that holds no baseline, end with 0 as well: the text says which.
-                if printf '%s\n' "$DELTA" | grep -q '^Added'; then
+                if delta_has_line_starting "Added"; then
                     REMINDER="check-release: lines were added to the interface since $PREVIOUS. Review each one: a new case of a public enum, a protocol requirement added without a default implementation and an overload that makes an existing call ambiguous are breaking and need a new major version; a requirement with a default implementation is additive only when its name is new to the protocol and to its extensions."
                     echo "$REMINDER"
                     if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
                         echo "::warning::$REMINDER"
                     fi
-                elif printf '%s\n' "$DELTA" | grep -q 'holds no baseline'; then
+                elif delta_has_line_starting "check-api: $PREVIOUS holds no baseline at "; then
                     echo "check-release: the interface was not compared with $PREVIOUS: that release holds no baseline."
                 fi
                 ;;
@@ -1039,7 +1047,7 @@ if [ -n "$PREVIOUS" ]; then
             PROBLEMS+=("Scripts/check-api-digester.sh is there and is not executable, so the digester did not run: chmod +x Scripts/check-api-digester.sh")
             COULD_NOT_COMPARE=1
         elif [ -x "$ROOT/Scripts/check-api-digester.sh" ]; then
-            if [ "$DELTA_STATUS" -eq 0 ] && printf '%s\n' "$DELTA" | grep -q 'holds no baseline'; then
+            if [ "$DELTA_STATUS" -eq 0 ] && delta_has_line_starting "check-api: $PREVIOUS holds no baseline at "; then
                 echo "check-release: the digester was not run against $PREVIOUS: that release holds no baseline."
             elif [ "$RAISES_MAJOR" -eq 0 ] && [ "$COULD_NOT_COMPARE" -eq 0 ]; then
                 DIGEST_STATUS=0
