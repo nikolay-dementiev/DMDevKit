@@ -130,6 +130,17 @@ final class LintEndToEndTests: XCTestCase {
         XCTAssertEqual(object["files"] as? Int, 1, "the files that were linted")
     }
 
+    func test_json_aReportThatCannotBeMapped_isStatusTwoOfKindEnvironment() throws {
+        let sut = try makeSUT(files: ["Sources/A.swift": "let maybe: Int? = 1\nlet forced = maybe!\n"], seed: false)
+        try sut.seedSwiftLintWhoseJsonReporterFails()
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 2, "the violation was found, but its rows could not be made: a failure, not a finding: " +
+            "\(result.standardError)")
+        XCTAssertEqual(try errorKind(of: result), "environment", "the report of SwiftLint is part of the environment")
+    }
+
     func test_lint_cannotBeWeakenedByAnExportedShasum() throws {
         let sut = try makeSUT(seed: false)
         let folder = sut.repository.appendingPathComponent(".build/tools/swiftlint-\(RealSwiftLint.version)", isDirectory: true)
@@ -233,6 +244,27 @@ final class LintEndToEndTests: XCTestCase {
         let devkit: URL
         let resources: URL
         var curlLog: URL { fixture.directory.appendingPathComponent("curl.log") }
+
+        /// Puts a SwiftLint in place of the real one, as the helper would unpack it: it ends 3 for the run with the json
+        /// reporter and is the real tool for every other run. `shasum` is a shim that gives the checksum the helper expects.
+        func seedSwiftLintWhoseJsonReporterFails() throws {
+            let real = fixture.directory.appendingPathComponent("real", isDirectory: true)
+            try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+            let unzip = try fixture.capture("/usr/bin/unzip", ["-q", "-o", try RealSwiftLint.archive().path, "swiftlint", "-d", real.path])
+            XCTAssertEqual(unzip.status, 0, "the real tool is unpacked: \(unzip.standardError)")
+            let staging = fixture.directory.appendingPathComponent("fake", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            let wrapper = staging.appendingPathComponent("swiftlint")
+            try "#!/bin/bash\ncase \" $* \" in *\" --reporter json \"*) exit 3 ;; esac\nexec '\(real.path)/swiftlint' \"$@\"\n"
+                .write(to: wrapper, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wrapper.path)
+            let folder = repository.appendingPathComponent(".build/tools/swiftlint-\(RealSwiftLint.version)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let zip = try fixture.capture("/usr/bin/zip", ["-q", "-j", folder.appendingPathComponent("portable_swiftlint.zip").path,
+                wrapper.path])
+            XCTAssertEqual(zip.status, 0, "the archive of the wrapper is made: \(zip.standardError)")
+            try fixture.writeShim(named: "shasum", body: "echo 'c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0  -'\n")
+        }
 
         func run(_ arguments: [String], adding: [String: String] = [:]) throws -> Captured {
             try fixture.writeShim(named: "curl", body: "echo \"$*\" >> '\(curlLog.path)'\nexit 22\n")
