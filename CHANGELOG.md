@@ -33,7 +33,7 @@ contract is a library product that other tools can link.
 
 - `devkit --version --json`.
 - `count-tests` counts expected failures and prints them apart from the failures.
-- A test reads the generated reference with a CommonMark parser (swift-markdown, pinned at 0.9.0, a dependency of the test
+- A test reads the generated reference with a CommonMark parser (swift-markdown, pinned at 0.7.1, whose manifest needs Swift 5.7, a dependency of the test
   target only; a package that links `DevKitContract` does not fetch it).
 - A test of an external package that links `DevKitContract` through a path dependency.
 - A test that finds every `exit N` of the scripts and fails on a status outside the contract, with a short allowlist of

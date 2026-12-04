@@ -17,7 +17,9 @@ let package = Package(
     dependencies: [
         // Only the tests read Markdown, to check the structure of the generated reference with a CommonMark parser. A package that
         // depends on DMDevKit does not fetch it: the dependency of a test target of a dependency is not resolved.
-        .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
+        // 0.7.1 has a manifest of tools 5.7 (swift-cmark: 5.3). 0.9.0 declares tools 6.2, which the Swift 6.0 floor of the CI cannot
+        // load: it loads the manifests of every dependency of the root package.
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.7.1"),
     ],
     targets: [
         // The contract: the only part of DMDevKit that a library product exposes.
