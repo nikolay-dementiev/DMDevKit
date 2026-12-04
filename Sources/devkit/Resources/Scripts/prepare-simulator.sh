@@ -35,7 +35,8 @@ if [ -n "${DEVKIT_RESULT:-}" ]; then
     . "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
 fi
 
-readonly WAIT_SECONDS=300
+# The wait for the runtime can be shortened by the caller that tests the script.
+readonly WAIT_SECONDS="${PREPARE_SIMULATOR_WAIT_SECONDS:-300}"
 readonly POLL_SECONDS=10
 
 fail() {
