@@ -102,6 +102,34 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         XCTAssertEqual(result.kind, "environment", "kind environment")
     }
 
+    func test_json_failuresAreStatusTwoWhateverTheListingsForTheLogDo() throws {
+        let sut = try makeSUT(listingStatus: 1)
+
+        let unknown = try failure(of: sut, ["iPhone 99", "17.5"])
+        let unsupported = try failure(of: try makeSUT(supportedDeviceTypes: "", listingStatus: 1), ["iPhone 15", "17.5"])
+        let noRuntime = try failure(of: sut, ["iPhone 15", "99.9"], extra: ["PREPARE_SIMULATOR_WAIT_SECONDS": "0"])
+
+        for (name, result) in [("unknown device type", unknown), ("unsupported runtime", unsupported), ("no runtime", noRuntime)] {
+            XCTAssertEqual(result.captured.status, 2, "\(name): a listing that fails is only a log, the failure is 2")
+            XCTAssertEqual(result.kind, "environment", "\(name): kind environment")
+        }
+    }
+
+    func test_aWaitThatIsNotAWholeNumber_isUsageBeforeAnyCallOfSimctl() throws {
+        for value in ["abc", "1.5", "-3", " 7", "10s"] {
+            let sut = try makeSUT()
+
+            let result = try failure(of: sut, ["iPhone 15", "17.5"], extra: ["PREPARE_SIMULATOR_WAIT_SECONDS": value])
+
+            XCTAssertEqual(result.captured.status, 2, "'\(value)' is not a number of seconds")
+            XCTAssertEqual(result.kind, "usage", "'\(value)' is a mistake of the caller")
+            XCTAssertTrue(result.captured.standardError.contains("PREPARE_SIMULATOR_WAIT_SECONDS"),
+                "'\(value)': the variable is named: \(result.captured.standardError)")
+            let log = sut.fixture.directory.appendingPathComponent("xcrun.log")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: log.path), "'\(value)': simctl was not called")
+        }
+    }
+
     func test_withoutJson_theFailuresAreStatusTwoToo() throws {
         let sut = try makeSUT(bootStatus: 1)
 
@@ -134,7 +162,7 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
 
     private func makeSUT(
         supportedDeviceTypes: String = "{\"identifier\":\"com.apple.CoreSimulator.SimDeviceType.iPhone-15\"}",
-        devices: String? = nil, createStatus: Int = 0, bootStatus: Int = 0
+        devices: String? = nil, createStatus: Int = 0, bootStatus: Int = 0, listingStatus: Int = 0
     ) throws -> SUT {
         let devices = devices
             ?? "{\"name\":\"iPhone 15\",\"udid\":\"\(udid)\",\"isAvailable\":true}"
@@ -144,6 +172,7 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         // Imitates `xcrun simctl` as Xcode prints it: `simctl list -j` has the keys devicetypes, runtimes and devices,
         // and `simctl bootstatus <udid> -b` prints progress and exits 0 once the device is booted.
         try fixture.writeShim(named: "xcrun", body: """
+        echo "$*" >> '\(fixture.directory.appendingPathComponent("xcrun.log").path)'
         if [ "$1 $2" = "simctl list" ] && [ "$3" = "-j" ]; then
         cat <<'JSON'
         {"devicetypes":[{"name":"iPhone 15","identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-15"}],
@@ -153,7 +182,7 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         JSON
         exit 0
         fi
-        if [ "$1 $2" = "simctl list" ]; then echo "== listing for $3 =="; exit 0; fi
+        if [ "$1 $2" = "simctl list" ]; then echo "== listing for $3 =="; exit \(listingStatus); fi
         if [ "$1 $2" = "simctl create" ]; then echo "\(udid)"; exit \(createStatus); fi
         if [ "$1 $2" = "simctl bootstatus" ]; then echo "Device already booted." ; exit \(bootStatus); fi
         echo "unexpected xcrun call: $*" >&2; exit 64
