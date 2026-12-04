@@ -26,6 +26,11 @@ contract is a library product that other tools can link.
   documented shape for each command (see "Results of the commands" in `Documentation/CLI.md`).
 - The envelope has `"schema": 2` and a `tool` object (`name`, `version`) after `schema`; the order of the keys is fixed and
   tested. `devkit --version --json` and `devkit --help --json` use the same schema.
+- `prepare-simulator` ends 2 (kind `environment`) where it ended 1: no runtime after the wait, no such device type, a runtime
+  that does not support it, a failed step. A CI step that tested for status 1 of the script tests for 2. The wait for the
+  runtime can be shortened with `PREPARE_SIMULATOR_WAIT_SECONDS`.
+- `CatalogEntry.interpreter` is optional. A command that is not a script (a Swift command of a feature CLI) has no
+  interpreter, and the catalog leaves the key out of its entry instead of writing `null`. Every command of `devkit` has it.
 - The package has a library product `DevKitContract` (the envelope, the status and error kinds, the encoder, the exit
   contract and the catalog types). The dispatcher, the launcher and the lookup of the scripts are internal.
 
