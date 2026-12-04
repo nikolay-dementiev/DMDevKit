@@ -1,5 +1,4 @@
 import XCTest
-import Foundation
 import Markdown
 import DevKitContract
 import DevKitCore

@@ -1,6 +1,6 @@
 import XCTest
 import Foundation
-import DevKitCore
+import DevKitContract
 
 final class EnvelopeEncoderTests: XCTestCase {
     func test_keys_comeInTheOrderOfTheDesign() throws {

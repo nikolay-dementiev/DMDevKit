@@ -1,5 +1,5 @@
 import XCTest
-import DevKitCore
+import DevKitContract
 
 final class ExitContractTests: XCTestCase {
     func test_theStatusesOfTheContract_areZeroOneAndTwo() {
