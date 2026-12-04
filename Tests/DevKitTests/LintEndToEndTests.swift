@@ -60,25 +60,85 @@ final class LintEndToEndTests: XCTestCase {
             "the message names the folder")
     }
 
-    func test_includedFolderWithoutSwiftFiles_passesSwiftLintsOwnStatusThrough() throws {
+    func test_includedFolderWithoutSwiftFiles_isAFailureOfTheRunNotAFinding() throws {
         let sut = try makeSUT(files: [:])
 
         let result = try sut.run(["lint"])
 
-        XCTAssertEqual(result.status, 1, "SwiftLint's own status for 'No lintable files found'")
+        XCTAssertEqual(result.status, 2, "SwiftLint ends with 1 for 'No lintable files found', which is no finding: status 2")
         XCTAssertTrue(result.standardError.contains("No lintable files found"), "its message is shown: \(result.standardError)")
         XCTAssertEqual(result.standardOutput, "", "no summary on failure")
     }
 
-    func test_violation_failsWithTheToolsStatusAndShowsTheReportWithoutProgressLines() throws {
+    func test_violation_isAFindingAndShowsTheReportWithoutProgressLines() throws {
         let sut = try makeSUT(files: ["Sources/A.swift": "let maybe: Int? = 1\nlet forced = maybe!\n"])
 
         let result = try sut.run(["lint"])
 
-        XCTAssertEqual(result.status, 2, "--strict makes a violation fatal: SwiftLint's status 2 passes through")
+        XCTAssertEqual(result.status, 1,
+            "--strict makes a violation fatal: SwiftLint's status 2 is a finding, status 1 of devkit")
         XCTAssertTrue(result.standardError.contains("force_unwrapping"), "the report names the rule: \(result.standardError)")
         XCTAssertFalse(result.standardError.contains("Linting '"), "the per-file progress lines are filtered out")
         XCTAssertEqual(result.standardOutput, "", "no summary on failure")
+    }
+
+    func test_aConfigurationSwiftLintCannotRead_isAFailureOfTheRunNotAFinding() throws {
+        let sut = try makeSUT(
+            config: "swiftlint_version: \(RealSwiftLint.version)\nincluded:\n  - Sources\nthis is: [not valid yaml\n")
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 2, "SwiftLint aborts with 134 on a configuration it cannot read: a failure, status 2")
+        XCTAssertEqual(try errorKind(of: result), "environment",
+            "the kind says that the tool failed, not that the code has a finding")
+    }
+
+    func test_aDownloadThatFails_isAFailureOfTheRunWithStatusTwo() throws {
+        let sut = try makeSUT(seed: false)
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 2, "curl ends with 22 in this fixture: the run ends with 2, whatever the tool says")
+        XCTAssertEqual(try errorKind(of: result), "environment",
+            "a download that fails is the environment, not a status outside the contract")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sut.curlLog.path), "the download was tried")
+    }
+
+    func test_json_aCleanRun_hasTheFileCountAndNoViolation() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 0, "no violation: \(result.standardError)")
+        let object = try XCTUnwrap(try resultObject(of: result), "the result is there")
+        XCTAssertEqual(object["files"] as? Int, 1, "the files that were linted")
+        XCTAssertEqual((object["violations"] as? [Any])?.count, 0, "no violation, no row")
+        XCTAssertNil(object["analyzed"], "no analyzer, no key")
+    }
+
+    func test_json_aViolation_isARowAndStatusOne() throws {
+        let sut = try makeSUT(files: ["Sources/A.swift": "let maybe: Int? = 1\nlet forced = maybe!\n"])
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 1, "a violation is a finding")
+        let object = try XCTUnwrap(try resultObject(of: result), "the result is there on a finding")
+        let rows = try XCTUnwrap(object["violations"] as? [[String: Any]], "rows")
+        XCTAssertEqual(rows.count, 1, "one violation")
+        XCTAssertEqual(rows.first?["rule"] as? String, "force_unwrapping", "the rule")
+        XCTAssertEqual(rows.first?["line"] as? Int, 2, "the line")
+        XCTAssertEqual(object["files"] as? Int, 1, "the files that were linted")
+    }
+
+    func test_json_aReportThatCannotBeMapped_isStatusTwoOfKindEnvironment() throws {
+        let sut = try makeSUT(files: ["Sources/A.swift": "let maybe: Int? = 1\nlet forced = maybe!\n"], seed: false)
+        try sut.seedSwiftLintWhoseJsonReporterFails()
+
+        let result = try sut.run(["--json", "lint"])
+
+        XCTAssertEqual(result.status, 2, "the violation was found, but its rows could not be made: a failure, not a finding: " +
+            "\(result.standardError)")
+        XCTAssertEqual(try errorKind(of: result), "environment", "the report of SwiftLint is part of the environment")
     }
 
     func test_lint_cannotBeWeakenedByAnExportedShasum() throws {
@@ -119,12 +179,12 @@ final class LintEndToEndTests: XCTestCase {
             "the usage line is printed: \(result.standardError)")
     }
 
-    func test_analyzeWithAnUnreadableLog_passesSwiftLintsStatusThrough() throws {
+    func test_analyzeWithAnUnreadableLog_isAFailureOfTheRun() throws {
         let sut = try makeSUT()
 
         let result = try sut.run(["lint", "--analyze", "nolog.log"])
 
-        XCTAssertEqual(result.status, 1, "SwiftLint's own status")
+        XCTAssertEqual(result.status, 2, "SwiftLint ends with 1 for a log it cannot read, which is no finding")
         XCTAssertTrue(result.standardError.contains("Could not read compiler log"),
             "its message is shown: \(result.standardError)")
     }
@@ -185,11 +245,46 @@ final class LintEndToEndTests: XCTestCase {
         let resources: URL
         var curlLog: URL { fixture.directory.appendingPathComponent("curl.log") }
 
+        /// Puts a SwiftLint in place of the real one, as the helper would unpack it: it ends 3 for the run with the json
+        /// reporter and is the real tool for every other run. `shasum` is a shim that gives the checksum the helper expects.
+        func seedSwiftLintWhoseJsonReporterFails() throws {
+            let real = fixture.directory.appendingPathComponent("real", isDirectory: true)
+            try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+            let archive = try RealSwiftLint.archive().path
+            let unzip = try fixture.capture("/usr/bin/unzip", ["-q", "-o", archive, "swiftlint", "-d", real.path])
+            XCTAssertEqual(unzip.status, 0, "the real tool is unpacked: \(unzip.standardError)")
+            let staging = fixture.directory.appendingPathComponent("fake", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            let wrapper = staging.appendingPathComponent("swiftlint")
+            try "#!/bin/bash\ncase \" $* \" in *\" --reporter json \"*) exit 3 ;; esac\nexec '\(real.path)/swiftlint' \"$@\"\n"
+                .write(to: wrapper, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wrapper.path)
+            let folder = repository.appendingPathComponent(".build/tools/swiftlint-\(RealSwiftLint.version)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let archiveOfWrapper = folder.appendingPathComponent("portable_swiftlint.zip").path
+            let zip = try fixture.capture("/usr/bin/zip", ["-q", "-j", archiveOfWrapper, wrapper.path])
+            XCTAssertEqual(zip.status, 0, "the archive of the wrapper is made: \(zip.standardError)")
+            let checksum = "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0"
+            try fixture.writeShim(named: "shasum", body: "echo '\(checksum)  -'\n")
+        }
+
         func run(_ arguments: [String], adding: [String: String] = [:]) throws -> Captured {
             try fixture.writeShim(named: "curl", body: "echo \"$*\" >> '\(curlLog.path)'\nexit 22\n")
             return try fixture.capture(devkit.path, arguments, in: repository,
                 environment: fixture.shimmedEnvironment(adding: adding))
         }
+    }
+
+    private func resultObject(of result: Captured) throws -> [String: Any]? {
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        return object["result"] as? [String: Any]
+    }
+
+    private func errorKind(of result: Captured) throws -> String? {
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        return (object["error"] as? [String: Any])?["kind"] as? String
     }
 
     private func makeSUT(

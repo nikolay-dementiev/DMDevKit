@@ -9,8 +9,8 @@ public enum EnvelopeEncoder {
             "{\"kind\":\(string($0.kind.rawValue)),\"message\":\(string($0.message))}"
         } ?? "null"
         let fields = [
-            "\"schema\":1",
-            "\"devkit\":\(string(envelope.devkit))",
+            "\"schema\":\(schema)",
+            "\"tool\":\(tool(envelope.tool))",
             "\"command\":\(envelope.command.map(string) ?? "null")",
             "\"arguments\":[\(envelope.arguments.map(string).joined(separator: ","))]",
             "\"status\":\(string(envelope.status.rawValue))",
@@ -20,6 +20,14 @@ public enum EnvelopeEncoder {
             "\"error\":\(error)"
         ]
         return "{\(fields.joined(separator: ","))}"
+    }
+
+    /// The number of the schema of the documents that this encoder writes.
+    public static let schema = 2
+
+    /// The object that names the tool, in the order name, version.
+    public static func tool(_ identity: ToolIdentity) -> String {
+        "{\"name\":\(string(identity.name)),\"version\":\(string(identity.version))}"
     }
 
     private static let logger = Logger(subsystem: "DMDevKit", category: "envelope")

@@ -73,6 +73,33 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         XCTAssertFalse(result.standardOutput.contains("::warning::"), "no annotation outside GitHub Actions")
     }
 
+    func test_aHugeAddition_stillPassesWithTheReminderAndTheAnnotation() throws {
+        let sut = try makeSUT(release: Release(baselineNow: .hugeAddition))
+
+        let result = try sut.run(["1.1.0"], adding: ["GITHUB_ACTIONS": "true"])
+
+        XCTAssertEqual(result.status, 0, "lines that were only added pass: \(result.standardError)")
+        XCTAssertTrue(result.standardOutput.contains("lines were added to the interface since 1.0.0"),
+            "the reminder is printed however much was added: \(result.standardOutput.prefix(300))")
+        XCTAssertTrue(result.standardOutput.contains("::warning::check-release: lines were added to the interface"),
+            "the annotation too")
+    }
+
+    func test_anAddedDeclarationWithThePhraseOfTheDiagnostic_doesNotSkipTheDigester() throws {
+        let sut = try makeSUT(release: Release(baselineNow: .addedWithTheDiagnosticPhrase))
+        let marker = sut.repository.appendingPathComponent("digester-ran")
+        try sut.write("Scripts/check-api-digester.sh", "#!/bin/bash\ntouch \"\(marker.path)\"\nexit 0\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755],
+            ofItemAtPath: sut.repository.appendingPathComponent("Scripts/check-api-digester.sh").path)
+
+        let result = try sut.run(["1.1.0"])
+
+        XCTAssertEqual(result.status, 0, "an added line passes: \(result.standardError)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path),
+            "the previous release holds a baseline, so the digester runs: \(result.standardOutput)")
+        XCTAssertFalse(result.standardOutput.contains("the digester was not run"), "it does not say it was skipped")
+    }
+
     func test_anAddedLine_isAlsoAWarningAnnotationUnderGitHubActions() throws {
         let sut = try makeSUT(release: Release(baselineNow: .added))
 
@@ -226,6 +253,50 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         XCTAssertTrue(third.standardError.contains("devkit.conf"), "the file is named: \(third.standardError)")
     }
 
+    func test_json_aReleaseThatAgrees_hasTheVersionTheDateAndThePod() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.run(["--json", "1.1.0"], devkitArguments: true)
+
+        XCTAssertEqual(result.status, 0, "nothing is wrong: \(result.standardError)")
+        XCTAssertEqual(try resultObject(of: result), ["version": "1.1.0", "released": "2026-10-03", "pod": "1.1.0"],
+            "the version, the date of the heading and the frozen pod version")
+    }
+
+    func test_json_aRepositoryWithoutAPod_hasNoPodKey() throws {
+        let sut = try makeSUT(conf: Self.confWithoutPod)
+        try FileManager.default.removeItem(at: sut.repository.appendingPathComponent("Lib.podspec"))
+
+        let result = try sut.run(["--json", "1.1.0"], devkitArguments: true)
+
+        XCTAssertEqual(try resultObject(of: result), ["version": "1.1.0", "released": "2026-10-03"],
+            "no pod, so the key is not written")
+    }
+
+    func test_json_aReleaseThatFailsAfterTheComparison_hasNotTheResultOfCheckApi() throws {
+        let sut = try makeSUT(release: Release(baselineNow: .removed))
+
+        let result = try sut.run(["--json", "1.1.0"], devkitArguments: true)
+
+        XCTAssertEqual(result.status, 1, "a removed line needs a new major version")
+        XCTAssertNil(try resultObject(of: result), "the delta that check-api found is not the result of check-release")
+    }
+
+    func test_json_aReleaseThatFails_hasNoResult() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.run(["--json", "9.9.9"], devkitArguments: true)
+
+        XCTAssertNotEqual(result.status, 0, "the changelog has no 9.9.9")
+        XCTAssertNil(try resultObject(of: result), "the result is written on exit 0 only")
+    }
+
+    private func resultObject(of result: Captured) throws -> [String: String]? {
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        return object["result"] as? [String: String]
+    }
+
     // MARK: - A repository without a pod
 
     func test_aRepositoryDeclaredWithoutAPod_passesAndTheSummaryNamesNoPod() throws {
@@ -297,91 +368,6 @@ final class CheckReleaseEndToEndTests: XCTestCase {
             "the check-api of devkit saw the removed line, not the stub that says all is well: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("needs a new major version"),
             "the real comparison ran: \(result.standardError)")
-    }
-
-    // MARK: - SECURITY.md covers the release
-
-    func test_security_aRowForTheReleaseBesideTheOlderOne_passes() throws {
-        let sut = try makeSUT(release: Release(
-            version: "1.2.0", previous: "1.1.0", security: Self.securityTable("1.1.x | yes", "1.2.x | yes", "earlier | no")))
-
-        let result = try sut.run(["1.2.0"])
-
-        XCTAssertEqual(result.status, 0, "1.2.x is a supported row: \(result.standardError)")
-    }
-
-    func test_security_everyFormOfTheVersionCell_coversTheRelease() throws {
-        for cell in ["1.2.x", "1.2.*", "1.x", "1.*", "1.2.X"] {
-            let sut = try makeSUT(release: Release(
-                version: "1.2.0", previous: "1.1.0", security: Self.securityTable("\(cell) | Yes", "earlier | no")))
-
-            let result = try sut.run(["1.2.0"])
-
-            XCTAssertEqual(result.status, 0, "'\(cell)' covers 1.2.0: \(result.standardError)")
-        }
-    }
-
-    func test_security_aTableWithoutARowForTheRelease_isStatusOneNamingTheRowToAdd() throws {
-        let sut = try makeSUT(release: Release(
-            version: "1.2.0", previous: "1.1.0", security: Self.securityTable("1.1.x | yes", "earlier | no")))
-
-        let result = try sut.run(["1.2.0"])
-
-        XCTAssertEqual(result.status, 1, "1.1.x does not cover 1.2.0")
-        XCTAssertTrue(result.standardError.contains("SECURITY.md has no row for 1.2.x"),
-            "the problem names the line that is missing: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("| 1.2.x | yes |"), "and the row to add: \(result.standardError)")
-    }
-
-    func test_security_aRowForTheReleaseThatSaysNo_isStatusOne() throws {
-        let sut = try makeSUT(release: Release(
-            version: "1.2.0", previous: "1.1.0", security: Self.securityTable("1.2.x | no", "1.1.x | yes")))
-
-        let result = try sut.run(["1.2.0"])
-
-        XCTAssertEqual(result.status, 1, "a covering row that says no is not support")
-        XCTAssertTrue(result.standardError.contains("SECURITY.md lists 1.2.x as not supported"),
-            "the problem says so: \(result.standardError)")
-    }
-
-    func test_security_anOlderRowThatStillSaysYes_isNoProblem() throws {
-        let sut = try makeSUT(release: Release(
-            version: "1.2.0", previous: "1.1.0", security: Self.securityTable("1.2.x | yes", "1.0.x | yes")))
-
-        let result = try sut.run(["1.2.0"])
-
-        XCTAssertEqual(result.status, 0, "the rule is about the release being covered: \(result.standardError)")
-    }
-
-    func test_security_aFileWithoutATable_isStatusTwo() throws {
-        let sut = try makeSUT(release: Release(security: "# Security policy\n\nWrite to us about a vulnerability.\n"))
-
-        let result = try sut.run(["1.1.0"])
-
-        XCTAssertEqual(result.status, 2, "a file that cannot be read is never a pass")
-        XCTAssertTrue(result.standardError.contains("SECURITY.md has no supported-versions table that check-release can read"),
-            "the message says what is missing: \(result.standardError)")
-    }
-
-    func test_security_aTableOfOtherColumns_isStatusTwo() throws {
-        let sut = try makeSUT(release: Release(security: "| Name | Contact |\n|---|---|\n| a | b |\n"))
-
-        let result = try sut.run(["1.1.0"])
-
-        XCTAssertEqual(result.status, 2, "a table with no version and no yes/no cell is not the table that is read")
-    }
-
-    func test_security_aProblemIsListedWithTheOthers() throws {
-        let sut = try makeSUT(release: Release(
-            version: "1.2.0", previous: "1.1.0", podspec: "1.0.9", security: Self.securityTable("1.1.x | yes")))
-
-        let result = try sut.run(["1.2.0"])
-
-        XCTAssertEqual(result.status, 1, "two problems")
-        XCTAssertTrue(result.standardError.contains("the podspec names version '1.0.9'"),
-            "the podspec problem is reported: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("SECURITY.md has no row for 1.2.x"),
-            "and the SECURITY.md problem in the same run: \(result.standardError)")
     }
 
     // MARK: - The link lines of the changelog
@@ -465,9 +451,18 @@ final class CheckReleaseEndToEndTests: XCTestCase {
 
     enum Baseline {
         case keep, added, removed
+        /// More than a pipe buffer of added lines.
+        case hugeAddition
+        /// An added declaration that holds the words of the diagnostic for a release without a baseline.
+        case addedWithTheDiagnosticPhrase
 
         var text: String {
             switch self {
+            case .hugeAddition:
+                "public struct First {\n  public func keep()\n"
+                    + (0..<6000).map { "  public func more\(String(format: "%05d", $0))()\n" }.joined() + "}\n"
+            case .addedWithTheDiagnosticPhrase:
+                "public struct First {\n  public func keep()\n  public func more(_ text: String = \"holds no baseline\")\n}\n"
             case .keep: "public struct First {\n  public func keep()\n}\n"
             case .added: "public struct First {\n  public func keep()\n  public func more()\n}\n"
             case .removed: "public struct First {\n}\n"
@@ -510,9 +505,10 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         let devkit: URL
         let resources: URL
 
-        func run(_ arguments: [String], adding extra: [String: String] = [:]) throws -> Captured {
-            try fixture.capture(devkit.path, ["check-release"] + arguments, in: repository,
-                environment: fixture.shimmedEnvironment(adding: extra))
+        func run(_ arguments: [String], adding extra: [String: String] = [:], devkitArguments: Bool = false) throws -> Captured {
+            // With devkitArguments the first argument is an option of devkit, which goes before the command.
+            let all = devkitArguments ? [arguments[0], "check-release"] + arguments.dropFirst() : ["check-release"] + arguments
+            return try fixture.capture(devkit.path, all, in: repository, environment: fixture.shimmedEnvironment(adding: extra))
         }
 
         func write(_ path: String, _ text: String) throws {
@@ -534,7 +530,7 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         }
     }
 
-    private func makeSUT(conf: String? = CheckReleaseEndToEndTests.conf(), release: Release? = Release()) throws -> SUT {
+    func makeSUT(conf: String? = CheckReleaseEndToEndTests.conf(), release: Release? = Release()) throws -> SUT {
         let fixture = try EndToEndFixture()
         let directory = fixture.directory
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }

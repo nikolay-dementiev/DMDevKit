@@ -7,18 +7,12 @@ public enum EnvelopeStatus: String, Sendable, Equatable {
     /// A mistake of the call, or a command that could not run.
     case usage
 
-    /// The status of an exit. It depends on the command only where a command's exit does not mean what the others' do:
-    /// `check-api` ends with 3 or 4 for a baseline that lost a line or is missing, which a caller accepts until the exit
-    /// codes are normalized.
-    public init(exit: Int32, command: String?) {
-        if command == "check-api" && (exit == 3 || exit == 4) {
-            self = .ok
-            return
-        }
+    /// The status of an exit: 0 is `ok`, 2 is `usage`, anything else (a finding, or 128 + n for a signal) is `failure`.
+    public init(exit: Int32) {
         switch exit {
-        case 0:
+        case ExitContract.success:
             self = .ok
-        case 2, 64, 70:
+        case ExitContract.failure:
             self = .usage
         default:
             self = .failure
@@ -54,10 +48,24 @@ public struct EnvelopeError: Sendable, Equatable {
     }
 }
 
-/// The document that `--json` prints, schema 1.
+/// The name and the release of the tool that printed a document: `devkit`, or a feature CLI that shares the encoder.
+public struct ToolIdentity: Sendable, Equatable {
+    /// The name of the tool.
+    public let name: String
+    /// The release of the tool.
+    public let version: String
+
+    /// Creates the identity.
+    public init(name: String, version: String) {
+        self.name = name
+        self.version = version
+    }
+}
+
+/// The document that `--json` prints, schema 2.
 public struct Envelope: Sendable, Equatable {
-    /// The release of `devkit` that printed the document.
-    public let devkit: String
+    /// The tool that printed the document.
+    public let tool: ToolIdentity
     /// The name of the command, or nil when the call named none.
     public let command: String?
     /// The arguments of the command, as the script got them.
@@ -75,10 +83,10 @@ public struct Envelope: Sendable, Equatable {
 
     /// Creates the document.
     public init(
-        devkit: String, command: String?, arguments: [String], status: EnvelopeStatus, exit: Int32,
+        tool: ToolIdentity, command: String?, arguments: [String], status: EnvelopeStatus, exit: Int32,
         resultJSON: String?, text: String, error: EnvelopeError?
     ) {
-        self.devkit = devkit
+        self.tool = tool
         self.command = command
         self.arguments = arguments
         self.status = status

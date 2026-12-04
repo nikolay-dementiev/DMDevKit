@@ -66,8 +66,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
     func test_json_statusMatchesTheExit() throws {
         let table: [(exit: Int32, status: String)] = [
-            (0, "ok"), (1, "failure"), (2, "usage"), (3, "failure"), (4, "failure"), (64, "usage"), (70, "usage"),
-            (129, "failure"), (143, "failure")
+            (0, "ok"), (1, "failure"), (2, "usage"), (129, "failure"), (143, "failure"), (159, "failure")
         ]
 
         for row in table {
@@ -133,11 +132,49 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
         let status = sut.run(arguments: ["--json", "alpha"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure")
+        XCTAssertEqual(status, 2, "devkit's own failure")
         XCTAssertEqual(Set(doubles.files.removed), Set(doubles.files.made), "nothing is left behind")
         let error = try XCTUnwrap(try envelope(doubles)["error"] as? [String: Any], "an error in the envelope")
         XCTAssertEqual(error["kind"] as? String, "environment", "kind environment")
-        XCTAssertEqual(try envelope(doubles)["status"] as? String, "usage", "70 is usage")
+        XCTAssertEqual(try envelope(doubles)["status"] as? String, "usage", "2 is usage")
+    }
+
+    func test_json_aStatusOutsideTheContract_isExitTwoWithTheKindInternal() throws {
+        for code: Int32 in [3, 4, 64, 70, 128, 160, 255] {
+            let (sut, doubles) = makeSUT()
+            doubles.launcher.outcome = .exited(code)
+
+            let status = sut.run(arguments: ["--json", "alpha"])
+
+            XCTAssertEqual(status, 2, "status \(code): the script broke the contract and devkit ends with 2")
+            let error = try XCTUnwrap(try envelope(doubles)["error"] as? [String: Any], "status \(code): an error")
+            XCTAssertEqual(error["kind"] as? String, "internal", "status \(code): kind internal")
+            XCTAssertEqual(error["message"] as? String, "the script ended with status \(code)", "status \(code): named")
+            XCTAssertEqual(try envelope(doubles)["exit"] as? Int, 2, "status \(code): the document says 2")
+        }
+    }
+
+    func test_aStatusOutsideTheContract_withoutJson_isExitTwoAndOneLineOnStandardError() {
+        let (sut, doubles) = makeSUT()
+        doubles.launcher.outcome = .exited(70)
+
+        let status = sut.run(arguments: ["alpha"])
+
+        XCTAssertEqual(status, 2, "devkit ends with 2")
+        XCTAssertEqual(
+            doubles.output.standardError,
+            "devkit: the script ended with status 70, which the contract of 0, 1 and 2 does not have\n",
+            "one line that names the status")
+    }
+
+    func test_json_aSignalledChild_keepsItsStatus() throws {
+        let (sut, doubles) = makeSUT()
+        doubles.launcher.outcome = .signaled(15)
+
+        let status = sut.run(arguments: ["--json", "alpha"])
+
+        XCTAssertEqual(status, 143, "128 + the signal is not a break of the contract")
+        XCTAssertEqual((try envelope(doubles)["error"] as? [String: Any])?["kind"] as? String, "signal", "kind signal")
     }
 
     func test_json_outsideARepository_isAUsageEnvelope() throws {
@@ -146,7 +183,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
         let status = sut.run(arguments: ["--json", "alpha"])
 
-        XCTAssertEqual(status, 64, "EX_USAGE")
+        XCTAssertEqual(status, 2, "a mistake of the caller is 2")
         XCTAssertEqual((try envelope(doubles)["error"] as? [String: Any])?["kind"] as? String, "usage", "kind usage")
         XCTAssertEqual(doubles.output.standardError, "", "in JSON mode the error is in the document, not on standard error")
     }
@@ -157,7 +194,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
         let status = sut.run(arguments: ["--json", "alpha"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure")
+        XCTAssertEqual(status, 2, "devkit's own failure")
         XCTAssertEqual(doubles.launcher.plans.count, 0, "the script did not run")
         XCTAssertEqual((try envelope(doubles)["error"] as? [String: Any])?["kind"] as? String, "environment", "kind environment")
     }
@@ -168,7 +205,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
         let status = sut.run(arguments: ["--json", "alpha"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure")
+        XCTAssertEqual(status, 2, "devkit's own failure")
         XCTAssertEqual((try envelope(doubles)["error"] as? [String: Any])?["kind"] as? String, "environment", "kind environment")
     }
 
@@ -177,7 +214,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
         let status = sut.run(arguments: ["--json", "nope"])
 
-        XCTAssertEqual(status, 64, "an unknown command is a mistake of the caller")
+        XCTAssertEqual(status, 2, "an unknown command is a mistake of the caller")
         XCTAssertEqual(try envelope(doubles)["command"] as? String, "nope", "the word that was given")
         XCTAssertEqual(try envelope(doubles)["status"] as? String, "usage", "status usage")
         XCTAssertEqual(doubles.output.standardError, "", "nothing on standard error in JSON mode")
@@ -188,7 +225,7 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
         let status = sut.run(arguments: ["--json"])
 
-        XCTAssertEqual(status, 64, "a missing command")
+        XCTAssertEqual(status, 2, "a missing command")
         XCTAssertTrue(try envelope(doubles)["command"] is NSNull, "no command is null")
     }
 
@@ -197,8 +234,27 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
 
         let status = sut.run(arguments: ["--json", "--version"])
 
-        XCTAssertEqual(status, 64, "--version is read only as the first argument")
+        XCTAssertEqual(status, 2, "--version is read only as the first argument")
         XCTAssertEqual(try envelope(doubles)["command"] as? String, "--version", "it is an unknown command word")
+    }
+
+    func test_version_thenJson_isAnEnvelopeWithTheVersionAsTheResult() throws {
+        let (sut, doubles) = makeSUT()
+
+        let status = sut.run(arguments: ["--version", "--json"])
+
+        XCTAssertEqual(status, 0, "the version is not an error")
+        let object = try envelope(doubles)
+        XCTAssertTrue(object["command"] is NSNull, "no command ran")
+        XCTAssertEqual(object["arguments"] as? [String], [], "no arguments")
+        XCTAssertEqual(object["status"] as? String, "ok", "status ok")
+        XCTAssertEqual(object["exit"] as? Int, 0, "exit 0")
+        XCTAssertEqual((object["result"] as? [String: Any])?["version"] as? String, "0.1.2-test", "the version is the result")
+        XCTAssertEqual(object["text"] as? String, "0.1.2-test\n", "the text is what --version prints")
+        XCTAssertTrue(object["error"] is NSNull, "no error")
+        XCTAssertEqual((object["tool"] as? [String: Any])?["version"] as? String, "0.1.2-test",
+            "the tool is named in it as always")
+        XCTAssertEqual(doubles.launcher.plans.count, 0, "no script ran")
     }
 
     // MARK: - Helpers

@@ -159,12 +159,32 @@ final class CheckWrappersEndToEndTests: XCTestCase {
     }
 
     func test_aWrapperThatStaysInTheDirectoryItWasStartedIn_failsTheForwardingCheck() throws {
-        let sut = try makeSUT(overrides: ["lint.sh": mutant(of: "lint", replacing: "cd \"$ROOT\" || exit 70\n", with: "")])
+        let sut = try makeSUT(overrides: ["lint.sh": mutant(of: "lint", replacing: "cd \"$ROOT\" || exit 2\n", with: "")])
 
         let result = try sut.run(["check-wrappers"])
 
         assertOnlyLintFails(result, message: "lint.sh started in another directory: expected the call",
             alsoFiring: ["lint.sh started from its own folder with no argument"])
+    }
+
+    func test_aWrapperThatExitsWithAStatusOutsideTheContract_failsTheStatusCheck() throws {
+        let sut = try makeSUT(overrides: [
+            "lint.sh": mutant(of: "lint", replacing: "cd \"$ROOT\" || exit 2\n", with: "cd \"$ROOT\" || exit 70\n")
+        ])
+
+        let result = try sut.run(["check-wrappers"])
+
+        assertOnlyLintFails(result, message: "lint.sh ends with status 70 of its own: a wrapper ends with 0, 1 or 2")
+    }
+
+    func test_aWrapperThatExitsWithOne_passesTheStatusCheck() throws {
+        let sut = try makeSUT(overrides: [
+            "lint.sh": mutant(of: "lint", replacing: "cd \"$ROOT\" || exit 2\n", with: "cd \"$ROOT\" || exit 1\n")
+        ])
+
+        let result = try sut.run(["check-wrappers"])
+
+        XCTAssertEqual(result.status, 0, "1 is inside the contract: \(result.standardError)")
     }
 
     func test_aWrapperThatNamesAnotherCommand_failsTheForwardingCheck() throws {
@@ -470,7 +490,7 @@ final class CheckWrappersEndToEndTests: XCTestCase {
         # because devkit takes the repository from the working directory.
 
         ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-        cd "$ROOT" || exit 70
+        cd "$ROOT" || exit 2
         exec swift run --quiet --package-path Tools devkit \(stem) "$@"
 
         """

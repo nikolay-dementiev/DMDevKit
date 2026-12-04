@@ -95,7 +95,9 @@ final class SwiftLintHelperEndToEndTests: XCTestCase {
         let result = try sut.fixture.capture("/bin/bash", [script.path, RealSwiftLint.version], in: sut.repository,
             environment: environment)
 
-        XCTAssertNotEqual(result.status, 2, "positive control: with the line removed the fake shasum passes the check")
+        XCTAssertFalse(result.standardError.contains("It was removed"),
+            "positive control: with the line removed the fake shasum passes the check, so the archive is not refused: " +
+            "\(result.standardError)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: sut.unzipLog.path),
             "positive control: the tampered archive reached the unpack")
     }
@@ -126,6 +128,18 @@ final class SwiftLintHelperEndToEndTests: XCTestCase {
             "the release of that version: \(call)"
         )
         XCTAssertTrue(call.contains("--proto =https"), "https only: \(call)")
+    }
+
+    func test_fetch_aDownloadThatFails_isStatusTwoWithTheKindEnvironment() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.run(["--json", "swiftlint-fetch", RealSwiftLint.version])
+
+        XCTAssertEqual(result.status, 2, "curl ends with 22 in this fixture: the run ends with 2")
+        let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+        XCTAssertEqual((object["error"] as? [String: Any])?["kind"] as? String, "environment",
+            "a download that fails is the environment, not a status outside the contract")
     }
 
     func test_fetch_needsExactlyOneVersion() throws {

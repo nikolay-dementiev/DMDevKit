@@ -18,23 +18,46 @@
 # type. The device is booted, and the script waits until the boot completes. A job passes the
 # udid to xcodebuild as id=<udid>, never a name and an OS: a hosted image can list a runtime
 # with no device in it, and a destination that names a missing device fails before the build
-# (exit 70).
+# (xcodebuild ends with status 70).
 #
 # Standard output is the udid and nothing else. Standard error carries the progress, the runtime
 # used and whether the device was created.
 #
-# Exit codes: 0 the simulator is booted. 1 no available runtime of that platform and version is
+# Exit codes: 0 the simulator is booted. 2 no available runtime of that platform and version is
 # listed within five minutes, the device type does not exist or the runtime does not support it,
-# or a step on the device failed. 2 wrong usage.
+# a step on the device failed, or the usage is wrong; under `devkit --json` the kind of the error
+# is environment for the first four and usage for the last. The script never ends 1: it checks
+# nothing, so it has no finding.
 
 set -euo pipefail
 
-readonly WAIT_SECONDS=300
+# Under `devkit --json` the result is {"udid": ...}; run on its own, the script does not need devkit.
+if [ -n "${DEVKIT_RESULT:-}" ]; then
+    # shellcheck source=SCRIPTDIR/lib/devkit-result.sh
+    . "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
+fi
+
+# The wait for the runtime can be shortened by the caller that tests the script. It is whole seconds.
+readonly WAIT_SECONDS="${PREPARE_SIMULATOR_WAIT_SECONDS:-300}"
+case "$WAIT_SECONDS" in
+    '' | *[!0123456789]*)
+        echo "prepare-simulator: PREPARE_SIMULATOR_WAIT_SECONDS is $WAIT_SECONDS, which is not a whole number of seconds" >&2
+        exit 2
+        ;;
+esac
 readonly POLL_SECONDS=10
+
+# What the job asked for is not on the image, or a step on the device failed: a failure, not a finding of a check.
+environment_failure() {
+    if [ -n "${DEVKIT_RESULT:-}" ]; then
+        devkit_result_error environment "$1"
+    fi
+    exit 2
+}
 
 fail() {
     echo "prepare-simulator: $*" >&2
-    exit 1
+    environment_failure "$*"
 }
 
 # A version is digits and dots: it starts and ends with a digit and has no doubled dot. A case
@@ -108,8 +131,8 @@ while :; do
     fi
     if [ $((SECONDS - started)) -ge "$WAIT_SECONDS" ]; then
         echo "prepare-simulator: no available $PLATFORM $VERSION runtime after $WAIT_SECONDS seconds. The runtimes are:" >&2
-        xcrun simctl list runtimes >&2
-        exit 1
+        xcrun simctl list runtimes >&2 || true
+        environment_failure "no available $PLATFORM $VERSION runtime after $WAIT_SECONDS seconds"
     fi
     sleep "$POLL_SECONDS"
 done
@@ -118,13 +141,13 @@ case "$status" in
     0) ;;
     4)
         echo "prepare-simulator: there is no device type named $DEVICE_NAME. The device types are:" >&2
-        xcrun simctl list devicetypes >&2
-        exit 1
+        xcrun simctl list devicetypes >&2 || true
+        environment_failure "there is no device type named $DEVICE_NAME"
         ;;
     5)
         echo "prepare-simulator: $DEVICE_NAME is not supported by the $PLATFORM $VERSION runtime. The runtimes are:" >&2
-        xcrun simctl list runtimes >&2
-        exit 1
+        xcrun simctl list runtimes >&2 || true
+        environment_failure "$DEVICE_NAME is not supported by the $PLATFORM $VERSION runtime"
         ;;
     *)
         fail "could not read the simulator list (exit $status)"
@@ -143,3 +166,6 @@ else
 fi
 xcrun simctl bootstatus "$UDID" -b >&2 || fail "$DEVICE_NAME ($UDID) did not finish booting"
 printf '%s\n' "$UDID"
+if [ -n "${DEVKIT_RESULT:-}" ]; then
+    devkit_result_write --string udid "$UDID"
+fi

@@ -50,7 +50,7 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
     }
 
     func test_exitStatus_isTheChildsExitCode() {
-        for code: Int32 in [0, 1, 2, 7] {
+        for code: Int32 in [0, 1, 2, 130] {
             let (sut, doubles) = makeSUT()
             doubles.launcher.result = LaunchResult(outcome: .exited(code), forwardedSignal: nil)
 
@@ -77,7 +77,7 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha"])
 
-        XCTAssertEqual(status, 70, "a broken installation is EX_SOFTWARE, not a status of a script")
+        XCTAssertEqual(status, 2, "a broken installation is 2, kind environment")
         XCTAssertTrue(
             doubles.output.standardError.contains("the resource folder /resources is missing"),
             "the message names the folder"
@@ -91,7 +91,7 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha"])
 
-        XCTAssertEqual(status, 64, "a working directory outside a repository is a mistake of the caller (EX_USAGE)")
+        XCTAssertEqual(status, 2, "a working directory outside a repository is a mistake of the caller (2, kind usage)")
         XCTAssertTrue(doubles.output.standardError.contains("/repo/sub is not inside a git repository"),
             "the message names the directory")
         XCTAssertTrue(doubles.launcher.plans.isEmpty, "nothing was started")
@@ -104,7 +104,7 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha"])
 
-        XCTAssertEqual(status, 64, "the status is the one of a lookup that failed")
+        XCTAssertEqual(status, 2, "the status is the one of a lookup that failed")
         let said = "(git said: fatal: detected dubious ownership)"
         XCTAssertTrue(doubles.output.standardError.contains("/repo/sub is not inside a git repository \(said)"),
             "the message carries git's line: \(doubles.output.standardError)")
@@ -116,7 +116,7 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha"])
 
-        XCTAssertEqual(status, 70, "a script that could not start is EX_SOFTWARE")
+        XCTAssertEqual(status, 2, "a script that could not start is 2, kind environment")
         XCTAssertTrue(doubles.output.standardError.contains("cannot start /bin/bash: no such file"),
             "the message names the executable and the reason")
     }
@@ -128,7 +128,7 @@ final class CommandLineRunnerLaunchTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha"])
 
-        XCTAssertEqual(status, 70, "an error devkit does not know is EX_SOFTWARE")
+        XCTAssertEqual(status, 2, "an error devkit does not know is 2, kind internal")
         XCTAssertTrue(doubles.launcher.plans.isEmpty, "nothing was started")
     }
 

@@ -3,29 +3,13 @@ import Foundation
 import DevKitCore
 
 final class EnvelopeStatusTests: XCTestCase {
-    private struct Row {
-        let command: String?
-        let exit: Int32
-        let status: EnvelopeStatus
-
-        init(_ command: String?, _ exit: Int32, _ status: EnvelopeStatus) {
-            self.command = command
-            self.exit = exit
-            self.status = status
-        }
-    }
-
-    func test_status_isAFunctionOfTheCommandAndTheExit() {
-        let table: [Row] = [
-            Row("lint", 0, .ok), Row("lint", 1, .failure), Row("lint", 2, .usage),
-            Row("check-api", 3, .ok), Row("check-api", 4, .ok), Row("check-api", 1, .failure), Row("check-api", 2, .usage),
-            Row("lint", 3, .failure), Row("lint", 4, .failure), Row("ci-changes", 3, .failure),
-            Row(nil, 64, .usage), Row("lint", 70, .usage), Row("lint", 129, .failure), Row("lint", 143, .failure)
+    func test_status_isAFunctionOfTheExit() {
+        let table: [(exit: Int32, status: EnvelopeStatus)] = [
+            (0, .ok), (1, .failure), (2, .usage), (3, .failure), (4, .failure), (129, .failure), (143, .failure)
         ]
 
         for row in table {
-            XCTAssertEqual(EnvelopeStatus(exit: row.exit, command: row.command), row.status,
-                "\(row.command ?? "no command") exit \(row.exit) is \(row.status.rawValue)")
+            XCTAssertEqual(EnvelopeStatus(exit: row.exit), row.status, "exit \(row.exit) is \(row.status.rawValue)")
         }
     }
 }
@@ -45,12 +29,9 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     func test_aFindingIsNotAnError() {
         let one = make(exit: 1, output: "found\n")
-        let three = make(command: "check-api", exit: 3, output: "")
 
         XCTAssertEqual(one.status, .failure, "exit 1 is a failure")
         XCTAssertNil(one.error, "a finding is the result of the command, not a fault of the call")
-        XCTAssertEqual(three.status, .ok, "check-api 3 is ok until phase 4")
-        XCTAssertNil(three.error, "and has no error")
     }
 
     func test_aResultObject_isEmbeddedAsTheScriptWroteIt() {
@@ -127,12 +108,17 @@ final class EnvelopeFactoryTests: XCTestCase {
         XCTAssertEqual(envelope.error?.message, "the command ended with 2; see standard error", "and it points at standard error")
     }
 
-    func test_aScriptThatEndedWithSeventy_isUsageWithTheKindEnvironment() {
-        let envelope = make(exit: 70)
+    func test_aStatusOutsideTheContract_isExitTwoWithTheKindInternalAndTheStatusInTheMessage() {
+        let envelope = EnvelopeFactory.make(
+            tool: Self.tool, command: "lint", arguments: [], exit: 2,
+            output: Data("text\n".utf8), result: Data("{\"a\":1}".utf8), outsideContract: 70)
 
-        XCTAssertEqual(envelope.status, .usage, "70 is usage")
-        XCTAssertEqual(envelope.error?.kind, .environment, "the machine lacks something, not a mistake of the call")
-        XCTAssertEqual(envelope.error?.message, "the command ended with 70; see standard error", "it points at standard error")
+        XCTAssertEqual(envelope.exit, 2, "the contract has no 70")
+        XCTAssertEqual(envelope.status, .usage, "exit 2 is usage")
+        XCTAssertEqual(envelope.error, EnvelopeError(kind: .internal, message: "the script ended with status 70"),
+            "the status that the script gave is named")
+        XCTAssertNil(envelope.resultJSON, "the result of a script that broke the contract is not trusted")
+        XCTAssertEqual(envelope.text, "text\n", "the text is kept")
     }
 
     func test_aSignal_isFailureWithKindSignal() {
@@ -144,21 +130,21 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     func test_devkitsOwnFailure_hasItsKindAndTheStatusOfItsExit() {
         let usage = EnvelopeFactory.failure(
-            version: "9.9.9", command: "nope", arguments: [], exit: 64, kind: .usage, message: "unknown command")
+            tool: Self.tool, command: "nope", arguments: [], exit: 2, kind: .usage, message: "unknown command")
         let software = EnvelopeFactory.failure(
-            version: "9.9.9", command: "lint", arguments: [], exit: 70, kind: .environment, message: "no git")
+            tool: Self.tool, command: "lint", arguments: [], exit: 2, kind: .environment, message: "no git")
 
-        XCTAssertEqual(usage.status, .usage, "64 is usage")
+        XCTAssertEqual(usage.status, .usage, "2 is usage")
         XCTAssertEqual(usage.error, EnvelopeError(kind: .usage, message: "unknown command"), "kind and message as given")
-        XCTAssertEqual(software.status, .usage, "70 is usage with kind environment")
+        XCTAssertEqual(software.status, .usage, "2 is usage, here with kind environment")
         XCTAssertEqual(software.error?.kind, .environment, "kind environment")
         XCTAssertEqual(software.text, "", "nothing ran, so no text")
     }
 
     func test_text_hasNoColourAndNoBrokenBytes() {
-        let coloured = EnvelopeFactory.make(version: "9.9.9", command: "lint", arguments: [], exit: 0,
+        let coloured = EnvelopeFactory.make(tool: Self.tool, command: "lint", arguments: [], exit: 0,
             output: Data("\u{1B}[31mred\u{1B}[0m \u{1B}[1;32mgreen\u{1B}[0m\n".utf8), result: nil)
-        let broken = EnvelopeFactory.make(version: "9.9.9", command: "lint", arguments: [], exit: 0,
+        let broken = EnvelopeFactory.make(tool: Self.tool, command: "lint", arguments: [], exit: 0,
             output: Data([0x61, 0xFF, 0x62]), result: nil)
 
         XCTAssertEqual(coloured.text, "red green\n", "colour sequences are removed in JSON mode")
@@ -167,8 +153,10 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private static let tool = ToolIdentity(name: "devkit", version: "9.9.9")
+
     private func make(command: String = "lint", exit: Int32, output: String = "", result: String? = nil) -> Envelope {
-        EnvelopeFactory.make(version: "9.9.9", command: command, arguments: ["--analyze", "x.log"], exit: exit,
+        EnvelopeFactory.make(tool: Self.tool, command: command, arguments: ["--analyze", "x.log"], exit: exit,
             output: Data(output.utf8), result: result.map { Data($0.utf8) })
     }
 }

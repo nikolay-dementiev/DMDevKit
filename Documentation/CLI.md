@@ -9,7 +9,7 @@ swift run --package-path Tools devkit --help
 
 - The usage lines below leave out `swift run --package-path Tools`.
 - `devkit --help` lists the commands and `devkit --version` prints the release.
-- When no script ran, the status is 64 for a mistake of the caller and 70 for a failure of `devkit` itself; see [Exit statuses](#exit-statuses). Every other status is the script's own.
+- `devkit` ends with 0, 1 or 2, or 128 + n for a signal; see [Exit statuses](#exit-statuses). A status of a script outside that set is turned into 2 with the error kind `internal`.
 - Settings come from `devkit.conf` at the repository root (schema version 1). A name that the schema of the pinned
   release does not have is status 2, and so is a line that starts with a name and has a space or a tab before its `=`, or
   after it with a value behind.
@@ -27,8 +27,8 @@ A job without Swift, such as a filter job on Linux, runs a command from a checko
 It sets what `devkit` sets for the repository of the current folder and starts the script with `/bin/bash`, so the
 arguments, the streams and the exit status are the script's own. Only a command whose script is Bash runs this way. It
 needs Bash, git, the usual tools of the system (such as `awk` and `env`) and what the command itself needs;
-`ci-changes` also uses `grep` and `sed`, and the object of its result needs `iconv`. Exit statuses: those of the script; 64 no
-command, an unknown one, one that needs `devkit`, or a folder outside a git repository; 70 the command cannot be
+`ci-changes` also uses `grep` and `sed`, and the object of its result needs `iconv`. Exit statuses: those of the script; 2 no
+command, an unknown one, one that needs `devkit`, a folder outside a git repository, or a command that cannot be
 started.
 
 ## JSON output and help
@@ -42,7 +42,8 @@ devkit [--json] [--help] <command> [--json] [--help] [--] [<argument>...]
 
 - `--` ends the options and is consumed, also before the command. A `--json` or `--help` behind it, or behind the first
   argument of the command, is the command's own: `devkit ci-changes -- --json ...` hands `--json` to the script.
-- `--version` is only the first argument. `devkit --json --version` is an unknown command, status 64.
+- `--version` is only the first argument. `devkit --version --json` prints the version as an envelope whose `result` is
+  `{"version": ...}`. `devkit --json --version` is an unknown command, status 2.
 - `devkit <command> --help` prints the header of the script of the command, the comment block at its top with the comment
   marks taken off, and exits 0. `devkit --help <command>` does the same. No script runs.
 - `devkit --help` lists the commands. `devkit --help --json` prints the catalog; `devkit <command> --help --json` is an
@@ -54,13 +55,13 @@ devkit [--json] [--help] <command> [--json] [--help] [--] [<argument>...]
 one line, the envelope, in place of that output:
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-api","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-api: the public interface matches the baseline.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-api","arguments":[],"status":"ok","exit":0,"result":{"delta":"none"},"text":"check-api: the public interface matches the baseline.\n","error":null}
 ```
 
 | Key | Meaning |
 |---|---|
-| `schema` | 1 |
-| `devkit` | the release of `devkit` |
+| `schema` | 2 |
+| `tool` | `{"name": "devkit", "version": ...}`: the name of the tool and its release |
 | `command` | the name of the command, or null when there was none |
 | `arguments` | the arguments after the command, with `--` consumed |
 | `status` | `ok`, `failure` or `usage`, by the table below |
@@ -78,21 +79,20 @@ Standard error and standard input are the script's own, so a person sees the log
 |---|---|---|
 | 0 | `ok` | null |
 | 1 | `failure` | null |
-| 3 or 4 of `check-api --since` | `ok` | null (these are findings of a comparison, not faults) |
 | 2 | `usage` | what the script says in `devkit_error` (below), else kind `usage` and a message that points at standard error |
-| 64 | `usage` | kind `usage` |
-| 70 | `usage` | kind `environment` |
+| any other status of the script, except 129 to 159 | `usage` | kind `internal`, "the script ended with status N", exit 2, `result` null |
 | 128 + n | `failure` | kind `signal`, "ended by signal n" |
 
 A result file that does not hold one JSON object is kind `internal` and exit 2. A result file that `devkit` cannot read after
-the run (a script that removed it) is another case: exit 70, kind `environment`, and the text of the script is not
+the run (a script that removed it) is another case: exit 2, kind `environment`, and the text of the script is not
 in the envelope.
 
 ### The catalog
 
-`devkit --help --json` prints `{"schema":1,"devkit":..,"exits":{..},"commands":[..]}`. `exits` maps each status a caller
+`devkit --help --json` prints `{"schema":2,"tool":{..},"exits":{..},"commands":[..]}`. `exits` maps each status a caller
 can meet to its meaning. Each command has `name`, `summary`, `interpreter` (`bash` or `python`) and `help`, the header
-that `devkit <command> --help` prints. The list is in the order of the table behind `devkit --help`.
+that `devkit <command> --help` prints. The key `interpreter` is left out (it is never `null`) for a command that is not a
+script, such as a Swift command of a feature CLI that builds its catalog with `DevKitContract`; every command of `devkit` has it. The list is in the order of the table behind `devkit --help`.
 
 ### For script authors: DEVKIT_RESULT
 
@@ -121,15 +121,37 @@ devkit_result_error environment "the build compiled nothing"
 - `run.sh` and `devkit` without `--json` take `DEVKIT_RESULT` out of the environment of the script, so a variable left
   behind by the caller is never written to.
 
+### Results of the commands
+
+Under `--json` these commands put an object in `result`; without it they print what they printed before. The keys of every
+object are camelCase (`expectedFailures`), which is the one spelling rule of the results, and they are frozen with the
+release: a key is never renamed or removed within a major version. A key that is not in the table is not written.
+
+| Command | Keys | When |
+|---|---|---|
+| `lint` | `files` (int, the files linted), `analyzed` (int, only with `--analyze`), `violations` (rows, below) | exit 0, with no row, and exit 1 |
+| `count-tests` | `label` (string), `expected` (int, the test methods in the sources), `total`, `passed`, `failed`, `skipped`, `expectedFailures` (int, 0 when the bundle has none) | exit 0 and exit 1 |
+| `check-api` | `delta` (`none`, `added` or `removed`; `removed` also means changed) | compare and `--since`; compare ends 1 for anything but `none`, `--since` ends 0 for `added` |
+| `check-api --since` | `baseline` (`missing`, when the ref holds no baseline; there is no `delta` then) | exit 0 |
+| `check-api --update` | `updated` (true) | exit 0 |
+| `prepare-simulator` | `udid` (string) | exit 0 |
+| `check-release` | `version`, `released` (`YYYY-MM-DD`), `pod` (the frozen pod version, not written when the library has no pod) | exit 0 only |
+
+A row of `lint.violations` has `file` (string), `line` (int), `column` (int, or null when SwiftLint gives none), `severity`
+(`error` or `warning`), `rule` (the identifier of the rule) and `message`. The rows follow SwiftLint's json reporter through
+a mapping inside devkit, so a release of SwiftLint cannot change a key.
+
 ## Exit statuses
 
 | Status | Meaning |
 |---|---|
 | 0 | The script succeeded, or `--help` or `--version` ran. |
-| the script's own | Any status the script exits with. The libraries' scripts use 1 for findings and 2 for usage and configuration errors, so `devkit` leaves both to them. |
+| 1 | A finding: a check ran and found something. The script's own status. |
+| 2 | A failure: a mistake of the caller, a configuration or environment problem, or an internal error; the kind is in `error.kind` of the envelope. This is also what `devkit` itself ends with when no script ran: no command, an unknown command, a working directory in which git cannot find the repository (the message quotes the first line git wrote, such as a refusal over the ownership of the folder), a missing folder with the scripts, or git or the interpreter that cannot start. |
 | 128 + n | A signal ended the script, or `devkit` forwarded the signal n (SIGINT is 130, SIGTERM is 143). |
-| 64 | A mistake of the caller, and no script ran: no command, an unknown command, or a working directory in which git cannot find the repository (the message quotes the first line git wrote, such as a refusal over the ownership of the folder). |
-| 70 | `devkit` itself failed, and no script ran: the folder with the scripts is missing, git or the interpreter cannot start, or any other error of `devkit`. |
+
+Any other status of a script (3 to 128, and 160 to 255) is not part of the contract. `devkit` ends with 2 and the kind
+`internal`, and says "the script ended with status N".
 
 ## Commands
 
@@ -171,14 +193,16 @@ name on that runtime is used; when the image has none, the script creates it fro
 type. The device is booted, and the script waits until the boot completes. A job passes the
 udid to xcodebuild as id=\<udid\>, never a name and an OS: a hosted image can list a runtime
 with no device in it, and a destination that names a missing device fails before the build
-(exit 70).
+(xcodebuild ends with status 70).
 
 Standard output is the udid and nothing else. Standard error carries the progress, the runtime
 used and whether the device was created.
 
-Exit codes: 0 the simulator is booted. 1 no available runtime of that platform and version is
+Exit codes: 0 the simulator is booted. 2 no available runtime of that platform and version is
 listed within five minutes, the device type does not exist or the runtime does not support it,
-or a step on the device failed. 2 wrong usage.
+a step on the device failed, or the usage is wrong; under `devkit --json` the kind of the error
+is environment for the first four and usage for the last. The script never ends 1: it checks
+nothing, so it has no finding.
 
 ### check-api
 
@@ -189,6 +213,8 @@ devkit check-api               compare, exit 1 on any difference
 devkit check-api --update      rewrite the baseline from the current sources
 devkit check-api --since <ref> print the lines the baseline lost, changed or gained since
                                a git ref, such as a release tag, without a compiler
+devkit check-api --since <ref> --summary
+                               the same as Markdown for a job summary; exit 0 for any delta
 devkit check-api --self-test   run the normalisation on the cases in the Fixtures/API/normalizer
                                folder of DMDevKit, no compiler needed
 ```
@@ -227,9 +253,11 @@ devkit check-api --since 1.1.0
 ```
 
 Exit codes: 0 the same interface, 1 a different interface, 2 the check could not run.
-With --since: 0 the same, 1 a line was removed or changed, 2 the comparison could not run (no
-such ref, no baseline in the working tree), 3 lines were only added, 4 the ref holds no
-baseline: its interface was not recorded.
+With --since: 0 the same, or lines were only added, or the ref holds no baseline; 1 a line was
+removed or changed; 2 the comparison could not run (no such ref, no baseline in the working
+tree). Under --json the result says which of the 0 cases it was: "delta" is "none", "added" or
+"removed", and "baseline" is "missing" when the ref holds none (the interface was not recorded,
+and there is no delta then).
 
 ### export-coverage
 
@@ -271,6 +299,10 @@ xcresulttool and must hold exactly that many tests, all passed, none failed, non
 that lost a test class, or has a test that skips itself, passes the build and the coverage floor
 too. Nothing is expected to skip by design here: a job whose tests may skip on some device keeps
 its own reader, which names the tests that may.
+
+A test that meets its XCTExpectFailure is an expected failure to xcresulttool, not a pass. It counts
+as passed here, and the output names how many there were. A test whose expectation is not met is a
+failed test.
 
 --label names the count in every message, such as the platform of the run.
 
@@ -395,7 +427,7 @@ Each wrapper, copied into a scratch repository that has a Tools/ folder, is chec
    arguments reach it as they were given: plain, with a space, with a newline, empty, a star, a
    dash, with quotes.
 2. Started with no argument and from its own folder, it passes none, and finds the root.
-3. The status of the shim is the status of the script: 0, 1, 2, 64, 70 and 130.
+3. The status of the shim is the status of the script: 0, 1, 2 and 130.
 4. Standard output and standard error are the shim's, byte for byte, with nothing added, whatever
    the status. The script that prints a simulator's UDID depends on this.
 5. The script ends in an exec: the process that was started is the process of the shim, so a
@@ -409,6 +441,8 @@ Each wrapper, copied into a scratch repository that has a Tools/ folder, is chec
    not, so running the wrapper alone would pass a #!/bin/sh wrapper that breaks on a Linux runner.
    \#!/usr/bin/env bash is
    refused too: a wrapper must not depend on the bash that the PATH of the caller finds.
+9. No line of the wrapper that is not a comment ends with `exit N` for an N other than 0, 1 or 2: the contract of
+   devkit has no other status, and the 70 that the wrappers used for a cd that failed is 2 now.
 
 All of it is checked in a scratch repository whose path holds a space, so that a wrapper which
 does not quote the root it changes to, or the path of its own folder, fails.
@@ -503,8 +537,8 @@ devkit check-lint-contract
 ```
 
 Exit codes: 0 every rule fires where expected and nowhere else, 1 a line differs, 2 the check
-could not be made. A tool that fails by itself, such as the fetch of SwiftLint or python3, can
-end the script with its own status.
+could not be made. The fetch of SwiftLint ends 2 when it fails, and the script ends with that status; a tool
+that fails by itself with any other status, such as python3, is reported by devkit as 2 with the kind internal.
 
 ### lint
 
@@ -529,9 +563,10 @@ Example:
 devkit lint
 ```
 
-Exit codes: 0 no violation; the status of SwiftLint when it reports one; 2 wrong usage, a version that is not in the
-checksum table of DMDevKit, an included folder that does not exist, or no file linted or analyzed. A download or an
-unpack that fails ends the run with its own status.
+Exit codes: 0 no violation; 1 a violation, which SwiftLint reports with its status 2; 2 anything else: wrong usage, a
+version that is not in the checksum table of DMDevKit, an included folder that does not exist, no file linted or
+analyzed, a download or an unpack that fails, or SwiftLint itself failing (status 1 for a path or a log it cannot use,
+134 when it aborts on a configuration it cannot read). The kind of the error is environment for the last three.
 
 ### swiftlint-fetch
 
@@ -550,8 +585,8 @@ devkit swiftlint-fetch 0.65.1
 ```
 
 The archive is checked against the checksum table of DMDevKit before it is unpacked. A version that is not
-in the table is status 2. Exit codes: 0 the tool is there, 2 wrong usage or a version without a checksum;
-a failing download or unpack ends the script with its own status.
+in the table is status 2. Exit codes: 0 the tool is there, 2 wrong usage, a version without a checksum, or a
+download or an unpack that fails (the kind of the error is environment for the last two).
 
 ### ci-changes
 

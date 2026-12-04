@@ -45,7 +45,7 @@ swift run --package-path Tools devkit --json prepare-simulator "iPhone 17" 26.5
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"prepare-simulator","arguments":["iPhone 17","26.5"],"status":"ok","exit":0,"result":null,"text":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"prepare-simulator","arguments":["iPhone 17","26.5"],"status":"ok","exit":0,"result":{"udid":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60"},"text":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n","error":null}
 ```
 
 </details>
@@ -59,7 +59,7 @@ swift run --package-path Tools devkit --json lint
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"lint","arguments":[],"status":"ok","exit":0,"result":null,"text":"lint: no violations (SwiftLint 0.65.1) in 87 files.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"lint","arguments":[],"status":"ok","exit":0,"result":{"files":88,"violations":[]},"text":"lint: no violations (SwiftLint 0.65.1) in 88 files.\n","error":null}
 ```
 
 </details>
@@ -73,7 +73,7 @@ swift run --package-path Tools devkit --json check-lint-contract
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-lint-contract","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-lint-contract: the 12 rules fire on 31 expected lines of 12 fixtures and on no other line.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-lint-contract","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-lint-contract: the 12 rules fire on 31 expected lines of 12 fixtures and on no other line.\n","error":null}
 ```
 
 </details>
@@ -87,7 +87,7 @@ swift run --package-path Tools devkit --json check-lint-tool
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-lint-tool","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-lint-tool: ok   the tool stays whole while another run unpacks\ncheck-lint-tool: ok   the new tool replaces the old one by a rename\ncheck-lint-tool: ok   two first-time runs at once both succeed\ncheck-lint-tool: ok   a wrong checksum is removed and never unpacked\ncheck-lint-tool: ok   a failed download and a failed unpack leave nothing behind\ncheck-lint-tool: the 4 behaviours of swiftlint-tool.sh hold.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-lint-tool","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-lint-tool: ok   the tool stays whole while another run unpacks\ncheck-lint-tool: ok   the new tool replaces the old one by a rename\ncheck-lint-tool: ok   two first-time runs at once both succeed\ncheck-lint-tool: ok   a wrong checksum is removed and never unpacked\ncheck-lint-tool: ok   a failed download and a failed unpack leave nothing behind\ncheck-lint-tool: the 4 behaviours of swiftlint-tool.sh hold.\n","error":null}
 ```
 
 </details>
@@ -101,7 +101,7 @@ swift run --package-path Tools devkit --json swiftlint-fetch 0.65.1
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"swiftlint-fetch","arguments":["0.65.1"],"status":"ok","exit":0,"result":null,"text":"/work/repo/.build/tools/swiftlint-0.65.1/swiftlint\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"swiftlint-fetch","arguments":["0.65.1"],"status":"ok","exit":0,"result":null,"text":"/work/repo/.build/tools/swiftlint-0.65.1/swiftlint\n","error":null}
 ```
 
 </details>
@@ -115,7 +115,7 @@ swift run --package-path Tools devkit --json check-api
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-api","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-api: the public interface matches the baseline.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-api","arguments":[],"status":"ok","exit":0,"result":{"delta":"none"},"text":"check-api: the public interface matches the baseline.\n","error":null}
 ```
 
 </details>
@@ -129,7 +129,7 @@ swift run --package-path Tools devkit --json check-release 1.2.0
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-release","arguments":["1.2.0"],"status":"ok","exit":0,"result":null,"text":"check-release: the changelog agrees on 1.2.0, released 2026-12-02.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-release","arguments":["1.2.0"],"status":"ok","exit":0,"result":{"version":"1.2.0","released":"2026-12-02","pod":"1.2.0"},"text":"check-release: the changelog agrees on 1.2.0, released 2026-12-02.\n","error":null}
 ```
 
 </details>
@@ -143,7 +143,7 @@ swift run --package-path Tools devkit --json export-coverage tests.xcresult MyLi
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"export-coverage","arguments":["tests.xcresult","MyLibrary","coverage.lcov"],"status":"ok","exit":0,"result":null,"text":"export-coverage: wrote coverage.lcov (14 files)\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"export-coverage","arguments":["tests.xcresult","MyLibrary","coverage.lcov"],"status":"ok","exit":0,"result":null,"text":"export-coverage: wrote coverage.lcov (14 files)\n","error":null}
 ```
 
 </details>
@@ -157,7 +157,7 @@ swift run --package-path Tools devkit --json count-tests --label iOS tests.xcres
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"count-tests","arguments":["--label","iOS","tests.xcresult","Tests/*.swift"],"status":"ok","exit":0,"result":null,"text":"iOS: all 128 tests ran and passed.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"count-tests","arguments":["--label","iOS","tests.xcresult","Tests/*.swift"],"status":"ok","exit":0,"result":{"label":"iOS","expected":128,"total":128,"passed":128,"failed":0,"skipped":0,"expectedFailures":0},"text":"iOS: all 128 tests ran and passed.\n","error":null}
 ```
 
 </details>
@@ -171,7 +171,7 @@ swift run --package-path Tools devkit --json check-wrappers
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-wrappers","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-wrappers: ok   check-api.sh forwards its arguments, directory, status and streams\ncheck-wrappers: the 1 script forwards to devkit as it should.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-wrappers","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-wrappers: ok   check-api.sh forwards its arguments, directory, status and streams\ncheck-wrappers: the 1 script forwards to devkit as it should.\n","error":null}
 ```
 
 </details>
@@ -187,7 +187,7 @@ printf 'README.md\n' | swift run --package-path Tools devkit --json ci-changes -
 The second line prints one JSON document, the envelope; the object that `--json` of `ci-changes` used to print is its `result`:
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"ci-changes","arguments":["--classify","pull_request","refs/pull/1/merge"],"status":"ok","exit":0,"result":{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"paths":[{"path":"README.md","class":"document"}],"groups":{"light":"run","heavy":"skip"},"jobs":[]},"text":"light=run\nheavy=skip\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"ci-changes","arguments":["--classify","pull_request","refs/pull/1/merge"],"status":"ok","exit":0,"result":{"schema":1,"command":"ci-changes","event":"pull_request","ref":"refs/pull/1/merge","reason":null,"paths":[{"path":"README.md","class":"document"}],"groups":{"light":"run","heavy":"skip"},"jobs":[]},"text":"light=run\nheavy=skip\n","error":null}
 ```
 
 </details>
@@ -201,7 +201,7 @@ swift run --package-path Tools devkit --json check-cli-docs
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-cli-docs","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-cli-docs: all 13 commands are documented.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-cli-docs","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-cli-docs: all 13 commands are documented.\n","error":null}
 ```
 
 </details>
@@ -215,7 +215,7 @@ swift run --package-path Tools devkit --json check-warnings build.log
 ```
 
 ```json
-{"schema":1,"devkit":"0.8.0","command":"check-warnings","arguments":["build.log"],"status":"ok","exit":0,"result":{"warnings":[],"compiled":42,"missing":[]},"text":"check-warnings: no warning from this repository's files in build.log.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-warnings","arguments":["build.log"],"status":"ok","exit":0,"result":{"warnings":[],"compiled":42,"missing":[]},"text":"check-warnings: no warning from this repository's files in build.log.\n","error":null}
 ```
 
 </details>
@@ -235,7 +235,7 @@ The statuses of `devkit` itself, and that a script's own status is passed throug
 
 ## Status
 
-Release 0.9.0 has the commands `prepare-simulator`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
+Release 1.0.0 has the commands `prepare-simulator`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
 `export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. Except for `coverage-gate.sh`, they cover every script that the three
 libraries still keep as a copy. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).

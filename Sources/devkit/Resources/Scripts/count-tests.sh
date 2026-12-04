@@ -13,6 +13,10 @@
 # too. Nothing is expected to skip by design here: a job whose tests may skip on some device keeps
 # its own reader, which names the tests that may.
 #
+# A test that meets its XCTExpectFailure is an expected failure to xcresulttool, not a pass. It counts
+# as passed here, and the output names how many there were. A test whose expectation is not met is a
+# failed test.
+#
 # --label names the count in every message, such as the platform of the run.
 #
 # Output is one line with the number of tests; a disagreement is named on standard error.
@@ -94,6 +98,7 @@ fi
 # shellcheck disable=SC2016
 python3 -c '
 import json
+import os
 import sys
 
 expected, label = int(sys.argv[1]), sys.argv[2]
@@ -108,9 +113,26 @@ actual = {key: summary.get(key) if isinstance(summary, dict) else None for key i
 if any(type(value) is not int for value in actual.values()):
     print(f"{label}: the summary of the bundle does not hold four whole numbers {keys}, got {actual}", file=sys.stderr)
     sys.exit(2)
-if not (expected > 0 and actual["totalTestCount"] == expected and actual["passedTests"] == expected
+# A test that uses XCTExpectFailure and meets its expectation is counted by xcresulttool as an expected failure, not as a
+# pass; it did what it said, so it counts as passed here. An expectation that is not met is already a failed test. The key
+# is missing from the summary of an older xcresulttool, which is no expected failure.
+expected_failures = summary.get("expectedFailures", 0)
+if type(expected_failures) is not int:
+    print(f"{label}: the summary of the bundle holds expectedFailures that is no whole number: {expected_failures!r}", file=sys.stderr)
+    sys.exit(2)
+if expected_failures:
+    actual["expectedFailures"] = expected_failures
+# Under devkit --json the figures are the result, on a pass and on a mismatch alike.
+result_path = os.environ.get("DEVKIT_RESULT")
+if result_path:
+    figures = {"label": label, "expected": expected, "total": actual["totalTestCount"], "passed": actual["passedTests"],
+               "failed": actual["failedTests"], "skipped": actual["skippedTests"], "expectedFailures": expected_failures}
+    with open(result_path, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(figures, separators=(",", ":")) + "\n")
+if not (expected > 0 and actual["totalTestCount"] == expected and actual["passedTests"] + expected_failures == expected
         and actual["failedTests"] == 0 and actual["skippedTests"] == 0):
     print(f"{label}: Expected {expected} tests to run and pass, got {actual}", file=sys.stderr)
     sys.exit(1)
-print(f"{label}: all {expected} tests ran and passed.")
+tail = f" ({expected_failures} of them as expected failures)" if expected_failures else ""
+print(f"{label}: all {expected} tests ran and passed{tail}.")
 ' "$EXPECTED" "$LABEL" <<< "$SUMMARY"

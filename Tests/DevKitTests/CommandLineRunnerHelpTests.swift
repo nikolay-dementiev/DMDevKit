@@ -57,7 +57,7 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["nope", "--help"])
 
-        XCTAssertEqual(status, 64, "an unknown command")
+        XCTAssertEqual(status, 2, "an unknown command")
         XCTAssertTrue(doubles.output.standardError.contains("unknown command 'nope'"), "it is named on standard error")
     }
 
@@ -67,7 +67,7 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["alpha", "--help"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure")
+        XCTAssertEqual(status, 2, "devkit's own failure")
         XCTAssertTrue(doubles.output.standardError.contains("cannot read /resources/Scripts/alpha.sh"), "the file is named")
     }
 
@@ -93,8 +93,10 @@ final class CommandLineRunnerHelpTests: XCTestCase {
         let object = try XCTUnwrap(document as? [String: Any], "one JSON object")
         let commands = try XCTUnwrap(object["commands"] as? [[String: Any]], "a list of commands")
         XCTAssertEqual(status, 0, "the catalog is not an error")
-        XCTAssertEqual(object["schema"] as? Int, 1, "schema 1")
-        XCTAssertEqual(object["devkit"] as? String, "0.1.2-test", "the version")
+        XCTAssertEqual(object["schema"] as? Int, 2, "schema 2")
+        let tool = try XCTUnwrap(object["tool"] as? [String: Any], "the tool is an object")
+        XCTAssertEqual(tool["name"] as? String, "devkit", "the name of the tool")
+        XCTAssertEqual(tool["version"] as? String, "0.1.2-test", "the version of the tool")
         XCTAssertEqual(commands.map { $0["name"] as? String }, ["alpha", "beta"], "in the order of the table")
         XCTAssertEqual(
             commands.map { $0["summary"] as? String }, ["Do the alpha work", "Do the beta work"], "the one-line summaries")
@@ -110,10 +112,10 @@ final class CommandLineRunnerHelpTests: XCTestCase {
         _ = sut.run(arguments: ["--json", "--help"])
 
         let text = doubles.output.standardOutput
-        let positions = try ["schema", "devkit", "exits", "commands"].map { key in
+        let positions = try ["schema", "tool", "exits", "commands"].map { key in
             try XCTUnwrap(text.range(of: "\"\(key)\":"), "the key \(key) is written").lowerBound
         }
-        XCTAssertEqual(positions, positions.sorted(), "schema, devkit, exits, commands")
+        XCTAssertEqual(positions, positions.sorted(), "schema, tool, exits, commands")
         let entry = try XCTUnwrap(text.range(of: "\"name\":"), "an entry").lowerBound
         let order = try ["name", "summary", "interpreter", "help"].map { key in
             try XCTUnwrap(text.range(of: "\"\(key)\":", range: entry..<text.endIndex), "the key \(key)").lowerBound
@@ -127,7 +129,7 @@ final class CommandLineRunnerHelpTests: XCTestCase {
 
         let status = sut.run(arguments: ["--help", "--json"])
 
-        XCTAssertEqual(status, 70, "devkit's own failure")
+        XCTAssertEqual(status, 2, "devkit's own failure")
         let document = try JSONSerialization.jsonObject(with: Data(doubles.output.standardOutput.utf8))
         let object = try XCTUnwrap(document as? [String: Any], "even then one JSON object, an envelope")
         XCTAssertEqual((object["error"] as? [String: Any])?["kind"] as? String, "environment", "kind environment")

@@ -1,15 +1,15 @@
 import XCTest
 import Foundation
-import DevKitCore
+import DevKitContract
 
 final class EnvelopeEncoderTests: XCTestCase {
     func test_keys_comeInTheOrderOfTheDesign() throws {
         let text = EnvelopeEncoder.encode(makeEnvelope())
 
-        let positions = try ["schema", "devkit", "command", "arguments", "status", "exit", "result", "text", "error"].map { key in
+        let positions = try ["schema", "tool", "command", "arguments", "status", "exit", "result", "text", "error"].map { key in
             try XCTUnwrap(text.range(of: "\"\(key)\":"), "the key \(key) is written").lowerBound
         }
-        XCTAssertEqual(positions, positions.sorted(), "schema, devkit, command, arguments, status, exit, result, text, error")
+        XCTAssertEqual(positions, positions.sorted(), "schema, tool, command, arguments, status, exit, result, text, error")
     }
 
     func test_theDocument_isOneJSONObjectWithTheValuesOfTheEnvelope() throws {
@@ -18,8 +18,11 @@ final class EnvelopeEncoderTests: XCTestCase {
 
         let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], "one JSON object")
 
-        XCTAssertEqual(object["schema"] as? Int, 1, "schema 1")
-        XCTAssertEqual(object["devkit"] as? String, "9.9.9", "the version")
+        XCTAssertEqual(object["schema"] as? Int, 2, "schema 2")
+        let tool = try XCTUnwrap(object["tool"] as? [String: Any], "the tool is an object")
+        XCTAssertEqual(tool["name"] as? String, "devkit", "the name of the tool")
+        XCTAssertEqual(tool["version"] as? String, "9.9.9", "the version of the tool")
+        XCTAssertNil(object["devkit"], "the key of schema 1 is gone")
         XCTAssertEqual(object["command"] as? String, "check-warnings", "the command")
         XCTAssertEqual(object["arguments"] as? [String], ["a b", "--x"], "the arguments, each one element")
         XCTAssertEqual(object["status"] as? String, "failure", "the status word")
@@ -28,6 +31,13 @@ final class EnvelopeEncoderTests: XCTestCase {
         XCTAssertEqual(object["text"] as? String, "line\n", "the text")
         XCTAssertEqual((object["error"] as? [String: Any])?["kind"] as? String, "environment", "the error kind")
         XCTAssertEqual((object["error"] as? [String: Any])?["message"] as? String, "no log", "the error message")
+    }
+
+    func test_theToolObject_hasTheNameBeforeTheVersion() {
+        let text = EnvelopeEncoder.encode(makeEnvelope())
+
+        XCTAssertTrue(text.contains("\"schema\":2,\"tool\":{\"name\":\"devkit\",\"version\":\"9.9.9\"},\"command\":"),
+            "schema 2, then the tool as name and version, then the command: \(text)")
     }
 
     func test_noCommandNoResultNoError_areNull() throws {
@@ -64,7 +74,7 @@ final class EnvelopeEncoderTests: XCTestCase {
         command: String? = "check-warnings", arguments: [String] = ["a b", "--x"], resultJSON: String? = nil,
         text: String = "line\n", error: EnvelopeError? = nil
     ) -> Envelope {
-        Envelope(devkit: "9.9.9", command: command, arguments: arguments, status: .failure, exit: 1, resultJSON: resultJSON,
-            text: text, error: error)
+        Envelope(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: command, arguments: arguments,
+            status: .failure, exit: 1, resultJSON: resultJSON, text: text, error: error)
     }
 }

@@ -7,27 +7,35 @@ public enum EnvelopeFactory {
     ///   - exit: the exit status of the command, 128+n for a signal.
     ///   - output: what the command wrote to standard output.
     ///   - result: the bytes of the file that `DEVKIT_RESULT` named, or nil when there was none.
+    ///   - outsideContract: the status that the command ended with when the contract does not have it. The envelope then has
+    ///     `exit` as given (2), the kind `internal` and the status in its message, and no result.
     public static func make(
-        version: String, command: String?, arguments: [String], exit: Int32, output: Data, result: Data?
+        tool: ToolIdentity, command: String?, arguments: [String], exit: Int32, output: Data, result: Data?,
+        outsideContract: Int32? = nil
     ) -> Envelope {
         let text = plainText(output)
+        if let outsideContract {
+            return Envelope(tool: tool, command: command, arguments: arguments, status: EnvelopeStatus(exit: exit), exit: exit,
+                resultJSON: nil, text: text,
+                error: EnvelopeError(kind: .internal, message: "the script ended with status \(outsideContract)"))
+        }
         switch readResult(result, exit: exit) {
         case .fault(let message):
-            return Envelope(devkit: version, command: command, arguments: arguments,
-                status: EnvelopeStatus(exit: 2, command: command), exit: 2, resultJSON: nil, text: text,
+            return Envelope(tool: tool, command: command, arguments: arguments,
+                status: EnvelopeStatus(exit: ExitContract.failure), exit: 2, resultJSON: nil, text: text,
                 error: EnvelopeError(kind: .internal, message: message))
         case .read(let resultJSON, let reported):
-            return Envelope(devkit: version, command: command, arguments: arguments,
-                status: EnvelopeStatus(exit: exit, command: command), exit: exit, resultJSON: resultJSON, text: text,
+            return Envelope(tool: tool, command: command, arguments: arguments,
+                status: EnvelopeStatus(exit: exit), exit: exit, resultJSON: resultJSON, text: text,
                 error: reported ?? defaultError(exit: exit))
         }
     }
 
     /// The envelope of a call that never ran a script, or that `devkit` ended itself.
     public static func failure(
-        version: String, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
+        tool: ToolIdentity, command: String?, arguments: [String], exit: Int32, kind: ErrorKind, message: String
     ) -> Envelope {
-        Envelope(devkit: version, command: command, arguments: arguments, status: EnvelopeStatus(exit: exit, command: command),
+        Envelope(tool: tool, command: command, arguments: arguments, status: EnvelopeStatus(exit: exit),
             exit: exit, resultJSON: nil, text: "", error: EnvelopeError(kind: kind, message: message))
     }
 
@@ -85,13 +93,11 @@ public enum EnvelopeFactory {
         return String(data: data, encoding: .utf8)
     }
 
-    /// What an exit says when the script did not say more. A finding (1, or 3 and 4 of check-api) is no error.
+    /// What an exit says when the script did not say more. A finding (1) is no error.
     private static func defaultError(exit: Int32) -> EnvelopeError? {
         switch exit {
-        case 2, 64:
+        case ExitContract.failure:
             EnvelopeError(kind: .usage, message: "the command ended with \(exit); see standard error")
-        case 70:
-            EnvelopeError(kind: .environment, message: "the command ended with 70; see standard error")
         case 129...:
             EnvelopeError(kind: .signal, message: "ended by signal \(exit - 128)")
         default:

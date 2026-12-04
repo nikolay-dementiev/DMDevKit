@@ -18,6 +18,31 @@ final class CountTestsEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, "count-tests: all 3 tests ran and passed.\n", "the one summary line")
     }
 
+    func test_json_theResultHasTheFiguresOfTheBundle() throws {
+        let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests],
+            summary: Summary(total: 3, passed: 1, expectedFailures: 2))
+
+        let result = try sut.runJSON(["--label", "iOS", "Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 0, "the tests ran and passed: \(result.standardError)")
+        XCTAssertEqual(try sut.resultObject(of: result),
+            NSDictionary(dictionary: ["label": "iOS", "expected": 3, "total": 3, "passed": 1, "failed": 0, "skipped": 0,
+                "expectedFailures": 2] as [String: Any]),
+            "the figures, camelCase, with expectedFailures counted")
+    }
+
+    func test_json_aMismatchIsAFindingWithTheSameFigures() throws {
+        let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 2, failed: 1))
+
+        let result = try sut.runJSON(["Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 1, "a failed test is a finding")
+        XCTAssertEqual(try sut.resultObject(of: result),
+            NSDictionary(dictionary: ["label": "count-tests", "expected": 3, "total": 3, "passed": 2, "failed": 1, "skipped": 0,
+                "expectedFailures": 0] as [String: Any]),
+            "the figures are there on exit 1 as well")
+    }
+
     func test_aLostTestClass_isStatusOneWithTheCounts() throws {
         let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 1, passed: 1))
 
@@ -57,6 +82,62 @@ final class CountTestsEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 1, "a failed test fails the count")
         XCTAssertTrue(result.standardError.contains("Expected 3 tests to run and pass"),
             "the count disagrees, it did not crash: \(result.standardError)")
+    }
+
+    // MARK: - Expected failures
+
+    func test_expectedFailuresThatMetTheirExpectation_areCountedAsPassed() throws {
+        let sut = try makeSUT(
+            files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 1, expectedFailures: 2))
+
+        let result = try sut.run(["Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 0, "an expected failure that happened is a test that did what it said")
+        XCTAssertEqual(result.standardOutput,
+            "count-tests: all 3 tests ran and passed (2 of them as expected failures).\n", "the line names them")
+    }
+
+    func test_aSkippedTestBesideExpectedFailures_isStatusOne() throws {
+        let sut = try makeSUT(
+            files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 1, skipped: 1, expectedFailures: 1))
+
+        let result = try sut.run(["Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 1, "a skipped test is not a pass, whatever the expected failures are")
+        XCTAssertTrue(result.standardError.contains("Expected 3 tests to run and pass"),
+            "the count disagrees, it did not crash: \(result.standardError)")
+    }
+
+    func test_aFailedTestBesideExpectedFailures_isStatusOne() throws {
+        let sut = try makeSUT(
+            files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 1, failed: 1, expectedFailures: 2))
+
+        let result = try sut.run(["Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 1, "a failed test fails the count even when the other numbers add up")
+        XCTAssertTrue(result.standardError.contains("Expected 3 tests to run and pass"),
+            "the count disagrees, it did not crash: \(result.standardError)")
+    }
+
+    func test_oneFailedAndThreeExpectedFailures_isStatusOne() throws {
+        let four = Self.threeTests + "final class C: XCTestCase {\n    func test_four() {}\n}\n"
+        let sut = try makeSUT(
+            files: ["Tests/A.swift": four], summary: Summary(total: 4, passed: 0, failed: 1, expectedFailures: 3))
+
+        let result = try sut.run(["Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 1, "an expectation that was not met is a failed test, and it fails the gate")
+    }
+
+    func test_expectedFailuresThatAreNoWholeNumber_isStatusTwo() throws {
+        let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 3),
+            summaryJSON: "{\"totalTestCount\":3,\"passedTests\":3,\"failedTests\":0,\"skippedTests\":0," +
+                "\"expectedFailures\":\"2\"}")
+
+        let result = try sut.run(["Fake.xcresult", "Tests/*.swift"])
+
+        XCTAssertEqual(result.status, 2, "a summary of another shape is no measurement")
+        XCTAssertTrue(result.standardError.contains("expectedFailures"), "the key is named: \(result.standardError)")
     }
 
     func test_moreTestsInTheBundleThanInTheFiles_isStatusOne() throws {
@@ -286,9 +367,11 @@ final class CountTestsEndToEndTests: XCTestCase {
         var passed: Int
         var failed = 0
         var skipped = 0
+        var expectedFailures: Int?
         var json: String {
-            "{\"totalTestCount\":\(total),\"passedTests\":\(passed)," +
-                "\"failedTests\":\(failed),\"skippedTests\":\(skipped)}"
+            let expected = expectedFailures.map { ",\"expectedFailures\":\($0)" } ?? ""
+            return "{\"totalTestCount\":\(total),\"passedTests\":\(passed)," +
+                "\"failedTests\":\(failed),\"skippedTests\":\(skipped)\(expected)}"
         }
     }
 
@@ -302,9 +385,20 @@ final class CountTestsEndToEndTests: XCTestCase {
             try fixture.capture(devkit.path, ["count-tests"] + arguments, in: repository,
                 environment: fixture.shimmedEnvironment())
         }
+
+        func runJSON(_ arguments: [String]) throws -> Captured {
+            try fixture.capture(devkit.path, ["--json", "count-tests"] + arguments, in: repository,
+                environment: fixture.shimmedEnvironment())
+        }
+
+        func resultObject(of result: Captured) throws -> NSDictionary? {
+            let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+            let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(result.standardOutput)")
+            return object["result"] as? NSDictionary
+        }
     }
 
-    private func makeSUT(files: [String: String], summary: Summary) throws -> SUT {
+    private func makeSUT(files: [String: String], summary: Summary, summaryJSON: String? = nil) throws -> SUT {
         let fixture = try EndToEndFixture()
         let directory = fixture.directory
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
@@ -318,7 +412,8 @@ final class CountTestsEndToEndTests: XCTestCase {
             let added = try fixture.capture("/usr/bin/env", ["git", "add", "-A"], in: repository)
             XCTAssertEqual(added.status, 0, "the test files are tracked: \(added.standardError)")
         }
-        try summary.json.write(to: directory.appendingPathComponent("summary.json"), atomically: true, encoding: .utf8)
+        try (summaryJSON ?? summary.json).write(
+            to: directory.appendingPathComponent("summary.json"), atomically: true, encoding: .utf8)
         try fixture.writeShim(named: "xcrun", body: "cat '\(directory.path)/summary.json'\n")
         return SUT(fixture: fixture, repository: repository, devkit: EndToEndFixture.devkitURL(for: Self.self),
             resources: EndToEndFixture.resourceFolder(for: Self.self))
