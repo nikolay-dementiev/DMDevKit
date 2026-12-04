@@ -56,10 +56,11 @@ final class CheckApiSelfTestMutantsEndToEndTests: XCTestCase {
         )
     }
 
-    func test_aRefWithoutABaselineThatIsNotStatusFour_failsTheSelfTest() throws {
+    func test_aRefWithoutABaselineThatIsNotStatusZero_failsTheSelfTest() throws {
         try assertSelfTestFails(
-            "        exit 4\n", "        exit 2\n",
-            "a ref without a baseline is status 4", failingCase: "since-ref-without-a-baseline"
+            "baseline missing\n        exit 0\n", "baseline missing\n        exit 2\n",
+            "a ref without a baseline is status 0 with the result baseline missing",
+            failingCase: "since-ref-without-a-baseline"
         )
     }
 
