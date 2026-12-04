@@ -55,14 +55,70 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         XCTAssertEqual(throughDevkit, direct, "devkit adds nothing to the usage error")
     }
 
-    func test_throughDevkit_unknownDeviceTypeIsExitOneWithEmptyStandardOutput() throws {
+    func test_json_unknownDeviceType_isStatusTwoOfKindEnvironmentWithEmptyStandardOutput() throws {
         let sut = try makeSUT()
 
-        let throughDevkit = try sut.fixture.capture(sut.devkit.path, ["prepare-simulator", "iPhone 99", "17.5"],
-            in: sut.repository, environment: sut.environment)
+        let result = try failure(of: sut, ["iPhone 99", "17.5"])
 
-        XCTAssertEqual(throughDevkit.status, 1, "no device type of that name")
-        XCTAssertEqual(throughDevkit.standardOutput, "", "no udid line on failure")
+        XCTAssertEqual(result.captured.status, 2, "no device type of that name is a failure, not a finding")
+        XCTAssertEqual(result.kind, "environment", "the image lacks what the job asked for")
+        XCTAssertEqual(result.captured.standardOutput.contains("\"udid\""), false, "no udid in the envelope")
+    }
+
+    func test_json_aRuntimeThatDoesNotSupportTheDeviceType_isStatusTwoOfKindEnvironment() throws {
+        let sut = try makeSUT(supportedDeviceTypes: "")
+
+        let result = try failure(of: sut, ["iPhone 15", "17.5"])
+
+        XCTAssertEqual(result.captured.status, 2, "an unsupported runtime is a failure")
+        XCTAssertEqual(result.kind, "environment", "kind environment")
+    }
+
+    func test_json_noRuntimeAfterTheWait_isStatusTwoOfKindEnvironment() throws {
+        let sut = try makeSUT()
+
+        let result = try failure(of: sut, ["iPhone 15", "99.9"], extra: ["PREPARE_SIMULATOR_WAIT_SECONDS": "0"])
+
+        XCTAssertEqual(result.captured.status, 2, "no runtime after the wait is a failure")
+        XCTAssertEqual(result.kind, "environment", "kind environment")
+    }
+
+    func test_json_aDeviceThatCannotBeCreated_isStatusTwoOfKindEnvironment() throws {
+        let sut = try makeSUT(devices: "", createStatus: 1)
+
+        let result = try failure(of: sut, ["iPhone 15", "17.5"])
+
+        XCTAssertEqual(result.captured.status, 2, "a failed step is a failure")
+        XCTAssertEqual(result.kind, "environment", "kind environment")
+    }
+
+    func test_json_aDeviceThatDoesNotBoot_isStatusTwoOfKindEnvironment() throws {
+        let sut = try makeSUT(bootStatus: 1)
+
+        let result = try failure(of: sut, ["iPhone 15", "17.5"])
+
+        XCTAssertEqual(result.captured.status, 2, "a failed boot is a failure")
+        XCTAssertEqual(result.kind, "environment", "kind environment")
+    }
+
+    func test_withoutJson_theFailuresAreStatusTwoToo() throws {
+        let sut = try makeSUT(bootStatus: 1)
+
+        let direct = try sut.fixture.capture("/bin/bash", [sut.script.path, "iPhone 15", "17.5"], in: sut.repository,
+            environment: sut.environment)
+
+        XCTAssertEqual(direct.status, 2, "the script ends 2 on its own too")
+        XCTAssertEqual(direct.standardOutput, "", "no udid line on failure")
+    }
+
+    private func failure(
+        of sut: SUT, _ arguments: [String], extra: [String: String] = [:]
+    ) throws -> (captured: Captured, kind: String?) {
+        let captured = try sut.fixture.capture(sut.devkit.path, ["--json", "prepare-simulator"] + arguments, in: sut.repository,
+            environment: sut.environment.merging(extra) { $1 })
+        let document = try JSONSerialization.jsonObject(with: Data(captured.standardOutput.utf8))
+        let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(captured.standardOutput)")
+        return (captured, (object["error"] as? [String: Any])?["kind"] as? String)
     }
 
     // MARK: - Helpers
@@ -75,7 +131,12 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         let environment: [String: String]
     }
 
-    private func makeSUT() throws -> SUT {
+    private func makeSUT(
+        supportedDeviceTypes: String = "{\"identifier\":\"com.apple.CoreSimulator.SimDeviceType.iPhone-15\"}",
+        devices: String? = nil, createStatus: Int = 0, bootStatus: Int = 0
+    ) throws -> SUT {
+        let devices = devices
+            ?? "{\"name\":\"iPhone 15\",\"udid\":\"\(udid)\",\"isAvailable\":true}"
         let fixture = try EndToEndFixture()
         let directory = fixture.directory
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
@@ -86,13 +147,14 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
         cat <<'JSON'
         {"devicetypes":[{"name":"iPhone 15","identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-15"}],
          "runtimes":[{"isAvailable":true,"version":"17.5","identifier":"com.apple.CoreSimulator.SimRuntime.iOS-17-5",
-           "supportedDeviceTypes":[{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-15"}]}],
-         "devices":{"com.apple.CoreSimulator.SimRuntime.iOS-17-5":[{"name":"iPhone 15","udid":"\(udid)","isAvailable":true}]}}
+           "supportedDeviceTypes":[\(supportedDeviceTypes)]}],
+         "devices":{"com.apple.CoreSimulator.SimRuntime.iOS-17-5":[\(devices)]}}
         JSON
         exit 0
         fi
         if [ "$1 $2" = "simctl list" ]; then echo "== listing for $3 =="; exit 0; fi
-        if [ "$1 $2" = "simctl bootstatus" ]; then echo "Device already booted." ; exit 0; fi
+        if [ "$1 $2" = "simctl create" ]; then echo "\(udid)"; exit \(createStatus); fi
+        if [ "$1 $2" = "simctl bootstatus" ]; then echo "Device already booted." ; exit \(bootStatus); fi
         echo "unexpected xcrun call: $*" >&2; exit 64
         """)
         return SUT(
