@@ -55,7 +55,7 @@ devkit [--json] [--help] <command> [--json] [--help] [--] [<argument>...]
 one line, the envelope, in place of that output:
 
 ```json
-{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-api","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-api: the public interface matches the baseline.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-api","arguments":[],"status":"ok","exit":0,"result":{"delta":"none"},"text":"check-api: the public interface matches the baseline.\n","error":null}
 ```
 
 | Key | Meaning |
@@ -80,7 +80,7 @@ Standard error and standard input are the script's own, so a person sees the log
 | 0 | `ok` | null |
 | 1 | `failure` | null |
 | 2 | `usage` | what the script says in `devkit_error` (below), else kind `usage` and a message that points at standard error |
-| any other status of the script, except 129 to 159 | `failure` | kind `internal`, "the script ended with status N", exit 2, `result` null |
+| any other status of the script, except 129 to 159 | `usage` | kind `internal`, "the script ended with status N", exit 2, `result` null |
 | 128 + n | `failure` | kind `signal`, "ended by signal n" |
 
 A result file that does not hold one JSON object is kind `internal` and exit 2. A result file that `devkit` cannot read after

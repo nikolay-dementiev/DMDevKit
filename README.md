@@ -45,7 +45,7 @@ swift run --package-path Tools devkit --json prepare-simulator "iPhone 17" 26.5
 ```
 
 ```json
-{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"prepare-simulator","arguments":["iPhone 17","26.5"],"status":"ok","exit":0,"result":null,"text":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"prepare-simulator","arguments":["iPhone 17","26.5"],"status":"ok","exit":0,"result":{"udid":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60"},"text":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n","error":null}
 ```
 
 </details>
@@ -59,7 +59,7 @@ swift run --package-path Tools devkit --json lint
 ```
 
 ```json
-{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"lint","arguments":[],"status":"ok","exit":0,"result":null,"text":"lint: no violations (SwiftLint 0.65.1) in 87 files.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"lint","arguments":[],"status":"ok","exit":0,"result":{"files":88,"violations":[]},"text":"lint: no violations (SwiftLint 0.65.1) in 88 files.\n","error":null}
 ```
 
 </details>
@@ -115,7 +115,7 @@ swift run --package-path Tools devkit --json check-api
 ```
 
 ```json
-{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-api","arguments":[],"status":"ok","exit":0,"result":null,"text":"check-api: the public interface matches the baseline.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-api","arguments":[],"status":"ok","exit":0,"result":{"delta":"none"},"text":"check-api: the public interface matches the baseline.\n","error":null}
 ```
 
 </details>
@@ -129,7 +129,7 @@ swift run --package-path Tools devkit --json check-release 1.2.0
 ```
 
 ```json
-{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-release","arguments":["1.2.0"],"status":"ok","exit":0,"result":null,"text":"check-release: the changelog agrees on 1.2.0, released 2026-12-02.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-release","arguments":["1.2.0"],"status":"ok","exit":0,"result":{"version":"1.2.0","released":"2026-12-02","pod":"1.2.0"},"text":"check-release: the changelog agrees on 1.2.0, released 2026-12-02.\n","error":null}
 ```
 
 </details>
@@ -157,7 +157,7 @@ swift run --package-path Tools devkit --json count-tests --label iOS tests.xcres
 ```
 
 ```json
-{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"count-tests","arguments":["--label","iOS","tests.xcresult","Tests/*.swift"],"status":"ok","exit":0,"result":null,"text":"iOS: all 128 tests ran and passed.\n","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"count-tests","arguments":["--label","iOS","tests.xcresult","Tests/*.swift"],"status":"ok","exit":0,"result":{"label":"iOS","expected":128,"total":128,"passed":128,"failed":0,"skipped":0,"expectedFailures":0},"text":"iOS: all 128 tests ran and passed.\n","error":null}
 ```
 
 </details>
