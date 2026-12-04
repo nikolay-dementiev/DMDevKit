@@ -1,9 +1,9 @@
 import XCTest
 import Foundation
 
-/// The library product DevKitContract is for the feature CLIs of the libraries, which end with the same exit contract and print the
-/// same envelope. A package outside the target graph of DMDevKit depends on it by path and prints an envelope; it has to be the
-/// one `devkit` prints.
+/// The library product DevKitContract is for the feature CLIs of the libraries, which end with the same exit contract and
+/// print the same envelope. A package outside the target graph of DMDevKit depends on it by path and prints an envelope;
+/// it has to be the one `devkit` prints.
 final class ContractConsumerEndToEndTests: XCTestCase {
     func test_aPackageOutsideTheGraph_printsTheEnvelopeThatDevkitPrints() throws {
         let fixture = try EndToEndFixture()
@@ -20,7 +20,8 @@ final class ContractConsumerEndToEndTests: XCTestCase {
                 "consumer", version],
             in: directory, timeout: 600)
 
-        XCTAssertEqual(printed.status, 0, "the consumer builds against the product and runs: \(printed.standardError.suffix(600))")
+        XCTAssertEqual(printed.status, 0,
+            "the consumer builds against the product and runs: \(printed.standardError.suffix(600))")
         XCTAssertEqual(printed.standardOutput, expected.standardOutput, "the same envelope, byte for byte")
     }
 

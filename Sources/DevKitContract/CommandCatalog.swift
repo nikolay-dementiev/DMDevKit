@@ -24,7 +24,8 @@ public enum CommandCatalog {
     private static let exits: [(code: String, meaning: String)] = [
         ("0", "ok: the check ran and found nothing, or the action succeeded"),
         ("1", "failure: the check ran and found a problem"),
-        ("2", "usage or could not run: bad arguments, a refused devkit.conf, input that is not what the command needs, or devkit itself failed; the kind of the error says which"),
+        ("2", "usage or could not run: bad arguments, a refused devkit.conf, input that is not what the command needs, " +
+            "or devkit itself failed; the kind of the error says which"),
         ("128+n", "ended by signal n")
     ]
 
@@ -40,7 +41,9 @@ public enum CommandCatalog {
             return "{\"name\":\(EnvelopeEncoder.string(entry.name)),\"summary\":\(EnvelopeEncoder.string(entry.summary))," +
                 "\"interpreter\":\(EnvelopeEncoder.string(interpreter)),\"help\":\(EnvelopeEncoder.string(entry.help))}"
         }
-        return "{\"schema\":\(EnvelopeEncoder.schema),\"tool\":\(EnvelopeEncoder.tool(tool)),\"exits\":{\(exitFields.joined(separator: ","))}," +
+        let schema = EnvelopeEncoder.schema
+        let toolField = EnvelopeEncoder.tool(tool)
+        return "{\"schema\":\(schema),\"tool\":\(toolField),\"exits\":{\(exitFields.joined(separator: ","))}," +
             "\"commands\":[\(commands.joined(separator: ","))]}"
     }
 }

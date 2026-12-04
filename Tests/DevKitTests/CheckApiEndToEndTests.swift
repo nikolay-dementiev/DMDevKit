@@ -113,7 +113,8 @@ final class CheckApiEndToEndTests: XCTestCase {
         try sut.replaceInSource("public func keep() {}", with: "public func keep() {}\n    public func more() {}")
         _ = try sut.run(["--update"])
         let added = try sut.since("recorded")
-        XCTAssertEqual(added.status, 0, "lines were only added: a finding of a comparison is not a fault, and not a breaking change")
+        XCTAssertEqual(added.status, 0,
+            "lines were only added: a finding of a comparison is not a fault, and not a breaking change")
         XCTAssertEqual(added.delta, "added", "the delta is added")
 
         try sut.replaceInSource("public func renameMe() {}", with: "")
@@ -182,7 +183,8 @@ final class CheckApiEndToEndTests: XCTestCase {
         let result = try sut.run(["--since", "no-such-ref", "--summary"])
 
         XCTAssertEqual(result.status, 2, "an unknown ref could not be compared")
-        XCTAssertTrue(result.standardError.contains("is not a commit"), "the reason is on standard error: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("is not a commit"),
+            "the reason is on standard error: \(result.standardError)")
     }
 
     // MARK: - Library evolution
@@ -399,15 +401,17 @@ final class CheckApiEndToEndTests: XCTestCase {
             try fixture.capture(devkit.path, ["check-api"] + arguments, in: repository, environment: fixture.shimmedEnvironment())
         }
 
-        /// `check-api --since <ref>` run as `devkit --json`: the status of the process and the `delta` and `baseline` keys of the result.
-        func since(_ ref: String) throws -> (status: Int32, delta: String?, baseline: String?) {
+        /// `check-api --since <ref>` run as `devkit --json`: the status of the process and the `delta` and `baseline` keys of
+        /// the result.
+        func since(_ ref: String) throws -> SinceResult {
             let captured = try fixture.capture(devkit.path, ["--json", "check-api", "--since", ref], in: repository,
                 environment: fixture.shimmedEnvironment())
             let document = try JSONSerialization.jsonObject(with: Data(captured.standardOutput.utf8))
             let object = try XCTUnwrap(document as? [String: Any], "one envelope: \(captured.standardOutput)")
             XCTAssertEqual(object["exit"] as? Int, Int(captured.status), "the envelope carries the exit of the process")
             let result = object["result"] as? [String: Any]
-            return (captured.status, result?["delta"] as? String, result?["baseline"] as? String)
+            return SinceResult(
+                status: captured.status, delta: result?["delta"] as? String, baseline: result?["baseline"] as? String)
         }
 
         /// `check-api <arguments>` run as `devkit --json`: the status of the process and the `result` of the envelope.
@@ -483,4 +487,11 @@ final class CheckApiEndToEndTests: XCTestCase {
         for (path, text) in files { try sut.write(path, text) }
         return sut
     }
+}
+
+/// The status of `check-api --since` run as `devkit --json`, with the `delta` and `baseline` keys of its result.
+struct SinceResult {
+    let status: Int32
+    let delta: String?
+    let baseline: String?
 }

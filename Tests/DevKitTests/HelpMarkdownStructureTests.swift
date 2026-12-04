@@ -4,8 +4,9 @@ import Markdown
 import DevKitContract
 import DevKitCore
 
-/// The generated part of the reference is read by a CommonMark parser, not compared with a text that the code itself produced: each
-/// command is one `###` section, and the only code blocks are the `text` fences that the generator writes for indented lines.
+/// The generated part of the reference is read by a CommonMark parser, not compared with a text that the code itself
+/// produced: each command is one `###` section, and the only code blocks are the `text` fences that the generator writes
+/// for indented lines.
 final class HelpMarkdownStructureTests: XCTestCase {
     func test_everyCommandIsOneHeading_andTheOnlyCodeBlocksAreTextFences() throws {
         let part = HelpMarkdown.commandsPart(entries: [
@@ -19,7 +20,8 @@ final class HelpMarkdownStructureTests: XCTestCase {
         walker.visit(document)
 
         XCTAssertEqual(walker.headings, ["plain", "lists", "marks"], "one ### heading for each command, in order")
-        XCTAssertEqual(walker.codeLanguages, ["text"], "the only code block is the fence of the indented line, with the language text")
+        XCTAssertEqual(walker.codeLanguages, ["text"],
+            "the only code block is the fence of the indented line, with the language text")
         XCTAssertEqual(walker.thematicBreaks, 0, "a line of only marks is no rule")
     }
 

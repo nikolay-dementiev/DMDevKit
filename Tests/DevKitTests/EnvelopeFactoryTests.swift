@@ -110,7 +110,7 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     func test_aStatusOutsideTheContract_isExitTwoWithTheKindInternalAndTheStatusInTheMessage() {
         let envelope = EnvelopeFactory.make(
-            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 2,
+            tool: Self.tool, command: "lint", arguments: [], exit: 2,
             output: Data("text\n".utf8), result: Data("{\"a\":1}".utf8), outsideContract: 70)
 
         XCTAssertEqual(envelope.exit, 2, "the contract has no 70")
@@ -130,9 +130,9 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     func test_devkitsOwnFailure_hasItsKindAndTheStatusOfItsExit() {
         let usage = EnvelopeFactory.failure(
-            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "nope", arguments: [], exit: 2, kind: .usage, message: "unknown command")
+            tool: Self.tool, command: "nope", arguments: [], exit: 2, kind: .usage, message: "unknown command")
         let software = EnvelopeFactory.failure(
-            tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 2, kind: .environment, message: "no git")
+            tool: Self.tool, command: "lint", arguments: [], exit: 2, kind: .environment, message: "no git")
 
         XCTAssertEqual(usage.status, .usage, "2 is usage")
         XCTAssertEqual(usage.error, EnvelopeError(kind: .usage, message: "unknown command"), "kind and message as given")
@@ -142,9 +142,9 @@ final class EnvelopeFactoryTests: XCTestCase {
     }
 
     func test_text_hasNoColourAndNoBrokenBytes() {
-        let coloured = EnvelopeFactory.make(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 0,
+        let coloured = EnvelopeFactory.make(tool: Self.tool, command: "lint", arguments: [], exit: 0,
             output: Data("\u{1B}[31mred\u{1B}[0m \u{1B}[1;32mgreen\u{1B}[0m\n".utf8), result: nil)
-        let broken = EnvelopeFactory.make(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: "lint", arguments: [], exit: 0,
+        let broken = EnvelopeFactory.make(tool: Self.tool, command: "lint", arguments: [], exit: 0,
             output: Data([0x61, 0xFF, 0x62]), result: nil)
 
         XCTAssertEqual(coloured.text, "red green\n", "colour sequences are removed in JSON mode")
@@ -153,8 +153,10 @@ final class EnvelopeFactoryTests: XCTestCase {
 
     // MARK: - Helpers
 
+    private static let tool = ToolIdentity(name: "devkit", version: "9.9.9")
+
     private func make(command: String = "lint", exit: Int32, output: String = "", result: String? = nil) -> Envelope {
-        EnvelopeFactory.make(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: command, arguments: ["--analyze", "x.log"], exit: exit,
+        EnvelopeFactory.make(tool: Self.tool, command: command, arguments: ["--analyze", "x.log"], exit: exit,
             output: Data(output.utf8), result: result.map { Data($0.utf8) })
     }
 }

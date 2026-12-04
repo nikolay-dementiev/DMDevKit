@@ -74,7 +74,7 @@ final class EnvelopeEncoderTests: XCTestCase {
         command: String? = "check-warnings", arguments: [String] = ["a b", "--x"], resultJSON: String? = nil,
         text: String = "line\n", error: EnvelopeError? = nil
     ) -> Envelope {
-        Envelope(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: command, arguments: arguments, status: .failure, exit: 1, resultJSON: resultJSON,
-            text: text, error: error)
+        Envelope(tool: ToolIdentity(name: "devkit", version: "9.9.9"), command: command, arguments: arguments,
+            status: .failure, exit: 1, resultJSON: resultJSON, text: text, error: error)
     }
 }

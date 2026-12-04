@@ -19,7 +19,8 @@ final class CountTestsEndToEndTests: XCTestCase {
     }
 
     func test_json_theResultHasTheFiguresOfTheBundle() throws {
-        let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 1, expectedFailures: 2))
+        let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests],
+            summary: Summary(total: 3, passed: 1, expectedFailures: 2))
 
         let result = try sut.runJSON(["--label", "iOS", "Fake.xcresult", "Tests/*.swift"])
 
@@ -130,7 +131,8 @@ final class CountTestsEndToEndTests: XCTestCase {
 
     func test_expectedFailuresThatAreNoWholeNumber_isStatusTwo() throws {
         let sut = try makeSUT(files: ["Tests/A.swift": Self.threeTests], summary: Summary(total: 3, passed: 3),
-            summaryJSON: "{\"totalTestCount\":3,\"passedTests\":3,\"failedTests\":0,\"skippedTests\":0,\"expectedFailures\":\"2\"}")
+            summaryJSON: "{\"totalTestCount\":3,\"passedTests\":3,\"failedTests\":0,\"skippedTests\":0," +
+                "\"expectedFailures\":\"2\"}")
 
         let result = try sut.run(["Fake.xcresult", "Tests/*.swift"])
 

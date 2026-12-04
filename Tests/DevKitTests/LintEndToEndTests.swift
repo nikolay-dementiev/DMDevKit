@@ -75,7 +75,8 @@ final class LintEndToEndTests: XCTestCase {
 
         let result = try sut.run(["lint"])
 
-        XCTAssertEqual(result.status, 1, "--strict makes a violation fatal: SwiftLint's status 2 is a finding, status 1 of devkit")
+        XCTAssertEqual(result.status, 1,
+            "--strict makes a violation fatal: SwiftLint's status 2 is a finding, status 1 of devkit")
         XCTAssertTrue(result.standardError.contains("force_unwrapping"), "the report names the rule: \(result.standardError)")
         XCTAssertFalse(result.standardError.contains("Linting '"), "the per-file progress lines are filtered out")
         XCTAssertEqual(result.standardOutput, "", "no summary on failure")
@@ -88,7 +89,8 @@ final class LintEndToEndTests: XCTestCase {
         let result = try sut.run(["--json", "lint"])
 
         XCTAssertEqual(result.status, 2, "SwiftLint aborts with 134 on a configuration it cannot read: a failure, status 2")
-        XCTAssertEqual(try errorKind(of: result), "environment", "the kind says that the tool failed, not that the code has a finding")
+        XCTAssertEqual(try errorKind(of: result), "environment",
+            "the kind says that the tool failed, not that the code has a finding")
     }
 
     func test_aDownloadThatFails_isAFailureOfTheRunWithStatusTwo() throws {
@@ -97,7 +99,8 @@ final class LintEndToEndTests: XCTestCase {
         let result = try sut.run(["--json", "lint"])
 
         XCTAssertEqual(result.status, 2, "curl ends with 22 in this fixture: the run ends with 2, whatever the tool says")
-        XCTAssertEqual(try errorKind(of: result), "environment", "a download that fails is the environment, not a status outside the contract")
+        XCTAssertEqual(try errorKind(of: result), "environment",
+            "a download that fails is the environment, not a status outside the contract")
         XCTAssertTrue(FileManager.default.fileExists(atPath: sut.curlLog.path), "the download was tried")
     }
 

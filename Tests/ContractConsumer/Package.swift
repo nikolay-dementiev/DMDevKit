@@ -7,16 +7,16 @@ import PackageDescription
 let package = Package(
     name: "ContractConsumer",
     platforms: [
-        .macOS(.v13),
+        .macOS(.v13)
     ],
     dependencies: [
-        .package(name: "DMDevKit", path: "../.."),
+        .package(name: "DMDevKit", path: "../..")
     ],
     targets: [
         .executableTarget(
             name: "consumer",
             dependencies: [.product(name: "DevKitContract", package: "DMDevKit")]
-        ),
+        )
     ],
     swiftLanguageModes: [.v6]
 )

@@ -63,7 +63,8 @@ final class LintResultMappingTests: XCTestCase {
         let reportFile: URL
 
         func map(files: String, analyzed: String?) throws -> Captured {
-            try fixture.capture("/usr/bin/env", ["python3", "-I", script.path, reportFile.path, files] + (analyzed.map { [$0] } ?? []),
+            let tail = analyzed.map { [$0] } ?? []
+            return try fixture.capture("/usr/bin/env", ["python3", "-I", script.path, reportFile.path, files] + tail,
                 in: repository)
         }
     }

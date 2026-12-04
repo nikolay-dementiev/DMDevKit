@@ -228,7 +228,12 @@ public struct CommandLineRunner {
         struct VersionResult: Encodable { let version: String }
         let resultJSON: String
         do {
-            resultJSON = String(decoding: try JSONEncoder().encode(VersionResult(version: version)), as: UTF8.self)
+            let data = try JSONEncoder().encode(VersionResult(version: version))
+            guard let text = String(bytes: data, encoding: .utf8) else {
+                return printFailure(tool: tool, command: nil, arguments: [], exit: ExitContract.failure, kind: .internal,
+                    message: "the version was encoded as bytes that are not UTF-8")
+            }
+            resultJSON = text
         } catch {
             return printFailure(tool: tool, command: nil, arguments: [], exit: ExitContract.failure, kind: .internal,
                 message: "the version could not be encoded: \(error.localizedDescription)")

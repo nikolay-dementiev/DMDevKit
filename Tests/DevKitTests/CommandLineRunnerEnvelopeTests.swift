@@ -161,7 +161,9 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
         let status = sut.run(arguments: ["alpha"])
 
         XCTAssertEqual(status, 2, "devkit ends with 2")
-        XCTAssertEqual(doubles.output.standardError, "devkit: the script ended with status 70, which the contract of 0, 1 and 2 does not have\n",
+        XCTAssertEqual(
+            doubles.output.standardError,
+            "devkit: the script ended with status 70, which the contract of 0, 1 and 2 does not have\n",
             "one line that names the status")
     }
 
@@ -250,7 +252,8 @@ final class CommandLineRunnerEnvelopeTests: XCTestCase {
         XCTAssertEqual((object["result"] as? [String: Any])?["version"] as? String, "0.1.2-test", "the version is the result")
         XCTAssertEqual(object["text"] as? String, "0.1.2-test\n", "the text is what --version prints")
         XCTAssertTrue(object["error"] is NSNull, "no error")
-        XCTAssertEqual((object["tool"] as? [String: Any])?["version"] as? String, "0.1.2-test", "the tool is named in it as always")
+        XCTAssertEqual((object["tool"] as? [String: Any])?["version"] as? String, "0.1.2-test",
+            "the tool is named in it as always")
         XCTAssertEqual(doubles.launcher.plans.count, 0, "no script ran")
     }
 
