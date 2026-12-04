@@ -9,7 +9,7 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
 
         XCTAssertEqual(
             try EndToEndFixture.gitBlobHash(of: script),
-            "e9ee8385ce7ad7a6ba30bfece8a4eb7888ab3ab5",
+            "51479ad2d58c18e625eecacce8b79ac01368b4d3",
             "the blob of the library copy (41c44a0032dc7adc6c674c4089549f9b2a2cfbd6 in DMAction, DMVariableBlurView and "
                 + "DMUnLoader) with the usage lines of its header naming devkit instead of the path of the copy, "
                 + "an Example label above its two example lines, the status 70 of xcodebuild named in the header, "

@@ -37,8 +37,14 @@ if [ -n "${DEVKIT_RESULT:-}" ]; then
     . "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
 fi
 
-# The wait for the runtime can be shortened by the caller that tests the script.
+# The wait for the runtime can be shortened by the caller that tests the script. It is whole seconds.
 readonly WAIT_SECONDS="${PREPARE_SIMULATOR_WAIT_SECONDS:-300}"
+case "$WAIT_SECONDS" in
+    '' | *[!0123456789]*)
+        echo "prepare-simulator: PREPARE_SIMULATOR_WAIT_SECONDS is $WAIT_SECONDS, which is not a whole number of seconds" >&2
+        exit 2
+        ;;
+esac
 readonly POLL_SECONDS=10
 
 # What the job asked for is not on the image, or a step on the device failed: a failure, not a finding of a check.
@@ -125,7 +131,7 @@ while :; do
     fi
     if [ $((SECONDS - started)) -ge "$WAIT_SECONDS" ]; then
         echo "prepare-simulator: no available $PLATFORM $VERSION runtime after $WAIT_SECONDS seconds. The runtimes are:" >&2
-        xcrun simctl list runtimes >&2
+        xcrun simctl list runtimes >&2 || true
         environment_failure "no available $PLATFORM $VERSION runtime after $WAIT_SECONDS seconds"
     fi
     sleep "$POLL_SECONDS"
@@ -135,12 +141,12 @@ case "$status" in
     0) ;;
     4)
         echo "prepare-simulator: there is no device type named $DEVICE_NAME. The device types are:" >&2
-        xcrun simctl list devicetypes >&2
+        xcrun simctl list devicetypes >&2 || true
         environment_failure "there is no device type named $DEVICE_NAME"
         ;;
     5)
         echo "prepare-simulator: $DEVICE_NAME is not supported by the $PLATFORM $VERSION runtime. The runtimes are:" >&2
-        xcrun simctl list runtimes >&2
+        xcrun simctl list runtimes >&2 || true
         environment_failure "$DEVICE_NAME is not supported by the $PLATFORM $VERSION runtime"
         ;;
     *)
