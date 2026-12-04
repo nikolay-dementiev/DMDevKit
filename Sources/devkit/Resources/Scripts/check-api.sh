@@ -1057,7 +1057,9 @@ echo "  that makes an existing call ambiguous are breaking and need a new major 
 echo "  when its name is new to the protocol and to its extensions. When the line is additive, run devkit check-api --update and commit the baseline." >&2
 cat "$WORK/api.diff" >&2
 # A removed or changed line is a '-' line of the diff; the two header lines of the diff are no line of the interface.
-if tail -n +3 "$WORK/api.diff" | grep -q '^-'; then
+# One process reads the whole diff: a reader that stops at the first '-' line would end its writer with SIGPIPE, which
+# pipefail turns into a status that is not the answer.
+if awk 'NR > 2 && /^-/ { found = 1 } END { exit !found }' "$WORK/api.diff"; then
     devkit_result_write --string delta removed
 else
     devkit_result_write --string delta added
