@@ -99,7 +99,9 @@ if [ -n "$SETTLE" ]; then
     esac
     frames="${SETTLE%%:*}"
     seconds="${SETTLE#*:}"
-    is_number "$frames" && is_number "$seconds" || usage_error "--settle is <frames>:<seconds> of whole numbers, such as 3:1"
+    if ! is_number "$frames" || ! is_number "$seconds"; then
+        usage_error "--settle is <frames>:<seconds> of whole numbers, such as 3:1"
+    fi
     SETTLE_FRAMES=$((10#$frames))
     SETTLE_SECONDS=$((10#$seconds))
     [ "$SETTLE_FRAMES" -ge 2 ] || usage_error "--settle needs at least 2 frames: one frame cannot show that the screen stands still"
