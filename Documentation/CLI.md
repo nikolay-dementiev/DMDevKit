@@ -204,6 +204,18 @@ a step on the device failed, or the usage is wrong; under `devkit --json` the ki
 is environment for the first four and usage for the last. The script never ends 1: it checks
 nothing, so it has no finding.
 
+### launch-example
+
+Starts the example app of a repository on a booted simulator, in the state its launch arguments ask for.
+
+```text
+devkit launch-example --udid <udid> [--app <path.app>] [--screenshot <file.png>]
+                      [--settle <frames>:<seconds>] [--timeout <seconds>]
+                      [--appearance light|dark] [--terminate] [-- <app arguments>...]
+```
+
+Exit codes: 0 launched. 2 the call or the machine is wrong.
+
 ### check-api
 
 Compares the public interface of the library with the committed baseline.

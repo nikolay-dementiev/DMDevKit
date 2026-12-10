@@ -51,6 +51,20 @@ swift run --package-path Tools devkit --json prepare-simulator "iPhone 17" 26.5
 </details>
 
 <details>
+<summary><code>devkit launch-example</code>: starts the example app on a booted simulator and can save a settled screenshot</summary>
+
+```sh
+swift run --package-path Tools devkit launch-example --udid "$udid" --screenshot /tmp/example.png -- --auto-hide 600
+swift run --package-path Tools devkit --json launch-example --udid "$udid" --screenshot /tmp/example.png -- --auto-hide 600
+```
+
+```json
+{"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"launch-example","arguments":["--udid","4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60","--screenshot","/tmp/example.png","--","--auto-hide","600"],"status":"ok","exit":0,"result":{"udid":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60","app":"/work/.build/devkit/launch-example/derived/Build/Products/Debug-iphonesimulator/Example.app","bundleId":"com.example.app","built":true,"pid":4335,"screenshot":"/tmp/example.png","settledAfterMs":1250,"terminated":false},"text":"launched com.example.app (pid 4335) on 4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n/tmp/example.png\n","error":null}
+```
+
+</details>
+
+<details>
 <summary><code>devkit lint</code>: lints the repository with the pinned SwiftLint</summary>
 
 ```sh
