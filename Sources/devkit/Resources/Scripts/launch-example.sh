@@ -160,3 +160,62 @@ if [ -z "$APP" ]; then
     [ -n "${EXAMPLE_SCHEME-}" ] || fail configuration "devkit.conf sets no EXAMPLE_SCHEME, so the example cannot be built; pass --app"
     [ -e "$ROOT/$EXAMPLE_PROJECT" ] || fail configuration "EXAMPLE_PROJECT $EXAMPLE_PROJECT does not exist in $ROOT"
 fi
+
+WORK="$DEVKIT_WORK/launch-example"
+mkdir -p "$WORK" || fail environment "cannot create the work folder $WORK"
+
+if [ -z "$APP" ]; then
+    DERIVED="$WORK/derived"
+    BUILD_LOG="$WORK/build.log"
+    case "$EXAMPLE_PROJECT" in
+        *.xcworkspace) container=-workspace ;;
+        *) container=-project ;;
+    esac
+    # An app that an earlier run left would count as a second example.
+    rm -rf "$DERIVED/Build/Products"
+    build_status=0
+    xcodebuild build "$container" "$ROOT/$EXAMPLE_PROJECT" -scheme "$EXAMPLE_SCHEME" -destination "id=$UDID" \
+        -derivedDataPath "$DERIVED" -onlyUsePackageVersionsFromResolvedFile >"$BUILD_LOG" 2>&1 || build_status=$?
+    if [ "$build_status" -ne 0 ]; then
+        echo "launch-example: xcodebuild ended with status $build_status. The log is $BUILD_LOG, its last lines:" >&2
+        tail -n 20 "$BUILD_LOG" >&2
+        # 65 is what xcodebuild ends with for a compile error and for a scheme that does not exist: both are about the example.
+        # Every other status is about the call or the machine (66 a project that is not there, 70 a device that is unknown,
+        # 74 packages that do not resolve).
+        if [ "$build_status" -eq 65 ]; then
+            exit 1
+        fi
+        fail environment "xcodebuild ended with status $build_status, which says nothing about the example; see the log $BUILD_LOG"
+    fi
+    found=()
+    while IFS= read -r line; do
+        found+=("$line")
+    done < <(find "$DERIVED/Build/Products" -maxdepth 2 -name '*.app' -type d 2>/dev/null | sort)
+    if [ "${#found[@]}" -eq 0 ]; then
+        fail environment "the build left no .app under $DERIVED/Build/Products; see the log $BUILD_LOG"
+    fi
+    if [ "${#found[@]}" -gt 1 ]; then
+        names=""
+        for path in "${found[@]}"; do
+            names="$names $(basename -- "$path")"
+        done
+        fail environment "the build left more than one app, which one is the example is not decided here:$names. Pass --app"
+    fi
+    APP="${found[0]}"
+fi
+
+BUNDLE_ID=""
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" 2>/dev/null)" || BUNDLE_ID=""
+[ -n "$BUNDLE_ID" ] || fail environment "$APP has no CFBundleIdentifier"
+
+# A copy of an earlier run would be started instead of the new one, and an install over it keeps its data. Only the example is removed.
+xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null || fail environment "simctl could not uninstall $BUNDLE_ID from $UDID"
+xcrun simctl install "$UDID" "$APP" >/dev/null || fail environment "simctl could not install $APP on $UDID"
+
+launch_output=""
+launch_output="$(xcrun simctl launch "$UDID" "$BUNDLE_ID" ${APP_ARGUMENTS[@]+"${APP_ARGUMENTS[@]}"})" ||
+    fail environment "simctl could not launch $BUNDLE_ID on $UDID"
+PID="${launch_output##*: }"
+is_number "$PID" || fail environment "simctl launch printed no pid: $launch_output"
+
+printf 'launched %s (pid %s) on %s\n' "$BUNDLE_ID" "$PID" "$UDID"
