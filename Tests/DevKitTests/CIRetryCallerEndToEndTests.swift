@@ -52,7 +52,8 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
         let rights = "permissions must be exactly actions: write and checks: read"
         let block = "permissions:\n  actions: write\n  checks: read\n"
 
-        try assertFault("a third right", replacing: "  checks: read\n", with: "  checks: read\n  contents: write\n", reports: rights)
+        try assertFault("a third right", replacing: "  checks: read\n", with: "  checks: read\n  contents: write\n",
+            reports: rights)
         try assertFault("a missing right", replacing: "  checks: read\n", with: "", reports: rights)
         try assertFault("the wrong level", replacing: "checks: read", with: "checks: write", reports: rights)
         try assertFault("read-all written inline", replacing: block, with: "permissions: read-all\n",
@@ -74,7 +75,7 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
             reports: unpinned)
         try assertFault("a local file", replacing: "uses: \(Self.path)@\(sha) # 1.2.0\n    with:\n      dry-run: false",
             with: "uses: ./.github/workflows/ci-retry.yml\n    with:\n      dry-run: false", reports: unpinned)
-        try assertFault("another repository", replacing: "uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@\(sha) # 1.2.0\n    with:\n      dry-run: false",
+        try assertFault("another repository", replacing: "uses: \(Self.path)@\(sha) # 1.2.0\n    with:\n      dry-run: false",
             with: "uses: someone/DMDevKit/.github/workflows/ci-retry.yml@\(sha)\n    with:\n      dry-run: false",
             reports: unpinned)
     }
@@ -86,7 +87,8 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
         try assertFault("an event field in an inline run", replacing: "jobs:\n",
             with: note + "      - run: echo ${{ github.event.workflow_run.name }}\n", reports: shell)
         try assertFault("an event field in a block run", replacing: "jobs:\n",
-            with: note + "      - run: |\n          echo hi\n          echo ${{ github.event.pull_request.title }}\n", reports: shell)
+            with: note + "      - run: |\n          echo hi\n          echo ${{ github.event.pull_request.title }}\n",
+            reports: shell)
         try assertFault("an input in a block run", replacing: "jobs:\n",
             with: note + "      - run: |\n          echo ${{ inputs.run-id }}\n", reports: shell)
     }
@@ -112,7 +114,8 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
             reports: "pull_request is allowed only with a paths filter")
         try assertFault("workflow_run for another type", replacing: "types: [completed]", with: "types: [requested]",
             reports: "workflow_run must list the workflow and be 'types: [completed]'")
-        try assertFault("triggers written inline", replacing: "on:\n", with: "on: workflow_run\n", reports: "on is written inline")
+        try assertFault("triggers written inline", replacing: "on:\n", with: "on: workflow_run\n",
+            reports: "on is written inline")
     }
 
     func test_aLiveCallThatAlsoRunsOnATrial_orADryRunThatIsAnExpression_isAFault() throws {
