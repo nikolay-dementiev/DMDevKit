@@ -148,7 +148,7 @@ final class PrepareSimulatorStartWaitEndToEndTests: XCTestCase {
 
         let result = try sut.run(["--wait", sut.state.path, "--timeout", "30"])
 
-        XCTAssertEqual(result.status, 0, "a written status is never answered with 'ended without a status': \(result.standardError)")
+        XCTAssertEqual(result.status, 0, "a written status is not answered with 'ended without a status':\(result.standardError)")
         XCTAssertEqual(result.standardOutput, udid + "\n", "the udid of that start")
     }
 
