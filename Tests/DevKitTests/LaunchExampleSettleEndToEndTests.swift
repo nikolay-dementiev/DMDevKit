@@ -135,6 +135,22 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
             "a picture that is not of this run would mislead")
     }
 
+    func test_aRelativePath_isTakenFromTheRepositoryRoot_evenWhenDevkitStartsInAFolderOfIt() throws {
+        let sut = try makeSUT()
+        try sut.rig.setFrames(["a"])
+        let root = sut.rig.repository
+        let inner = root.appendingPathComponent("inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("shots"), withIntermediateDirectories: true)
+
+        let result = try sut.rig.run(["--udid", LaunchExampleRig.udid, "--app", sut.rig.app.path, "--screenshot", "shots/two.png",
+            "--settle", "2:0", "--timeout", "5"], in: inner)
+
+        XCTAssertEqual(result.status, 0, "the folder shots is in the root, not in inner: \(result.standardError)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("shots/two.png").path),
+            "the picture is in the root of the repository")
+    }
+
     func test_aRelativeScreenshotStartsAtTheRepositoryRoot_andTheResultIsAnAbsolutePath() throws {
         let sut = try makeSUT()
         try sut.rig.setFrames(["a"])
