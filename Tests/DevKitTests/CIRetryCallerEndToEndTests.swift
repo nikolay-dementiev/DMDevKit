@@ -1,12 +1,14 @@
 import XCTest
 import Foundation
 
-/// `devkit ci-changes --check-retry-caller`: the workflow that calls ci-retry.yml has exactly the rights the call needs, a call
-/// that is pinned to a commit, and no text of an event in a shell.
+/// `devkit ci-changes --check-retry-caller`: a caller holds only the lines of a list of what is allowed. Its rights are the two
+/// the call needs, its call is pinned to a commit, and a live call runs on the event workflow_run, on that run, with no run-id.
 final class CIRetryCallerEndToEndTests: XCTestCase {
     private static let sha = String(repeating: "ab12", count: 10)
     private static let live = "ci-retry.yml@\(sha) # 1.2.0\n    with:\n      dry-run: false"
     private static let path = "nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml"
+    private static let notAllowed = "is not allowed in a caller"
+    private static let guarded = "if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'"
 
     /// The caller of the header of ci-retry.yml, with the trial trigger that the check allows.
     private static func caller() -> String {
@@ -23,7 +25,7 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
           checks: read
         jobs:
           retry:
-            if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'
+            \(guarded)
             uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@\(sha) # 1.2.0
             with:
               dry-run: false
@@ -60,7 +62,7 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
             reports: "permissions is written inline")
         try assertFault("no block at all", replacing: block, with: "", reports: "there is no top-level permissions block")
         try assertFault("rights of the job", replacing: "    uses: ", with: "    permissions: write-all\n    uses: ",
-            reports: "sets its own permissions")
+            reports: Self.notAllowed)
     }
 
     func test_aCallThatIsNotPinnedToACommit_isAFault() throws {
@@ -80,50 +82,75 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
             reports: unpinned)
     }
 
-    func test_textOfAnEventOrAnInputInAShell_isAFault() throws {
-        let shell = "puts text of an event or an input into a shell"
-        let note = "jobs:\n  note:\n    steps:\n"
+    // MARK: - What the check cannot see behind: a list of what is allowed
 
-        try assertFault("an event field in an inline run", replacing: "jobs:\n",
-            with: note + "      - run: echo ${{ github.event.workflow_run.name }}\n", reports: shell)
-        try assertFault("an event field in a block run", replacing: "jobs:\n",
-            with: note + "      - run: |\n          echo hi\n          echo ${{ github.event.pull_request.title }}\n",
-            reports: shell)
-        try assertFault("an input in a block run", replacing: "jobs:\n",
-            with: note + "      - run: |\n          echo ${{ inputs.run-id }}\n", reports: shell)
+    func test_aWithInFlowForm_orAQuotedKey_isAFault_notAPass() throws {
+        try assertFault("a flow mapping for with", replacing: "    with:\n      dry-run: false\n",
+            with: "    with: { dry-run: false }\n", reports: Self.notAllowed)
+        try assertFault("a quoted key", replacing: "      dry-run: false\n", with: "      \"dry-run\": false\n",
+            reports: Self.notAllowed)
     }
 
-    func test_theHeadOfAnotherRunOrPullRequest_isAFault() throws {
-        let head = "names the head of another run or pull request"
-        let checkout = "jobs:\n  note:\n    steps:\n      - uses: actions/checkout@abc\n        with:\n          ref: "
+    func test_aSecondJobInFlowForm_isAFault() throws {
+        let other = "  other: { runs-on: ubuntu-24.04, permissions: write-all, steps: [] }\n"
 
-        try assertFault("a checkout of the head of the workflow_run", replacing: "jobs:\n",
-            with: checkout + "${{ github.event.workflow_run.head_sha }}\n", reports: head)
-        try assertFault("the head of a pull request", replacing: "jobs:\n",
-            with: checkout + "${{ github.event.pull_request.head.sha }}\n", reports: head)
+        try assertFault("a job written as a flow mapping", replacing: "  trial:\n", with: other + "  trial:\n",
+            reports: Self.notAllowed)
     }
 
-    func test_triggersOtherThanTheThreeAllowed_orOpenOnes_areAFault() throws {
+    func test_aJobThatHasStepsOrAShell_isAFault() throws {
+        let job = "  other:\n    runs-on: ubuntu-24.04\n    steps:\n"
+
+        try assertFault("a step that uses an action of someone else", replacing: "  trial:\n",
+            with: job + "      - uses: someone/tool@main\n  trial:\n", reports: Self.notAllowed)
+        try assertFault("a run with the name of a ref", replacing: "  trial:\n",
+            with: job + "      - run: echo ${{ github.ref_name }}\n  trial:\n", reports: Self.notAllowed)
+        try assertFault("a run with an index into the event", replacing: "  trial:\n",
+            with: job + "      - run: echo ${{ github['event'].workflow_run.display_title }}\n  trial:\n", reports: Self.notAllowed)
+    }
+
+    func test_secretsAtTheCall_areAFault() throws {
+        try assertFault("secrets inherited", replacing: "    uses: ", with: "    secrets: inherit\n    uses: ",
+            reports: Self.notAllowed)
+    }
+
+    func test_aLiveJobWhoseGuardIsJoinedWithOr_orMissing_isAFault() throws {
+        let guardFault = "a live job needs an if: that starts with github.event_name == 'workflow_run' &&"
+
+        try assertFault("the guard joined with ||", replacing: Self.guarded,
+            with: "if: github.event_name == 'workflow_run' || github.event.workflow_run.conclusion == 'failure'",
+            reports: guardFault)
+        try assertFault("no guard of the event", replacing: Self.guarded,
+            with: "if: github.event.workflow_run.conclusion == 'failure'", reports: guardFault)
+        try assertFault("a || after the guard", replacing: Self.guarded,
+            with: "if: github.event_name == 'workflow_run' && a || b", reports: guardFault)
+    }
+
+    func test_aLiveCallThatNamesARun_isAFault() throws {
+        try assertFault("run-id in a live call", replacing: Self.live, with: Self.live + "\n      run-id: \"1\"",
+            reports: "a live call takes no run-id")
+    }
+
+    // MARK: - Triggers and values
+
+    func test_triggersOtherThanTheTwoAllowed_orOpenOnes_areAFault() throws {
         let paths = "    paths: [\".github/workflows/ci-retry.yml\"]\n"
+        let trigger = "is not one of workflow_run and pull_request"
 
         try assertFault("pull_request_target", replacing: "  pull_request:\n" + paths, with: "  pull_request_target:\n",
-            reports: "the trigger 'pull_request_target' is not one of")
+            reports: "the trigger 'pull_request_target' \(trigger)")
         try assertFault("a push", replacing: "  pull_request:\n", with: "  push:\n    paths: [x]\n  pull_request:\n",
-            reports: "the trigger 'push' is not one of")
+            reports: "the trigger 'push' \(trigger)")
+        try assertFault("a workflow_dispatch", replacing: "  pull_request:\n", with: "  workflow_dispatch:\n  pull_request:\n",
+            reports: "the trigger 'workflow_dispatch' \(trigger)")
         try assertFault("a pull_request without a paths filter", replacing: paths, with: "",
             reports: "pull_request is allowed only with a paths filter")
         try assertFault("workflow_run for another type", replacing: "types: [completed]", with: "types: [requested]",
             reports: "workflow_run must list the workflow and be 'types: [completed]'")
-        try assertFault("triggers written inline", replacing: "on:\n", with: "on: workflow_run\n",
-            reports: "on is written inline")
+        try assertFault("triggers written inline", replacing: "on:\n", with: "on: workflow_run\n", reports: "on is written inline")
     }
 
-    func test_aLiveCallThatAlsoRunsOnATrial_orADryRunThatIsAnExpression_isAFault() throws {
-        let guarded = "if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'"
-
-        try assertFault("live without the guard of the event", replacing: guarded,
-            with: "if: github.event.workflow_run.conclusion == 'failure'",
-            reports: "pass dry-run: false but also run on a trial trigger")
+    func test_aDryRunThatIsAnExpression_orNoCallAtAll_isAFault() throws {
         try assertFault("an expression for dry-run", replacing: "dry-run: true",
             with: "dry-run: ${{ github.event_name != 'x' }}", reports: "it must be the word true or the word false")
         try assertFault("no call at all", replacing: "ci-retry.yml@\(Self.sha) # 1.2.0", with: "other.yml@\(Self.sha)",
