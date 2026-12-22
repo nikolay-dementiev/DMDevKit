@@ -152,6 +152,26 @@ final class PrepareSimulatorStartWaitEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, udid + "\n", "the udid of that start")
     }
 
+    func test_start_whileAnEarlierStartOfTheFolderStillRuns_isStatusTwo() throws {
+        let sut = try makeSUT(gated: true)
+        _ = try sut.run(["--start", sut.state.path, "iPhone 15", "17.5"])
+
+        let second = try sut.run(["--start", sut.state.path, "iPhone 15", "17.5"])
+
+        XCTAssertEqual(second.status, 2, "two processes would write one folder: \(second.standardError)")
+        XCTAssertTrue(second.standardError.contains("still running"), "the reason is named: \(second.standardError)")
+    }
+
+    func test_wait_whenTheStatusIsZeroButThereIsNoUdid_isStatusTwoWithAMessage() throws {
+        let sut = try makeSUT(gated: false)
+        try sut.writeState(started: true, pid: try sut.finishedProcessID(), status: "0")
+
+        let result = try sut.run(["--wait", sut.state.path])
+
+        XCTAssertEqual(result.status, 2, "an answer without a udid is a failure, not status 1: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("no udid"), "the message says so: \(result.standardError)")
+    }
+
     // MARK: - Helpers
 
     private struct SUT {

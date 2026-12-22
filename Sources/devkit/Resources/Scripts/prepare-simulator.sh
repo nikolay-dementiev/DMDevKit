@@ -119,6 +119,10 @@ start_in_background() {
     shift
     read_request "$@"
     mkdir -p "$folder" || fail "could not make the folder $folder"
+    if [ -f "$folder/pid" ] && [ ! -f "$folder/status" ] && ps -p "$(cat "$folder/pid")" > /dev/null 2>&1; then
+        echo "prepare-simulator: an earlier start in $folder is still running" >&2
+        exit 2
+    fi
     rm -f "$folder/started" "$folder/pid" "$folder/status" "$folder/udid" "$folder/log" "$folder/udid.partial" "$folder/status.partial"
     : > "$folder/started"
     # The process runs the synchronous form of this script. It has no result file of devkit (that one is the result of --start),
@@ -178,6 +182,9 @@ wait_for_start() {
     status="$(cat "$folder/status")"
     if [ "$status" != 0 ]; then
         environment_failure_message "the start in $folder ended with status $status"
+    fi
+    if [ ! -s "$folder/udid" ]; then
+        environment_failure_message "the start in $folder ended with status 0 and left no udid"
     fi
     UDID="$(cat "$folder/udid")"
     printf '%s\n' "$UDID"

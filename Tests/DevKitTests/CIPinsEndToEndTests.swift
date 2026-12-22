@@ -92,6 +92,18 @@ final class CIPinsEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 2, "the file is needed: \(result.standardError)")
     }
 
+    func test_aQuotedCall_orOneWithAnotherLetterCaseOfTheRepository_isStillJudged() throws {
+        let unpinned = ["\"\(Self.base)/ci-retry.yml@main\"", "'\(Self.base)/ci-retry.yml@main'",
+            "Nikolay-Dementiev/DMDevKit/.github/workflows/ci-retry.yml@main"]
+        for call in unpinned {
+            let sut = try makeSUT(workflow: Self.release(pin: Self.sha) + "  extra:\n    uses: \(call)\n")
+
+            let result = try sut.run(["--check-pins", "release.yml"])
+
+            XCTAssertEqual(result.status, 1, "'\(call)' is an unpinned call and is named: \(result.standardError)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// The shape of a release workflow of a library: the check job needs the tag job, and another call.

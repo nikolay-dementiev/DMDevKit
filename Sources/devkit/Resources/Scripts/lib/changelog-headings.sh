@@ -15,7 +15,9 @@
 #                                            and at least one exists, 1 otherwise.
 
 changelog_release_headings() {
-    LC_ALL=C grep -E '^ {0,3}## \[[^]]*\][[:blank:]]*[^[:blank:]].*$' "$1" || true
+    # A heading with nothing after its bracket is passed over unless the bracket holds a version: `## [1.4.0]` is a release
+    # whose date was forgotten, and it is named.
+    LC_ALL=C grep -E -e '^ {0,3}## \[[^]]*\][[:blank:]]*[^[:blank:]].*$' -e '^ {0,3}## \[[0-9][0-9.]*\][[:blank:]]*$' "$1" || true
 }
 
 changelog_parse_heading() {

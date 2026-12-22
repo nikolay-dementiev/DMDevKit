@@ -60,6 +60,7 @@ while [ "$#" -gt 0 ]; do
         --unmoved) MODE="unmoved" ;;
         --commit | --main | --remote)
             [ "$#" -ge 2 ] || usage_error "$1 needs a value"
+            case "$2" in -*) usage_error "$1 has the value $2, which starts with a dash: it would be read as an option of git" ;; esac
             case "$1" in
                 --commit) COMMIT="$2" ;;
                 --main) MAIN_REF="$2" ;;
@@ -88,12 +89,18 @@ check_on_main() {
         cannot_check "the clone is shallow, so the history of $MAIN_REF cannot be read; check out with fetch-depth 0"
     fi
     git rev-parse --verify --quiet "$MAIN_REF^{commit}" > /dev/null || cannot_check "$MAIN_REF is not a ref of this repository"
-    history="$(mktemp)"
+    history="$(mktemp)" || cannot_check "no temporary file could be made"
     git rev-list --first-parent "$MAIN_REF" > "$history" || {
         rm -f "$history"
         cannot_check "git could not list the history of $MAIN_REF"
     }
-    if grep -qxF "$TESTED" "$history"; then
+    status=0
+    grep -qxF "$TESTED" "$history" || status=$?
+    if [ "$status" -gt 1 ]; then
+        rm -f "$history"
+        cannot_check "grep could not read the history of $MAIN_REF"
+    fi
+    if [ "$status" -eq 0 ]; then
         rm -f "$history"
         if [ -n "${DEVKIT_RESULT:-}" ]; then
             devkit_result_write --string check on-main --string tag "$TAG" --string commit "$TESTED" --string main "$MAIN_REF"
@@ -113,7 +120,7 @@ check_on_main() {
 
 check_unmoved() {
     local listed peeled plain now
-    listed="$(git ls-remote "$REMOTE" "refs/tags/$TAG" "refs/tags/$TAG^{}")" \
+    listed="$(git ls-remote -- "$REMOTE" "refs/tags/$TAG" "refs/tags/$TAG^{}")" \
         || cannot_check "git ls-remote could not read the tags of $REMOTE"
     peeled="$(awk -F'\t' '$2 ~ /\^\{\}$/ { print $1 }' <<< "$listed")"
     plain="$(awk -F'\t' '$2 !~ /\^\{\}$/ { print $1 }' <<< "$listed")"

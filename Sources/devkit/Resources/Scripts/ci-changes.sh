@@ -489,9 +489,10 @@ check_pins() {
         {
             line = $0
             sub(/\r$/, "", line)
-            if (line !~ /^[ \t-]*uses:[ \t]*nikolay-dementiev\/DMDevKit\//) next
+            if (tolower(line) !~ /^[ \t-]*uses:[ \t]*["\047]?nikolay-dementiev\/dmdevkit\//) next
             value = line
-            sub(/^[ \t-]*uses:[ \t]*/, "", value)
+            sub(/^[ \t-]*uses:[ \t]*["\047]?/, "", value)
+            sub(/["\047]([ \t]+#.*)?$/, "", value)
             sub(/[ \t]+#.*$/, "", value)
             sub(/[ \t]+$/, "", value)
             calls++

@@ -73,6 +73,16 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, "1.2.0 2026-12-01\n", "the heading below it is the newest")
     }
 
+    func test_latest_aNewestVersionHeadingWithoutADate_isNamedAndNotPassedOverForAnOlderOne() throws {
+        let sut = try makeSUT("# Changelog\n\n## [Unreleased]\n\n## [1.4.0]\n\n- x\n\n## [1.2.0] - 2026-12-01\n\n- b\n")
+
+        let result = try sut.run(["--latest"])
+
+        XCTAssertEqual(result.status, 1, "a date that was forgotten is named: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("'## [1.4.0]'"), "the heading is quoted: \(result.standardError)")
+        XCTAssertEqual(result.standardOutput, "", "the older release does not stand in for it")
+    }
+
     func test_latest_aChangelogWithoutAReleaseHeading_isStatusOne() throws {
         let sut = try makeSUT("# Changelog\n\n## [Unreleased]\n\n- x\n")
 

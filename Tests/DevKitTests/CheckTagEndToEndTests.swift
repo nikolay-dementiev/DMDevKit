@@ -91,6 +91,28 @@ final class CheckTagEndToEndTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path), "devkit.conf is shell code of the tagged commit")
     }
 
+    func test_aRemoteOrMainThatLooksLikeAnOption_isAUsageError() throws {
+        let sut = try makeSUT()
+
+        for arguments in [["--unmoved", "1.0.0", "--commit", sut.tip, "--remote", "--upload-pack=touch marker"],
+            ["--on-main", "1.0.0", "--commit", sut.tip, "--main", "--glob=x"]] {
+            let result = try sut.checkTag(arguments)
+
+            XCTAssertEqual(result.status, 2, "a value that starts with a dash is no ref and no remote: \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("starts with a dash"), "the reason is named: \(result.standardError)")
+        }
+    }
+
+    func test_onMain_whenNoTemporaryFileCanBeMade_isStatusTwoNeverAFinding() throws {
+        let sut = try makeSUT()
+
+        try sut.fixture.writeShim(named: "mktemp", body: "echo 'mktemp: no space left' >&2\nexit 1\n")
+
+        let result = try sut.checkTag(["--on-main", "1.0.0", "--commit", sut.tip])
+
+        XCTAssertEqual(result.status, 2, "a failure of the machine is not a refusal of the tag: \(result.standardError)")
+    }
+
     // MARK: - --unmoved
 
     func test_unmoved_aTagAtTheTestedCommit_passes() throws {
@@ -223,9 +245,9 @@ final class CheckTagEndToEndTests: XCTestCase {
             _ = try git(["push", "-q", "origin", "refs/tags/\(name)"])
         }
 
-        func checkTag(_ arguments: [String], json: Bool = false) throws -> Captured {
+        func checkTag(_ arguments: [String], json: Bool = false, extra: [String: String] = [:]) throws -> Captured {
             try fixture.capture(devkit.path, (json ? ["--json"] : []) + ["check-tag"] + arguments, in: repository,
-                environment: environment)
+                environment: environment.merging(extra) { $1 })
         }
     }
 
