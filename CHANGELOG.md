@@ -5,6 +5,29 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+Commands and a reusable workflow for the plumbing that the release and CI workflows of the libraries repeat. Nothing that exists
+changes for a caller: the synchronous form of `prepare-simulator` and every other command behave as before.
+
+### Added
+
+- `devkit check-tag --on-main <tag> --commit <rev>`: checks that the commit of a release tag is a state that `main` has been at (the
+  first-parent line of `origin/main`), and names the two ways it is not: a commit inside a merged branch, which main was never at, and
+  a commit that main does not contain. `--commit` has no default. `devkit check-tag --unmoved <tag> --commit <rev>` checks on the
+  remote that the tag still names the commit that was tested. A shallow clone, an unreadable remote and a missing ref are status 2.
+- `.github/workflows/tag-on-main.yml`, a reusable workflow that runs `check-tag --on-main` on a Linux machine, as a job of its own
+  before the macOS jobs of a release workflow. It needs `contents: read` only, runs the script of the commit that holds the
+  workflow and reads nothing of the repository of the caller but its history. It guards against a tag set on the wrong commit by
+  mistake; GitHub takes the release workflow of a tag push from the tagged commit, so it does not guard against someone who changes
+  that workflow on a branch and tags it. `expect: refuse` turns it into a trial that is green only when the commit is refused.
+- `devkit ci-changes --check-pins <file>`: every call of `ci-retry.yml` or `tag-on-main.yml` of DMDevKit in the file is pinned to a
+  commit of 40 lowercase hexadecimal characters.
+- `devkit check-release --latest [<file>]` and `--releases [<file>]`: the newest release heading, and every release heading newest
+  first, read with one strict rule. A heading with nothing after its bracket (`## [Unreleased]`) is passed over; any other heading
+  that opens with `## [` must read `## [x.y.z] - YYYY-MM-DD`, or it is named and the command ends 1. Neither reads `devkit.conf`.
+- `devkit prepare-simulator --start <folder> <device> <version> [platform]` and `--wait <folder> [--timeout <seconds>]`: the
+  preparation of the simulator in a process that outlives the step, and the wait for its udid in a later step of the same job.
+  `--wait` ends 2 for a start that failed, a folder with no start, a process that is gone without a status and a timeout.
+
 ## [1.2.0] - 2026-12-22
 
 A command and a reusable workflow that start the failed jobs of a CI run again when GitHub gave some of them no macOS machine. Nothing that exists changes for a caller.
