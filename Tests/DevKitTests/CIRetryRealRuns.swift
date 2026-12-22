@@ -1,5 +1,3 @@
-import Foundation
-
 /// Answers of the GitHub REST API for runs of this account, cut with `jq` to the fields `devkit ci-retry` reads. Ids are
 /// public run and job ids; no actor, e-mail or URL is kept. The run is run 51024590459 of DMAction (attempts 1 and 2 lost
 /// three macOS jobs each, attempt 3 passed) and run 47293393820 of DMDevKit (a real failure of the lint job).
