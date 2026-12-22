@@ -54,7 +54,51 @@ final class CIRetryWorkflowStepTests: XCTestCase {
             "the summary says why, got \(sut.summary())")
     }
 
+    func test_aLiveCallThatNamesARun_stopsBeforeAnythingIsRead() throws {
+        let sut = try makeSUT(gh: "echo \"$@\" >> \"$GH_LOG\"\n", step: "Check the inputs")
+
+        let result = try sut.run(dryRun: "false", extra: Self.inputsEnvironment(runID: "5"))
+
+        XCTAssertEqual(result.status, 1, "a live call with a run-id stops: \(result.standardError)")
+        XCTAssertTrue(sut.summary().contains("a live call takes no run-id"), "the summary says why, got \(sut.summary())")
+    }
+
+    func test_aDryRunThatNamesARun_isAccepted() throws {
+        let sut = try makeSUT(gh: "", step: "Check the inputs")
+
+        let result = try sut.run(dryRun: "true", extra: Self.inputsEnvironment(runID: "5"))
+
+        XCTAssertEqual(result.status, 0, "a dry run may name a run: \(result.standardError)")
+    }
+
+    func test_withARunIdGiven_theAttemptAndTheEventComeFromThatRun_notFromThePayload() throws {
+        let gh = """
+            case "$*" in
+              *"/attempts/3/jobs"*) echo '{"total_count":0,"jobs":[]}' ;;
+              *"/actions/runs/5") echo '{"run_attempt":3,"event":"schedule"}' ;;
+              *) echo "unexpected: $*" >&2; exit 1 ;;
+            esac
+
+            """
+        let sut = try makeSUT(gh: gh, step: "Fetch the answers of the API")
+
+        let result = try sut.run(dryRun: "true", extra: [
+            "RUN_ID": "5", "INPUT_RUN_ID": "5", "PAYLOAD_ATTEMPT": "1", "PAYLOAD_EVENT": "pull_request"
+        ])
+
+        XCTAssertEqual(result.status, 0, "the reading goes by the attempt of the run: \(result.standardError)")
+        XCTAssertTrue(sut.environmentFile().contains("ATTEMPT=3\n"), "the attempt of the run, got \(sut.environmentFile())")
+        XCTAssertTrue(sut.environmentFile().contains("EVENT=schedule\n"), "the event of the run, got \(sut.environmentFile())")
+    }
+
     // MARK: - Helpers
+
+    private static func inputsEnvironment(runID: String) -> [String: String] {
+        [
+            "INPUT_RUN_ID": runID, "INPUT_DEVKIT_SHA": String(repeating: "ab12", count: 10), "JOB_WORKFLOW_SHA": "",
+            "CALLER_WORKFLOW_SHA": "", "CALLER_WORKFLOW_REF": "", "JOB_CONTEXT": "{}", "PAYLOAD_RUN_ID": "", "PAYLOAD_ATTEMPT": ""
+        ]
+    }
 
     private struct SUT {
         let fixture: EndToEndFixture
@@ -62,17 +106,21 @@ final class CIRetryWorkflowStepTests: XCTestCase {
         let summaryFile: URL
         let log: URL
 
-        func run(dryRun: String) throws -> Captured {
-            let environment = fixture.shimmedEnvironment(adding: [
+        func run(dryRun: String, extra: [String: String] = [:]) throws -> Captured {
+            let environment = fixture.shimmedEnvironment(adding: extra.merging([
                 "DRY_RUN": dryRun, "GH_REPO": "owner/repo", "RUN_ID": "4711", "ATTEMPT": "2", "GH_LOG": log.path,
                 "EVENT": "pull_request", "WORKFLOW_NAME": "CI", "MAX_RERUNS": "3",
-                "GITHUB_STEP_SUMMARY": summaryFile.path
-            ])
+                "GITHUB_STEP_SUMMARY": summaryFile.path, "GITHUB_OUTPUT": summaryFile.path + ".out",
+                "GITHUB_ENV": summaryFile.path + ".env"
+            ]) { given, _ in given })
             return try fixture.capture("/bin/bash", [script.path], in: fixture.directory, environment: environment)
         }
 
         func summary() -> String { (try? String(contentsOf: summaryFile, encoding: .utf8)) ?? "" }
         func calls() -> String { (try? String(contentsOf: log, encoding: .utf8)) ?? "" }
+        func environmentFile() -> String {
+            (try? String(contentsOf: URL(fileURLWithPath: summaryFile.path + ".env"), encoding: .utf8)) ?? ""
+        }
     }
 
     /// The `run:` of the step with the given name, as the runner would write it to a file.

@@ -99,6 +99,9 @@ jobs:
           is_number "$run_id" || fail "there is no run to look at: the event has no workflow_run and run-id is empty or not a number"
           is_number "$MAX_RERUNS" || fail "max-reruns is not a number"
           case "$DRY_RUN" in true | false) ;; *) fail "dry-run is neither true nor false" ;; esac
+          if [ "$DRY_RUN" = false ] && [ -n "$INPUT_RUN_ID" ]; then
+            fail "a live call takes no run-id: a rerun of a run that was named by hand is not started by a workflow"
+          fi
           [ -z "$PAYLOAD_ATTEMPT" ] || is_number "$PAYLOAD_ATTEMPT" || fail "the attempt of the event is not a number"
           {
             echo "### CI retry"
@@ -146,8 +149,15 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}" > run.json
-          attempt="${PAYLOAD_ATTEMPT:-$(jq -r '.run_attempt' run.json)}"
-          event="${PAYLOAD_EVENT:-$(jq -r '.event' run.json)}"
+          # With a run-id given the event of the workflow is not about that run: the attempt and the event come from the run.
+          payload_attempt="$PAYLOAD_ATTEMPT"
+          payload_event="$PAYLOAD_EVENT"
+          if [ -n "$INPUT_RUN_ID" ]; then
+            payload_attempt=""
+            payload_event=""
+          fi
+          attempt="${payload_attempt:-$(jq -r '.run_attempt' run.json)}"
+          event="${payload_event:-$(jq -r '.event' run.json)}"
           # The jobs of the attempt that the event names: the list without an attempt is the latest one only.
           gh api --paginate "repos/${GH_REPO}/actions/runs/${RUN_ID}/attempts/${attempt}/jobs?per_page=100" |
             jq -s '{total_count: .[0].total_count, jobs: (map(.jobs) | add)}' > jobs.json
