@@ -19,9 +19,10 @@ A command and a reusable workflow that start the failed jobs of a CI run again w
   `result` (see "Results of the commands" in `Documentation/CLI.md`).
 - `.github/workflows/ci-retry.yml`, a reusable workflow that fetches the answers, runs `devkit ci-retry` of its own commit and,
   unless `dry-run` is on (the default), calls `rerun-failed-jobs`. It needs exactly `actions: write` and `checks: read`.
-- `devkit ci-changes --check-retry-caller <file>`: proves that a workflow that calls `ci-retry.yml` has exactly those two rights,
-  a call pinned to 40 hexadecimal characters, only the triggers `workflow_run`, `pull_request` (with a paths filter) and
-  `workflow_dispatch`, a live call that runs on `workflow_run` only, and no event text in a shell.
+- `devkit ci-changes --check-retry-caller <file>`: proves that a workflow that calls `ci-retry.yml` holds only what the call needs,
+  as a list of what is allowed in which every other line is a fault: the two rights `actions: write` and `checks: read`, the
+  triggers `workflow_run` and `pull_request` (with a paths filter), and jobs that only call `ci-retry.yml` pinned to 40
+  hexadecimal characters with its inputs, in block form. A live call (`dry-run: false`) runs on `workflow_run` only and names no run.
 
 ## [1.1.0] - 2026-12-22
 

@@ -16,7 +16,7 @@ name: CI retry
 #     checks: read
 #   jobs:
 #     retry:
-#       if: github.event.workflow_run.conclusion == 'failure'
+#       if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'
 #       uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@<40 hex characters>
 #       with:
 #         dry-run: true
@@ -28,7 +28,8 @@ name: CI retry
 #   dry-run        true (default): decide and write the table to the job summary, call nothing that changes GitHub.
 #   workflow-name  the name of the workflow to watch (default CI); a run of another name is left alone.
 #   max-reruns     how many automatic reruns a run may get (default 3).
-#   run-id         a run to look at instead of the one of the event: for a workflow_dispatch or pull_request trial.
+#   run-id         a run to look at by hand, for a trial in a pull request: the attempt and the event come from that run. Only with
+#                  dry-run: true; a live call takes none and the workflow stops.
 #   devkit-sha     the commit of DMDevKit to run, when `job.workflow_sha` is not the commit of this file. Default: that value.
 #
 # No text of an event or an input is put into a shell command: every value goes through `env:` and is checked first.
