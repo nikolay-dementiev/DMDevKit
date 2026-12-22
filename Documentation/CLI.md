@@ -269,6 +269,8 @@ also a scheme that does not exist; the log says which), it is not running after 
 simulator with that udid, --app that is no app, simctl or xcodebuild missing or refusing, or any other status of xcodebuild
 (66 a project that is not there, 70 an unknown device, 74 packages that do not resolve), with that status in the message.
 A signal ends it with 128 + n (129, 130, 143), after the cleanup.
+With --terminate the example is ended before the result is written; the result says "terminated": true only when simctl
+terminate ended 0. A terminate that failed is a warning on standard error and the status stays 0.
 
 ### check-api
 

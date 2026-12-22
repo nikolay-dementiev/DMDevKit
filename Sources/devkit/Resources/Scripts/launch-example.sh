@@ -58,6 +58,8 @@
 # simulator with that udid, --app that is no app, simctl or xcodebuild missing or refusing, or any other status of xcodebuild
 # (66 a project that is not there, 70 an unknown device, 74 packages that do not resolve), with that status in the message.
 # A signal ends it with 128 + n (129, 130, 143), after the cleanup.
+# With --terminate the example is ended before the result is written; the result says "terminated": true only when simctl
+# terminate ended 0. A terminate that failed is a warning on standard error and the status stays 0.
 
 set -euo pipefail
 
@@ -216,8 +218,8 @@ fi
 
 WORK="$DEVKIT_WORK/launch-example"
 mkdir -p "$WORK" || fail environment "cannot create the work folder $WORK"
-# A folder of its own per run, so that two runs on different simulators never delete each other's frames.
-FRAMES="$(mktemp -d "$WORK/frames.XXXXXX")" || fail environment "cannot create a frames folder in $WORK"
+# The frames of this run; the folder is made after the traps are set, so that a failed build leaves none.
+FRAMES=""
 
 BUILT=0
 if [ -z "$APP" ]; then
@@ -273,6 +275,20 @@ OVERRIDE_SET=0
 APPEARANCE_SET=0
 ORIGINAL_APPEARANCE=""
 LAUNCHED=0
+# Set once simctl terminate was called, so that a run calls it once and the result says only what happened.
+TERMINATED=0
+TERMINATE_TRIED=0
+
+# Ends the example when --terminate was given. It runs before the result is written, so that the result is right, and once.
+terminate_example() {
+    [ "$TERMINATE" -eq 1 ] && [ "$LAUNCHED" -eq 1 ] && [ "$TERMINATE_TRIED" -eq 0 ] || return 0
+    TERMINATE_TRIED=1
+    if xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1; then
+        TERMINATED=1
+    else
+        echo "launch-example: could not terminate $BUNDLE_ID on $UDID" >&2
+    fi
+}
 
 cleanup() {
     local status=$?
@@ -285,17 +301,18 @@ cleanup() {
         xcrun simctl ui "$UDID" appearance "$ORIGINAL_APPEARANCE" >/dev/null 2>&1 ||
             echo "launch-example: could not put the appearance of $UDID back to $ORIGINAL_APPEARANCE" >&2
     fi
-    if [ "$TERMINATE" -eq 1 ] && [ "$LAUNCHED" -eq 1 ]; then
-        xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || echo "launch-example: could not terminate $BUNDLE_ID on $UDID" >&2
-    fi
+    terminate_example
     [ -z "$SCREENSHOT" ] || rm -f -- "$SCREENSHOT.tmp.$$"
-    rm -rf "$FRAMES" || echo "launch-example: could not remove $FRAMES" >&2
+    [ -z "$FRAMES" ] || rm -rf "$FRAMES" || echo "launch-example: could not remove $FRAMES" >&2
     exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# A folder of its own per run, so that two runs on different simulators never delete each other's frames.
+FRAMES="$(mktemp -d "$WORK/frames.XXXXXX")" || fail environment "cannot create a frames folder in $WORK"
 
 # A copy of an earlier run would be started instead of the new one, and an install over it keeps its data. Only the example is removed.
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null || fail environment "simctl could not uninstall $BUNDLE_ID from $UDID"
@@ -359,7 +376,7 @@ print(json.dumps({
     "settledAfterMs": int(settled) if settled else None,
     "terminated": terminated == "1",
 }))
-' "$UDID" "$absolute_app" "$BUNDLE_ID" "$BUILT" "$PID" "$1" "$2" "$TERMINATE" >"$file" || fail internal "the result could not be built"
+' "$UDID" "$absolute_app" "$BUNDLE_ID" "$BUILT" "$PID" "$1" "$2" "$TERMINATED" >"$file" || fail internal "the result could not be built"
     devkit_result_write --raw "$file"
 }
 
@@ -393,6 +410,7 @@ is_number "$PID" || fail environment "simctl launch printed no pid: $launch_outp
 
 if [ -z "$SCREENSHOT" ]; then
     app_is_running || not_running
+    terminate_example
     write_result "" ""
     printf 'launched %s (pid %s) on %s\n' "$BUNDLE_ID" "$PID" "$UDID"
     exit 0
@@ -436,6 +454,7 @@ done
 if ! cp -- "$frame" "$SCREENSHOT.tmp.$$" || ! mv -f -- "$SCREENSHOT.tmp.$$" "$SCREENSHOT"; then
     fail environment "cannot write $SCREENSHOT"
 fi
+terminate_example
 write_result "$((taken_at - launched_at))" "$SCREENSHOT"
 printf 'launched %s (pid %s) on %s\n' "$BUNDLE_ID" "$PID" "$UDID"
 printf '%s\n' "$SCREENSHOT"
