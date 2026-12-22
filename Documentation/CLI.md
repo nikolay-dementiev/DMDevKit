@@ -176,6 +176,8 @@ Prepares the simulator that a CI job builds and tests on, and prints its udid.
 
 ```text
 devkit prepare-simulator <device type name> <version> [iOS|watchOS]
+devkit prepare-simulator --start <folder> <device type name> <version> [iOS|watchOS]
+devkit prepare-simulator --wait <folder> [--timeout <seconds>]
 ```
 
 Example:
@@ -184,6 +186,15 @@ Example:
 udid="$(devkit prepare-simulator "iPhone 17" 26.5)"
 udid="$(devkit prepare-simulator "Apple Watch Series 11 (46mm)" 26.5 watchOS)"
 ```
+
+--start does the same work in a process that outlives the step that started it, and returns at once with status 0 and nothing on
+standard output. It writes into \<folder\>: `started` (the mark that a start was made), `pid` (the process), then, as that process
+ends, `udid` and `log` (what standard error carried) and, last of all, `status` (its exit status). The files of an earlier start
+are removed first. --wait waits for `status` and ends as the synchronous form would: the log on standard error, the udid on
+standard output and status 0, or status 2 when the start failed. It also ends with status 2 when no start was made in the
+folder (a usage error), when the process is gone and left no status (its status is read once more before that is said, because
+it may have ended right after writing it), and when there is no status after --timeout seconds (default 600). A job starts the
+simulator in its first step and waits for the udid in the step that builds.
 
 The platform is iOS when it is left out, and then the script behaves as it did before the
 argument existed.

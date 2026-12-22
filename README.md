@@ -48,6 +48,8 @@ swift run --package-path Tools devkit --json prepare-simulator "iPhone 17" 26.5
 {"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"prepare-simulator","arguments":["iPhone 17","26.5"],"status":"ok","exit":0,"result":{"udid":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60"},"text":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n","error":null}
 ```
 
+A job that has other work to do while the simulator boots starts it in its first step with `devkit prepare-simulator --start <folder> "iPhone 17" 26.5` and asks for the udid in the step that builds with `udid="$(devkit prepare-simulator --wait <folder> --timeout 600)"`. `--start` returns at once and leaves a process that does the same work, with its state in the folder (`started`, `pid`, then `udid`, `log` and, last, `status`). `--wait` shows the log on standard error, prints the udid, and ends 2 when the start failed, when no start was made in the folder, when the process is gone without a status, or when there is no status after `--timeout` seconds (default 600). Whether a runner keeps a process that a step leaves behind until a later step of the same job is a property of the runner; prove it on the runner of the job before relying on it.
+
 </details>
 
 <details>

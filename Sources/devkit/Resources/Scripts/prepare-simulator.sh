@@ -3,11 +3,22 @@
 # Prepares the simulator that a CI job builds and tests on, and prints its udid.
 #
 #   devkit prepare-simulator <device type name> <version> [iOS|watchOS]
+#   devkit prepare-simulator --start <folder> <device type name> <version> [iOS|watchOS]
+#   devkit prepare-simulator --wait <folder> [--timeout <seconds>]
 #
 # Example:
 #
 #   udid="$(devkit prepare-simulator "iPhone 17" 26.5)"
 #   udid="$(devkit prepare-simulator "Apple Watch Series 11 (46mm)" 26.5 watchOS)"
+#
+# --start does the same work in a process that outlives the step that started it, and returns at once with status 0 and nothing on
+# standard output. It writes into <folder>: `started` (the mark that a start was made), `pid` (the process), then, as that process
+# ends, `udid` and `log` (what standard error carried) and, last of all, `status` (its exit status). The files of an earlier start
+# are removed first. --wait waits for `status` and ends as the synchronous form would: the log on standard error, the udid on
+# standard output and status 0, or status 2 when the start failed. It also ends with status 2 when no start was made in the
+# folder (a usage error), when the process is gone and left no status (its status is read once more before that is said, because
+# it may have ended right after writing it), and when there is no status after --timeout seconds (default 600). A job starts the
+# simulator in its first step and waits for the udid in the step that builds.
 #
 # The platform is iOS when it is left out, and then the script behaves as it did before the
 # argument existed.
@@ -71,19 +82,127 @@ valid_version() {
 
 usage() {
     echo "usage: Scripts/prepare-simulator.sh <device type name> <version> [iOS|watchOS], such as \"iPhone 17\" 26.5" >&2
+    echo "       Scripts/prepare-simulator.sh --start <folder> <device type name> <version> [iOS|watchOS]" >&2
+    echo "       Scripts/prepare-simulator.sh --wait <folder> [--timeout <seconds>]" >&2
     exit 2
 }
 
-if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ -z "$1" ] || ! valid_version "$2"; then
-    usage
-fi
-DEVICE_NAME="$1"
-VERSION="$2"
-PLATFORM="${3-iOS}"
-case "$PLATFORM" in
-    iOS | watchOS) ;;
-    *) usage ;;
+# The request: a device type name, a version and a platform, the platform iOS when it is left out.
+read_request() {
+    if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ -z "$1" ] || ! valid_version "$2"; then
+        usage
+    fi
+    DEVICE_NAME="$1"
+    VERSION="$2"
+    PLATFORM="${3-iOS}"
+    case "$PLATFORM" in
+        iOS | watchOS) ;;
+        *) usage ;;
+    esac
+}
+
+# The folder of --start and --wait, as an absolute path: the process that is left behind may run from anywhere.
+state_folder() {
+    if [ -z "${1:-}" ]; then
+        usage
+    fi
+    case "$1" in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s\n' "$PWD/$1" ;;
+    esac
+}
+
+# --start <folder> <device type name> <version> [iOS|watchOS]
+start_in_background() {
+    local folder
+    folder="$(state_folder "${1:-}")"
+    shift
+    read_request "$@"
+    mkdir -p "$folder" || fail "could not make the folder $folder"
+    rm -f "$folder/started" "$folder/pid" "$folder/status" "$folder/udid" "$folder/log" "$folder/udid.partial" "$folder/status.partial"
+    : > "$folder/started"
+    # The process runs the synchronous form of this script. It has no result file of devkit (that one is the result of --start),
+    # no input and no output of the step: a descriptor that it held would keep the step open until the boot ended.
+    # shellcheck disable=SC2016 # the program of the process is meant to expand in that process, not here
+    nohup env -u DEVKIT_RESULT bash -c '
+        folder="$1"; shift
+        status=0
+        bash "$@" > "$folder/udid.partial" 2> "$folder/log" || status=$?
+        [ "$status" -ne 0 ] || mv "$folder/udid.partial" "$folder/udid"
+        printf "%s\n" "$status" > "$folder/status.partial"
+        mv "$folder/status.partial" "$folder/status"
+    ' prepare-simulator "$folder" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")" \
+        "$DEVICE_NAME" "$VERSION" "$PLATFORM" > /dev/null 2>&1 < /dev/null &
+    printf '%s\n' "$!" > "$folder/pid"
+    disown
+    echo "prepare-simulator: started $DEVICE_NAME $VERSION ($PLATFORM) in the background, its state is in $folder" >&2
+    if [ -n "${DEVKIT_RESULT:-}" ]; then
+        devkit_result_write --string folder "$folder"
+    fi
+}
+
+# --wait <folder> [--timeout <seconds>]
+wait_for_start() {
+    local folder timeout=600 pid="" waited=$SECONDS status
+    folder="$(state_folder "${1:-}")"
+    shift
+    if [ "${1:-}" = --timeout ]; then
+        timeout="${2:-}"
+        shift 2 || usage
+    fi
+    [ "$#" -eq 0 ] || usage
+    case "$timeout" in
+        '' | *[!0123456789]*) usage ;;
+    esac
+    if [ ! -f "$folder/started" ]; then
+        echo "prepare-simulator: no start was made in $folder: run --start with that folder first" >&2
+        exit 2
+    fi
+    while [ ! -f "$folder/status" ]; do
+        pid="$(cat "$folder/pid" 2> /dev/null || true)"
+        if [ -n "$pid" ] && ! ps -p "$pid" > /dev/null 2>&1; then
+            # The process can end right after it wrote its status, between the look above and the answer of ps.
+            if [ -f "$folder/status" ]; then
+                break
+            fi
+            show_log "$folder"
+            environment_failure_message "the start in $folder ended without a status"
+        fi
+        if [ $((SECONDS - waited)) -ge "$timeout" ]; then
+            show_log "$folder"
+            environment_failure_message "no answer after $timeout seconds from the start in $folder"
+        fi
+        sleep 1
+    done
+    show_log "$folder"
+    status="$(cat "$folder/status")"
+    if [ "$status" != 0 ]; then
+        environment_failure_message "the start in $folder ended with status $status"
+    fi
+    UDID="$(cat "$folder/udid")"
+    printf '%s\n' "$UDID"
+    if [ -n "${DEVKIT_RESULT:-}" ]; then
+        devkit_result_write --string udid "$UDID"
+    fi
+}
+
+show_log() {
+    if [ -f "$1/log" ]; then
+        cat "$1/log" >&2
+    fi
+}
+
+environment_failure_message() {
+    echo "prepare-simulator: $1" >&2
+    environment_failure "$1"
+}
+
+case "${1:-}" in
+    --start) shift; start_in_background "$@"; exit 0 ;;
+    --wait) shift; wait_for_start "$@"; exit 0 ;;
 esac
+
+read_request "$@"
 
 # Prints the runtime identifier, the runtime version, the device type identifier and the udid of
 # an existing device, tab-separated; the udid is empty when there is none. Exit 3: no available

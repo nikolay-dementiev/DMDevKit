@@ -21,6 +21,22 @@ final class PrepareSimulatorStartWaitEndToEndTests: XCTestCase {
         XCTAssertFalse(sut.exists("status"), "the boot is still running, so there is no status")
     }
 
+    func test_start_theProcessHoldsNoDescriptorOfTheStepThatStartedIt() throws {
+        let sut = try makeSUT(gated: true)
+        _ = try sut.run(["--start", sut.state.path, "iPhone 15", "17.5"])
+        let pid = try String(contentsOf: sut.state.appendingPathComponent("pid"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let open = try sut.fixture.capture("/usr/sbin/lsof", ["-p", pid], in: sut.repository, environment: sut.environment)
+
+        XCTAssertEqual(open.status, 0, "the process is still running: \(open.standardError)")
+        let folder = sut.fixture.directory.lastPathComponent
+        XCTAssertFalse(open.standardOutput.contains("\(folder)/out-"),
+            "a descriptor of the output of the step would keep the step open until the boot ended: \(open.standardOutput)")
+        XCTAssertFalse(open.standardOutput.contains("\(folder)/err-"),
+            "nor may a descriptor of the error output: \(open.standardOutput)")
+    }
+
     func test_start_clearsTheFilesOfAnEarlierStart() throws {
         let sut = try makeSUT(gated: true)
         try FileManager.default.createDirectory(at: sut.state, withIntermediateDirectories: true)

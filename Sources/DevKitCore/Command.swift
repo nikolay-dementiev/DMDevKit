@@ -43,7 +43,7 @@ public struct CommandTable: Sendable, Equatable {
         Command(
             name: "prepare-simulator",
             scriptPath: "Scripts/prepare-simulator.sh",
-            summary: "Boot a simulator for a device type and OS version and print its UDID"
+            summary: "Boot a simulator for a device type and OS version and print its UDID; --start <folder> ... and --wait <folder> split it in two steps"
         ),
         Command(
             name: "launch-example",
