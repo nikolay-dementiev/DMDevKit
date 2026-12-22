@@ -468,7 +468,7 @@ check_retry_caller() {
         exit 2
     fi
     if [ -z "$faults" ]; then
-        echo "ci-changes: $caller calls ci-retry.yml with the two rights it needs, pinned, and with no event text in a shell."
+        echo "ci-changes: $caller calls ci-retry.yml and holds nothing else: the two rights it needs and calls that are pinned."
         return
     fi
     while IFS= read -r fault; do echo "ci-changes: $caller: $fault" >&2; done <<< "$faults"

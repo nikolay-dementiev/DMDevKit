@@ -23,6 +23,8 @@ A command and a reusable workflow that start the failed jobs of a CI run again w
   as a list of what is allowed in which every other line is a fault: the two rights `actions: write` and `checks: read`, the
   triggers `workflow_run` and `pull_request` (with a paths filter), and jobs that only call `ci-retry.yml` pinned to 40
   hexadecimal characters with its inputs, in block form. A live call (`dry-run: false`) runs on `workflow_run` only and names no run.
+- `.github/workflows/ci-retry-caller.yml`: the caller of DMDevKit itself, a dry run pinned to a commit of the branch that added
+  the workflow. The job `linux` of `ci.yml` proves it with `ci-changes --check-retry-caller`.
 
 ## [1.1.0] - 2026-12-22
 
