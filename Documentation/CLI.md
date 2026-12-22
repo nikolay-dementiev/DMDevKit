@@ -746,6 +746,7 @@ devkit ci-changes [--json] <event> <base> <ref>
 devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 devkit ci-changes --check-workflow [<file>]
 devkit ci-changes --check-retry-caller <file>
+devkit ci-changes --check-pins <file>
 devkit ci-changes --self-test
 ```
 
