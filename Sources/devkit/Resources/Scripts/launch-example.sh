@@ -162,6 +162,7 @@ if [ -z "$APP" ]; then
 fi
 
 WORK="$DEVKIT_WORK/launch-example"
+FRAMES="$WORK/frames"
 mkdir -p "$WORK" || fail environment "cannot create the work folder $WORK"
 
 if [ -z "$APP" ]; then
@@ -208,6 +209,37 @@ BUNDLE_ID=""
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" 2>/dev/null)" || BUNDLE_ID=""
 [ -n "$BUNDLE_ID" ] || fail environment "$APP has no CFBundleIdentifier"
 
+# What this run changed on the simulator is put back on every path: the end of the script, a failure, a finding and a signal. The traps
+# come after the build, which changes nothing on the simulator. Each flag is set BEFORE the call that changes the setting, so that a
+# signal that comes while the call runs still cleans up (putting back what was not changed is harmless). An override that somebody
+# set before the run is replaced by ours and then cleared; the run does not try to remember it.
+OVERRIDE_SET=0
+APPEARANCE_SET=0
+ORIGINAL_APPEARANCE=""
+LAUNCHED=0
+
+cleanup() {
+    local status=$?
+    # A second signal must not cut the cleanup short.
+    trap '' HUP INT TERM
+    if [ "$OVERRIDE_SET" -eq 1 ]; then
+        xcrun simctl status_bar "$UDID" clear >/dev/null 2>&1 || echo "launch-example: could not clear the status bar override of $UDID" >&2
+    fi
+    if [ "$APPEARANCE_SET" -eq 1 ]; then
+        xcrun simctl ui "$UDID" appearance "$ORIGINAL_APPEARANCE" >/dev/null 2>&1 ||
+            echo "launch-example: could not put the appearance of $UDID back to $ORIGINAL_APPEARANCE" >&2
+    fi
+    if [ "$TERMINATE" -eq 1 ] && [ "$LAUNCHED" -eq 1 ]; then
+        xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || echo "launch-example: could not terminate $BUNDLE_ID on $UDID" >&2
+    fi
+    rm -rf "$FRAMES"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # A copy of an earlier run would be started instead of the new one, and an install over it keeps its data. Only the example is removed.
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null || fail environment "simctl could not uninstall $BUNDLE_ID from $UDID"
 xcrun simctl install "$UDID" "$APP" >/dev/null || fail environment "simctl could not install $APP on $UDID"
@@ -216,7 +248,6 @@ if [ -n "$SCREENSHOT" ]; then
     SCREENSHOT="$(cd -- "$(dirname -- "$SCREENSHOT")" && pwd -P)/$(basename -- "$SCREENSHOT")"
     UNSETTLED="$SCREENSHOT.unsettled.png"
 fi
-FRAMES="$WORK/frames"
 rm -rf "$FRAMES"
 mkdir -p "$FRAMES" || fail environment "cannot create $FRAMES"
 
@@ -251,10 +282,21 @@ not_running() {
     exit 1
 }
 
+if [ -n "$APPEARANCE" ]; then
+    ORIGINAL_APPEARANCE="$(xcrun simctl ui "$UDID" appearance)" || fail environment "simctl could not read the appearance of $UDID"
+    case "$ORIGINAL_APPEARANCE" in
+        light | dark) ;;
+        *) fail environment "simctl printed '$ORIGINAL_APPEARANCE' for the appearance of $UDID, not light or dark" ;;
+    esac
+    APPEARANCE_SET=1
+    xcrun simctl ui "$UDID" appearance "$APPEARANCE" >/dev/null || fail environment "simctl could not set the appearance of $UDID"
+fi
+
 if [ -n "$SCREENSHOT" ]; then
     rm -f "$UNSETTLED"
     # The home screen first: the app is then launched from it and the status bar shows no link back to the app that ran before.
     xcrun simctl launch "$UDID" com.apple.springboard >/dev/null || fail environment "simctl could not show the home screen on $UDID"
+    OVERRIDE_SET=1
     xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 >/dev/null ||
         fail environment "simctl could not set the status bar of $UDID"
     HOME_FRAME="$FRAMES/home.png"
@@ -262,6 +304,7 @@ if [ -n "$SCREENSHOT" ]; then
 fi
 
 launch_output=""
+LAUNCHED=1
 launch_output="$(xcrun simctl launch "$UDID" "$BUNDLE_ID" ${APP_ARGUMENTS[@]+"${APP_ARGUMENTS[@]}"})" ||
     fail environment "simctl could not launch $BUNDLE_ID on $UDID"
 PID="${launch_output##*: }"
