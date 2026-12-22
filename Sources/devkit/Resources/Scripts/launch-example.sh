@@ -212,10 +212,103 @@ BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.p
 xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null || fail environment "simctl could not uninstall $BUNDLE_ID from $UDID"
 xcrun simctl install "$UDID" "$APP" >/dev/null || fail environment "simctl could not install $APP on $UDID"
 
+if [ -n "$SCREENSHOT" ]; then
+    SCREENSHOT="$(cd -- "$(dirname -- "$SCREENSHOT")" && pwd -P)/$(basename -- "$SCREENSHOT")"
+    UNSETTLED="$SCREENSHOT.unsettled.png"
+fi
+FRAMES="$WORK/frames"
+rm -rf "$FRAMES"
+mkdir -p "$FRAMES" || fail environment "cannot create $FRAMES"
+
+POLL_MILLISECONDS="${LAUNCH_EXAMPLE_POLL_MILLISECONDS:-250}"
+is_number "$POLL_MILLISECONDS" || POLL_MILLISECONDS=250
+
+# The monotonic clock, so that a change of the wall clock cannot stretch or shorten the time that the screen stood still.
+now_milliseconds() {
+    python3 -I -B -c 'import time; print(int(time.clock_gettime(time.CLOCK_MONOTONIC) * 1000))'
+}
+
+poll_sleep() {
+    sleep "$((POLL_MILLISECONDS / 1000)).$(printf '%03d' $((POLL_MILLISECONDS % 1000)))"
+}
+
+take_frame() {
+    local output
+    output="$(xcrun simctl io "$UDID" screenshot --type=png "$1" 2>&1)" || fail environment "simctl could not take a screenshot of $UDID: $output"
+}
+
+# The pid that simctl launch printed, and the label that launchctl gives an app (UIKitApplication:<id>[...]), as fixed text: an
+# app whose id only starts like ours, or the same id under another pid, is not the example.
+app_is_running() {
+    local listing
+    listing="$(xcrun simctl spawn "$UDID" launchctl list)" || fail environment "simctl could not list what runs on $UDID"
+    printf '%s\n' "$listing" |
+        awk -v pid="$PID" -v label="UIKitApplication:${BUNDLE_ID}[" '$1 == pid && index($3, label) == 1 { found = 1 } END { exit !found }'
+}
+
+not_running() {
+    echo "launch-example: $BUNDLE_ID (pid $PID) is not running after the launch: it exited or crashed" >&2
+    exit 1
+}
+
+if [ -n "$SCREENSHOT" ]; then
+    rm -f "$UNSETTLED"
+    # The home screen first: the app is then launched from it and the status bar shows no link back to the app that ran before.
+    xcrun simctl launch "$UDID" com.apple.springboard >/dev/null || fail environment "simctl could not show the home screen on $UDID"
+    xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 >/dev/null ||
+        fail environment "simctl could not set the status bar of $UDID"
+    HOME_FRAME="$FRAMES/home.png"
+    take_frame "$HOME_FRAME"
+fi
+
 launch_output=""
 launch_output="$(xcrun simctl launch "$UDID" "$BUNDLE_ID" ${APP_ARGUMENTS[@]+"${APP_ARGUMENTS[@]}"})" ||
     fail environment "simctl could not launch $BUNDLE_ID on $UDID"
 PID="${launch_output##*: }"
 is_number "$PID" || fail environment "simctl launch printed no pid: $launch_output"
 
+if [ -z "$SCREENSHOT" ]; then
+    app_is_running || not_running
+    printf 'launched %s (pid %s) on %s\n' "$BUNDLE_ID" "$PID" "$UDID"
+    exit 0
+fi
+
+# Settled: SETTLE_FRAMES frames in a row that are equal byte for byte, from the first to the last at least SETTLE_SECONDS apart.
+# A frame that equals the home screen never counts: it is the app that has not drawn anything yet.
+deadline=$(($(now_milliseconds) + TIMEOUT_SECONDS * 1000))
+previous=""
+run=0
+run_start=0
+count=0
+while :; do
+    count=$((count + 1))
+    frame="$FRAMES/frame-$((count % 2)).png"
+    take_frame "$frame"
+    taken_at="$(now_milliseconds)"
+    app_is_running || not_running
+    if cmp -s "$frame" "$HOME_FRAME"; then
+        run=0
+    elif [ "$run" -gt 0 ] && cmp -s "$frame" "$previous"; then
+        run=$((run + 1))
+    else
+        run=1
+        run_start="$taken_at"
+    fi
+    previous="$frame"
+    if [ "$run" -ge "$SETTLE_FRAMES" ] && [ $((taken_at - run_start)) -ge $((SETTLE_SECONDS * 1000)) ]; then
+        break
+    fi
+    if [ "$taken_at" -ge "$deadline" ]; then
+        cp -- "$frame" "$UNSETTLED" || fail environment "cannot write $UNSETTLED"
+        echo "launch-example: the screen did not stand still for $SETTLE_FRAMES frames over $SETTLE_SECONDS seconds within $TIMEOUT_SECONDS seconds. The last frame is $UNSETTLED" >&2
+        exit 1
+    fi
+    poll_sleep
+done
+
+# Written beside the target and moved, so that a reader never finds half a picture.
+if ! cp -- "$frame" "$SCREENSHOT.tmp.$$" || ! mv -f -- "$SCREENSHOT.tmp.$$" "$SCREENSHOT"; then
+    fail environment "cannot write $SCREENSHOT"
+fi
 printf 'launched %s (pid %s) on %s\n' "$BUNDLE_ID" "$PID" "$UDID"
+printf '%s\n' "$SCREENSHOT"
