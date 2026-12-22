@@ -152,6 +152,19 @@ final class PrepareSimulatorStartWaitEndToEndTests: XCTestCase {
         XCTAssertEqual(result.standardOutput, udid + "\n", "the udid of that start")
     }
 
+    func test_start_runDirectlyWithoutDevkit_isStatusTwoThatSaysHowToRunIt() throws {
+        let sut = try makeSUT(gated: false)
+        let script = EndToEndFixture.resourceFolder(for: Self.self).appendingPathComponent("Scripts/prepare-simulator.sh")
+
+        let result = try sut.fixture.capture("/bin/bash", [script.path, "--start", sut.state.path, "iPhone 15", "17.5"],
+            in: sut.repository, environment: sut.environment)
+
+        XCTAssertEqual(result.status, 2, "the process is started from the resource folder of devkit: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("devkit prepare-simulator --start"),
+            "the way is named: \(result.standardError)")
+        XCTAssertFalse(sut.exists("started"), "nothing was started")
+    }
+
     func test_start_whileAnEarlierStartOfTheFolderStillRuns_isStatusTwo() throws {
         let sut = try makeSUT(gated: true)
         _ = try sut.run(["--start", sut.state.path, "iPhone 15", "17.5"])

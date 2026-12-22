@@ -118,6 +118,10 @@ start_in_background() {
     folder="$(state_folder "${1:-}")"
     shift
     read_request "$@"
+    if [ -z "${DEVKIT_RESOURCES:-}" ]; then
+        echo "prepare-simulator: --start runs the script again in the background: run it as 'devkit prepare-simulator --start'" >&2
+        exit 2
+    fi
     mkdir -p "$folder" || fail "could not make the folder $folder"
     if [ -f "$folder/pid" ] && [ ! -f "$folder/status" ] && ps -p "$(cat "$folder/pid")" > /dev/null 2>&1; then
         echo "prepare-simulator: an earlier start in $folder is still running" >&2
@@ -135,7 +139,7 @@ start_in_background() {
         [ "$status" -ne 0 ] || mv "$folder/udid.partial" "$folder/udid"
         printf "%s\n" "$status" > "$folder/status.partial"
         mv "$folder/status.partial" "$folder/status"
-    ' prepare-simulator "$folder" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")" \
+    ' prepare-simulator "$folder" "$DEVKIT_RESOURCES/Scripts/prepare-simulator.sh" \
         "$DEVICE_NAME" "$VERSION" "$PLATFORM" > /dev/null 2>&1 < /dev/null &
     printf '%s\n' "$!" > "$folder/pid"
     disown
