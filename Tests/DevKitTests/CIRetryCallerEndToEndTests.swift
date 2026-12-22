@@ -82,6 +82,18 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
             reports: unpinned)
     }
 
+    func test_theCallerOfDMDevKitItself_holdsEveryRule() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let own = root.appendingPathComponent(".github/workflows/ci-retry-caller.yml").path
+        let sut = try makeSUT(workflow: nil)
+
+        let result = try sut.run(["--check-retry-caller", own])
+
+        XCTAssertEqual(result.status, 0, "the caller of this repository holds: \(result.standardError)")
+        XCTAssertTrue(result.standardOutput.contains("calls ci-retry.yml"), "got \(result.standardOutput)")
+    }
+
     // MARK: - What the check cannot see behind: a list of what is allowed
 
     func test_aWithInFlowForm_orAQuotedKey_isAFault_notAPass() throws {
