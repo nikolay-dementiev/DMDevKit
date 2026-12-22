@@ -1,0 +1,24 @@
+name: Tag on main trial
+
+# The trial of tag-on-main.yml, in DMDevKit itself, before a library calls it. It runs on a pull request that changes this file and
+# has two jobs: the commit of the tag 1.1.0, which main has been at, must pass; the commit of the run, a merge ref of the pull
+# request that main does not contain, must be refused (the job is green when the check refuses it). The calls are pinned to the
+# commit that holds the final tag-on-main.yml and check-tag.sh of the branch that added them, so that this file ran, in the pull
+# request itself, before a release held a workflow file that never ran. A later change of either file needs a new pin.
+# `devkit ci-changes --check-pins` proves the pins in the job `linux` of ci.yml.
+on:
+  pull_request:
+    paths: [".github/workflows/tag-on-main-caller.yml"]
+permissions:
+  contents: read
+jobs:
+  accepts:
+    uses: nikolay-dementiev/DMDevKit/.github/workflows/tag-on-main.yml@3a18cb9eed85778bf3be30a4c761cd03b6eaa5ae
+    with:
+      tag: 1.1.0
+      commit: 750f2353d02dd43d1926e2efad27774d21e289d4
+  refuses:
+    uses: nikolay-dementiev/DMDevKit/.github/workflows/tag-on-main.yml@3a18cb9eed85778bf3be30a4c761cd03b6eaa5ae
+    with:
+      tag: 1.1.0
+      expect: refuse
