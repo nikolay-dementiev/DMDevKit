@@ -53,10 +53,7 @@ KNOWN_TEXT = "The job was not acquired by Runner of type hosted even after multi
 EVENTS = ("pull_request", "push", "schedule", "workflow_dispatch")
 FILTERED_EVENTS = ("pull_request", "push")
 GREEN = ("success", "skipped")
-NEXT_ATTEMPT_NOTE = (
-    "rerun started for attempt {next}; if attempt {next} loses jobs again no further automatic rerun is certain: "
-    "run the failed jobs again by hand"
-)
+DECISION_NOTE = "The failed jobs can be started again as attempt {next}."
 
 
 class AnswerError(Exception):
@@ -201,7 +198,7 @@ def summary_text(run, jobs, decision, reason, verdicts, found):
             for level, message in found.get(job["id"], []) if verdicts[job["id"]] == "unknown-cancel" else []:
                 lines.append(f"- {cell(job['name'])}: {level}: {message}")
     if decision == "retry":
-        lines += ["", NEXT_ATTEMPT_NOTE.format(next=run["attempt"] + 1)]
+        lines += ["", DECISION_NOTE.format(next=run["attempt"] + 1)]
     return "\n".join(lines) + "\n"
 
 

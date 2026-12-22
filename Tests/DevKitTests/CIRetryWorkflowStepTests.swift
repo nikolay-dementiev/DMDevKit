@@ -44,7 +44,8 @@ final class CIRetryWorkflowStepTests: XCTestCase {
     }
 
     func test_aDecisionThatEndsWithStatusTwo_endsRed_andTheSummarySaysWhy() throws {
-        let sut = try makeSUT(gh: "", step: "Decide", python: "echo 'ci-retry: the jobs are shorter than total_count' >&2\nexit 2\n")
+        let python = "echo 'ci-retry: the jobs are shorter than total_count' >&2\nexit 2\n"
+        let sut = try makeSUT(gh: "", step: "Decide", python: python)
 
         let result = try sut.run(dryRun: "true")
 
@@ -64,6 +65,7 @@ final class CIRetryWorkflowStepTests: XCTestCase {
         func run(dryRun: String) throws -> Captured {
             let environment = fixture.shimmedEnvironment(adding: [
                 "DRY_RUN": dryRun, "GH_REPO": "owner/repo", "RUN_ID": "4711", "ATTEMPT": "2", "GH_LOG": log.path,
+                "EVENT": "pull_request", "WORKFLOW_NAME": "CI", "MAX_RERUNS": "3",
                 "GITHUB_STEP_SUMMARY": summaryFile.path
             ])
             return try fixture.capture("/bin/bash", [script.path], in: fixture.directory, environment: environment)

@@ -177,9 +177,14 @@ jobs:
           set -euo pipefail
           newer=()
           if [ -f newer.json ]; then newer=(--newer newer.json); fi
-          python3 devkit/Sources/devkit/Resources/Scripts/ci-retry.py --event "$EVENT" --workflow-name "$WORKFLOW_NAME" \
+          # An answer that cannot be read ends the command with status 2: the summary says why, and the run is red.
+          if ! python3 devkit/Sources/devkit/Resources/Scripts/ci-retry.py --event "$EVENT" --workflow-name "$WORKFLOW_NAME" \
             --payload-attempt "$ATTEMPT" --max-reruns "$MAX_RERUNS" --run run.json --jobs jobs.json --annotations annotations \
-            "${newer[@]}" --summary summary.md > decision.txt
+            ${newer[@]+"${newer[@]}"} --summary summary.md > decision.txt 2> decision.err; then
+            cat decision.err >&2
+            echo "The decision could not be made: $(cat decision.err)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           cat decision.txt >> "$GITHUB_OUTPUT"
           cat decision.txt
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -191,7 +196,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$DRY_RUN" = true ]; then
-            echo "Dry run: nothing was started; the sentence above about a rerun does not apply." >> "$GITHUB_STEP_SUMMARY"
+            echo "Dry run: nothing was started." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           # A refusal (for example 403 for a token that may not write) must stay visible: the run of this workflow is red.
@@ -200,4 +205,8 @@ jobs:
             echo "ci-retry: the rerun was refused: $output" >&2
             exit 1
           fi
-          echo "The failed jobs of run ${RUN_ID} were started again." >> "$GITHUB_STEP_SUMMARY"
+          next=$((ATTEMPT + 1))
+          {
+            echo "The failed jobs of run ${RUN_ID} were started again as attempt ${next}."
+            echo "If attempt ${next} loses jobs again, no further automatic rerun is certain: run the failed jobs again by hand."
+          } >> "$GITHUB_STEP_SUMMARY"
