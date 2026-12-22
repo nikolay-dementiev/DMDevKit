@@ -51,7 +51,7 @@ final class CIRetryWorkflowStepTests: XCTestCase {
         func run(dryRun: String) throws -> Captured {
             let environment = fixture.shimmedEnvironment(adding: [
                 "DRY_RUN": dryRun, "GH_REPO": "owner/repo", "RUN_ID": "4711", "GH_LOG": log.path,
-                "GITHUB_STEP_SUMMARY": summaryFile.path,
+                "GITHUB_STEP_SUMMARY": summaryFile.path
             ])
             return try fixture.capture("/bin/bash", [script.path], in: fixture.directory, environment: environment)
         }
