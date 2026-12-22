@@ -112,7 +112,7 @@ public struct CommandTable: Sendable, Equatable {
             name: "ci-changes",
             scriptPath: "Scripts/ci-changes.sh",
             summary: "Tell a CI workflow which job groups a change needs: <event> <base> <ref>; --classify, "
-                + "--check-workflow, --self-test"
+                + "--check-workflow, --check-retry-caller, --self-test"
         ),
         Command(
             name: "check-cli-docs",

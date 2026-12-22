@@ -5,6 +5,24 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+A command and a reusable workflow that start the failed jobs of a CI run again when GitHub gave some of them no macOS machine. Nothing that exists changes for a caller.
+
+### Added
+
+- `devkit ci-retry`: decides from the answers of the GitHub REST API (files, fetched by the workflow) whether a failed run is
+  started again. It retries only a run of the named workflow that failed because every red job was cancelled before its first
+  step with the annotation of a lost machine, at most `--max-reruns` times (default 3), and leaves alone a real failure, a
+  cancelled run, a job cancelled for an unknown reason, a run with a newer one on the same branch (`pull_request`, `push`) and
+  an answer that is incomplete (exit 2, never a retry). `--summary` writes the table for the job summary; `--json` carries a
+  `result` (see "Results of the commands" in `Documentation/CLI.md`).
+- `.github/workflows/ci-retry.yml`, a reusable workflow that fetches the answers, runs `devkit ci-retry` of its own commit and,
+  unless `dry-run` is on (the default), calls `rerun-failed-jobs`. It needs exactly `actions: write` and `checks: read`.
+- `devkit ci-changes --check-retry-caller <file>`: proves that a workflow that calls `ci-retry.yml` has exactly those two rights,
+  a call pinned to 40 hexadecimal characters, only the triggers `workflow_run`, `pull_request` (with a paths filter) and
+  `workflow_dispatch`, a live call that runs on `workflow_run` only, and no event text in a shell.
+
 ## [1.1.0] - 2026-12-22
 
 A new command that starts the example app of a repository and takes its screenshot. Nothing that exists changes for a caller.

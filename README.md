@@ -65,6 +65,17 @@ swift run --package-path Tools devkit --json launch-example --udid "$udid" --scr
 </details>
 
 <details>
+<summary><code>devkit ci-retry</code>: decides whether a CI run that lost macOS jobs is started again</summary>
+
+```sh
+swift run --package-path Tools devkit ci-retry --event pull_request --workflow-name CI --payload-attempt 1 --max-reruns 3 --run run.json --jobs jobs.json --annotations annotations --newer newer.json --summary summary.md
+```
+
+The command reads files: the run, the jobs of the attempt that the event names, and the annotations of each job that is not green, as `gh api` prints them. It writes nothing to GitHub. It prints `decision=retry` or `decision=hands-off` and a `reason=` slug (`lost-machine`, `real-failure`, `unknown-cancel`, `attempt-limit`, `newer-run`, and so on, listed in the [reference](Documentation/CLI.md)). The reusable workflow `.github/workflows/ci-retry.yml` fetches the files and calls `rerun-failed-jobs` only when the decision is `retry` and `dry-run` is off; see "Retrying a run that lost macOS jobs" below.
+
+</details>
+
+<details>
 <summary><code>devkit lint</code>: lints the repository with the pinned SwiftLint</summary>
 
 ```sh
@@ -242,6 +253,29 @@ paths it needs from `DEVKIT_REPO_ROOT`, `DEVKIT_RESOURCES`, `DEVKIT_CONF` and `D
 have is status 2, so a repository adds a new setting such as `COCOAPODS` (since 0.6.0) or `CLI_CATALOG` (since 0.7.0) in the
 change that moves its pin to a release that knows it. A line that starts with a name and has a blank before `=` or `+=`, or a blank after it with a word behind, is status 2 too.
 
+## Retrying a run that lost macOS jobs
+
+When GitHub gives a macOS job no machine, the job ends cancelled before its first step and the run is red for no fault of the code. A caller workflow in the repository of the CI it watches starts the failed jobs again, at most three times, and leaves every real failure alone. The commit after `@` is the one of DMDevKit that holds the workflow and the command:
+
+```yaml
+name: CI retry
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+permissions:
+  actions: write
+  checks: read
+jobs:
+  retry:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'
+    uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@<40 hexadecimal characters>
+    with:
+      dry-run: true
+```
+
+Start with `dry-run: true`: the job summary shows the decision and the table of the jobs and nothing is started. Switch to `false` when the decisions are right. `devkit ci-changes --check-retry-caller <file>` proves the caller: exactly those two rights, a pinned call, no event text in a shell. The workflow file of the caller must be on the default branch before `workflow_run` runs it.
+
 ## Exit statuses
 
 The statuses of `devkit` itself, and that a script's own status is passed through, are in the
@@ -249,7 +283,7 @@ The statuses of `devkit` itself, and that a script's own status is passed throug
 
 ## Status
 
-Release 1.1.0 has the commands `prepare-simulator`, `launch-example`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
+Release 1.2.0 has the commands `prepare-simulator`, `launch-example`, `ci-retry`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
 `export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. Except for `coverage-gate.sh`, they cover every script that the three
 libraries still keep as a copy. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).
