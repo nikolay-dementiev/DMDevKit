@@ -5,6 +5,25 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
+A new command that starts the example app of a repository and takes its screenshot. Nothing that exists changes for a caller.
+
+### Added
+
+- `devkit launch-example`: builds the example from `EXAMPLE_PROJECT` and `EXAMPLE_SCHEME` of `devkit.conf` (or takes `--app`),
+  installs it fresh on a booted simulator, launches it with the arguments after `--`, checks that it runs and, with
+  `--screenshot`, waits until the screen stands still before it takes the picture. The status bar and the appearance that the run
+  set are put back on every path, a signal included. `--json` carries a `result` (see "Results of the commands" in
+  `Documentation/CLI.md`).
+- `devkit.conf` accepts `EXAMPLE_PROJECT` and `EXAMPLE_SCHEME`; the version of the file stays 1.
+
+### Fixed
+
+- `check-wrappers` no longer reads the status in a trailing comment (`exit 2 # previously exit 70`) as the status of the wrapper.
+- `check-api --since <base> --summary` reads its delta from a file of its own, so two runs in one repository never share it.
+- `check-release` and `ci-changes` pass ShellCheck 0.12.0.
+
 ## [1.0.0] - 2026-12-04
 
 The first stable release. The exit statuses, the JSON envelope and the results of the commands are a contract now, and the

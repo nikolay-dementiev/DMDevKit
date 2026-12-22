@@ -19,7 +19,7 @@ final class DevkitBinaryEndToEndTests: XCTestCase {
         let result = try sut.fixture.capture(sut.devkit.path, ["--version"], in: sut.repository)
 
         XCTAssertEqual(result.status, 0, "--version is not an error")
-        XCTAssertEqual(result.standardOutput, "1.0.0\n", "the version of the release that has the exit contract")
+        XCTAssertEqual(result.standardOutput, "1.1.0\n", "the version of the release that adds launch-example")
     }
 
     func test_helpWithJson_printsTheCatalogOfEveryCommandOfTheTable() throws {

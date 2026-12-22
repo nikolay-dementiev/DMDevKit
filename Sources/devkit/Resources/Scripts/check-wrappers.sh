@@ -264,7 +264,7 @@ for STEM in "${STEMS[@]}"; do
     # A status of its own in the text of the wrapper, such as the 70 that wrappers used for a failed cd. The contract of
     # devkit is 0, 1 or 2 for every command; a status that is given by a variable is not read.
     CHECKS=$((CHECKS + 1))
-    OWN_STATUS="$(LC_ALL=C sed -n -E -e '/^[[:space:]]*#/d' \
+    OWN_STATUS="$(LC_ALL=C sed -n -E -e '/^[[:space:]]*#/d' -e 's/[[:space:]]+#.*$//' \
         -e 's/^(.*[^[:alnum:]_-])?exit[[:space:]]+([0-9]+)([^0-9].*)?$/\2/p' "$SCRIPT" | { grep -vxE '[012]' || true; } | sed -n '1p')"
     if [ -n "$OWN_STATUS" ]; then
         fail "$STEM.sh ends with status $OWN_STATUS of its own: a wrapper ends with 0, 1 or 2"

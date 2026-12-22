@@ -190,6 +190,22 @@ final class CheckApiEndToEndTests: XCTestCase {
             "removed lines: the text of the inline step")
     }
 
+    func test_summary_leavesNoWorkFileBehindThatAnotherRunWouldShare() throws {
+        let sut = try makeSUT()
+        _ = try sut.run(["--update"])
+        try sut.git(["add", "-f", "Fixtures"])
+        try sut.git(["commit", "-q", "-m", "baseline"])
+        try sut.git(["tag", "recorded"])
+
+        let result = try sut.run(["--since", "recorded", "--summary"])
+
+        XCTAssertEqual(result.status, 0, "the summary was made: \(result.standardError)")
+        let folder = sut.repository.appendingPathComponent(".build/devkit/check-api").path
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        XCTAssertFalse(names.contains { $0.hasPrefix("summary-delta") },
+            "a file of a fixed name is read and written by two runs at once: \(names)")
+    }
+
     func test_summary_aComparisonThatCannotRun_isStatusTwoWithTheTextOnStandardError() throws {
         let sut = try makeSUT()
         _ = try sut.run(["--update"])

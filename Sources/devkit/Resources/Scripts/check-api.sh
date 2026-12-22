@@ -812,14 +812,18 @@ if [ "${1:-}" = "--since" ]; then
     # is the one that fails; it ends 2 only when the comparison could not run.
     if [ "${3:-}" = "--summary" ]; then
         SUMMARY_STATUS=0
-        env -u DEVKIT_RESULT "$0" --since "${2:-}" > "$WORK/summary-delta.txt" 2>&1 || SUMMARY_STATUS=$?
+        # A name of its own, so that two runs that summarise at once never read each other's text.
+        SUMMARY_FILE="$(mktemp "$WORK/summary-delta.XXXXXX")" || exit 2
+        env -u DEVKIT_RESULT "$0" --since "${2:-}" > "$SUMMARY_FILE" 2>&1 || SUMMARY_STATUS=$?
         echo "### Public interface against the base of the pull request"
         echo
-        sed 's/^/    /' "$WORK/summary-delta.txt"
-        if [ "$SUMMARY_STATUS" -eq 0 ] || { [ "$SUMMARY_STATUS" -eq 1 ] && grep -q '^Removed or changed' "$WORK/summary-delta.txt"; }; then
+        sed 's/^/    /' "$SUMMARY_FILE"
+        if [ "$SUMMARY_STATUS" -eq 0 ] || { [ "$SUMMARY_STATUS" -eq 1 ] && grep -q '^Removed or changed' "$SUMMARY_FILE"; }; then
+            rm -f "$SUMMARY_FILE"
             exit 0
         fi
-        cat "$WORK/summary-delta.txt" >&2
+        cat "$SUMMARY_FILE" >&2
+        rm -f "$SUMMARY_FILE"
         exit 2
     fi
     REF="${2:-}"

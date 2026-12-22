@@ -75,6 +75,35 @@ final class ConfLoaderTests: XCTestCase {
         }
     }
 
+    func test_exampleSettings_areSingleValues_andUnsetWhenNotGiven() throws {
+        let set = try makeSUT(conf: """
+        DEVKIT_CONF_VERSION=1
+        EXAMPLE_PROJECT="Examples/Demo App/Demo.xcodeproj"
+        EXAMPLE_SCHEME="DemoExample"
+        """)
+        let unset = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n")
+
+        let result = try set.run("printf '[%s][%s]' \"$EXAMPLE_PROJECT\" \"$EXAMPLE_SCHEME\"")
+
+        XCTAssertEqual(result.status, 0, "the two example settings are settings of schema version 1")
+        XCTAssertEqual(result.standardOutput, "[Examples/Demo App/Demo.xcodeproj][DemoExample]",
+            "a value with a blank stays one value")
+        XCTAssertEqual(try unset.run("printf '[%s][%s]' \"${EXAMPLE_PROJECT-}\" \"${EXAMPLE_SCHEME-}\"").standardOutput, "[][]",
+            "not set is empty")
+    }
+
+    func test_exampleSettingsGivenAnArray_areRejected() throws {
+        for name in ["EXAMPLE_PROJECT", "EXAMPLE_SCHEME"] {
+            let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n\(name)=(a b)\n")
+
+            let result = try sut.run("echo loaded")
+
+            XCTAssertEqual(result.status, 2, "\(name) is a single value")
+            XCTAssertTrue(result.standardError.contains("\(name) must be a single value"),
+                "the message names it: \(result.standardError)")
+        }
+    }
+
     func test_unknownName_isRejectedAndNamed() throws {
         let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\nMODULE=Foo\nLIBRARY_DIR=Sources/Foo\n")
 

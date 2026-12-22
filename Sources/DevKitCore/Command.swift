@@ -46,6 +46,13 @@ public struct CommandTable: Sendable, Equatable {
             summary: "Boot a simulator for a device type and OS version and print its UDID"
         ),
         Command(
+            name: "launch-example",
+            scriptPath: "Scripts/launch-example.sh",
+            summary: "Install and start the example app on a booted simulator with launch arguments, and save a settled " +
+                "screenshot: --udid <udid>, --app, --screenshot, --settle, --timeout, --appearance, --terminate, " +
+                "-- <app arguments>"
+        ),
+        Command(
             name: "check-api",
             scriptPath: "Scripts/check-api.sh",
             summary: "Compare the public interface of the library with its committed baseline; --update, --since <ref>, " +

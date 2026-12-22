@@ -38,7 +38,10 @@ final class ExitContractInventoryTests: XCTestCase {
         Allowed(file: "Scripts/lib/ci-changes-self-test.sh", needle: "exit 128", reason: "a fake git that fails"),
         Allowed(file: "Scripts/lib/check-cli-docs-self-test.py", needle: "exit 3", reason: "the text of a fake command"),
         Allowed(file: "Scripts/check-lint-tool.sh", needle: "exit 9", reason: "a fake unzip that fails"),
-        Allowed(file: "Scripts/check-lint-tool.sh", needle: "exit 22", reason: "a fake curl that is refused")
+        Allowed(file: "Scripts/check-lint-tool.sh", needle: "exit 22", reason: "a fake curl that is refused"),
+        Allowed(file: "Scripts/launch-example.sh", needle: "trap 'exit 129' HUP", reason: "128 + n of the contract: HUP"),
+        Allowed(file: "Scripts/launch-example.sh", needle: "trap 'exit 130' INT", reason: "128 + n of the contract: INT"),
+        Allowed(file: "Scripts/launch-example.sh", needle: "trap 'exit 143' TERM", reason: "128 + n of the contract: TERM")
     ]
 
     // MARK: - Reading the scripts

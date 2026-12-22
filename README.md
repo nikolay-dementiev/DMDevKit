@@ -51,6 +51,20 @@ swift run --package-path Tools devkit --json prepare-simulator "iPhone 17" 26.5
 </details>
 
 <details>
+<summary><code>devkit launch-example</code>: starts the example app on a booted simulator and can save a settled screenshot</summary>
+
+```sh
+swift run --package-path Tools devkit launch-example --udid "$udid" --screenshot /tmp/example.png -- --auto-hide 600
+swift run --package-path Tools devkit --json launch-example --udid "$udid" --screenshot /tmp/example.png -- --auto-hide 600
+```
+
+```json
+{"schema":2,"tool":{"name":"devkit","version":"1.1.0"},"command":"launch-example","arguments":["--udid","4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60","--screenshot","/tmp/example.png","--","--auto-hide","600"],"status":"ok","exit":0,"result":{"udid":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60","app":"/work/.build/devkit/launch-example/derived/Build/Products/Debug-iphonesimulator/Example.app","bundleId":"com.example.app","built":true,"pid":4335,"screenshot":"/tmp/example.png","settledAfterMs":1250,"terminated":false},"text":"launched com.example.app (pid 4335) on 4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n/tmp/example.png\n","error":null}
+```
+
+</details>
+
+<details>
 <summary><code>devkit lint</code>: lints the repository with the pinned SwiftLint</summary>
 
 ```sh
@@ -235,7 +249,7 @@ The statuses of `devkit` itself, and that a script's own status is passed throug
 
 ## Status
 
-Release 1.0.0 has the commands `prepare-simulator`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
+Release 1.1.0 has the commands `prepare-simulator`, `launch-example`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
 `export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. Except for `coverage-gate.sh`, they cover every script that the three
 libraries still keep as a copy. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).

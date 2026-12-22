@@ -135,6 +135,7 @@ release: a key is never renamed or removed within a major version. A key that is
 | `check-api --since` | `baseline` (`missing`, when the ref holds no baseline; there is no `delta` then) | exit 0 |
 | `check-api --update` | `updated` (true) | exit 0 |
 | `prepare-simulator` | `udid` (string) | exit 0 |
+| `launch-example` | `udid`, `app` (absolute path), `bundleId`, `built` (bool), `pid` (int), `screenshot` (absolute path, or null), `settledAfterMs` (int, or null), `terminated` (bool) | exit 0 only |
 | `check-release` | `version`, `released` (`YYYY-MM-DD`), `pod` (the frozen pod version, not written when the library has no pod) | exit 0 only |
 
 A row of `lint.violations` has `file` (string), `line` (int), `column` (int, or null when SwiftLint gives none), `severity`
@@ -203,6 +204,73 @@ listed within five minutes, the device type does not exist or the runtime does n
 a step on the device failed, or the usage is wrong; under `devkit --json` the kind of the error
 is environment for the first four and usage for the last. The script never ends 1: it checks
 nothing, so it has no finding.
+
+### launch-example
+
+Starts the example app of a repository on a booted simulator, in the state its launch arguments ask for, and takes a
+screenshot of it once the screen stands still.
+
+```text
+devkit launch-example --udid <udid> [--app <path.app>] [--screenshot <file.png>]
+                      [--settle <frames>:<seconds>] [--timeout <seconds>]
+                      [--appearance light|dark] [--terminate] [-- <app arguments>...]
+```
+
+Example:
+
+```text
+udid="$(devkit prepare-simulator "iPhone 17" 26.5)"
+devkit launch-example --udid "$udid" --screenshot docs/example.png --appearance dark -- --scene gallery
+```
+
+Without --app the example is built first, from EXAMPLE\_PROJECT (a .xcodeproj or a .xcworkspace) and EXAMPLE\_SCHEME of
+devkit.conf, for the simulator that --udid names, with -onlyUsePackageVersionsFromResolvedFile, into
+.build/devkit/launch-example. One build at a time per repository: a second run shares that folder, so give it --app. The
+build must leave exactly one .app; with more, the script names them and asks for --app. The bundle id is read from the
+app. A copy of the example that an earlier run installed is uninstalled first, so that the new build is what runs; no other
+app is removed. The script boots, creates, erases and shuts down no simulator: it needs one that is booted, and
+prepare-simulator makes it.
+
+Everything after -- reaches the app unchanged, one word each, empty words and a second -- included.
+
+With --screenshot the home screen is shown first, so that the status bar carries no link back to another app, and the status
+bar is set to 9:41, a full battery and full signal. A frame of the home screen is taken. Then the example is launched and
+frames are taken until \<frames\> of them in a row are equal byte for byte and the first and the last are at least
+\<seconds\> apart on a monotonic clock (--settle, default 3:1; at least 2 frames). A frame equal to the home screen never
+counts. --timeout is the whole wait after the launch, 30 seconds by default, and has to be longer than \<seconds\>; the build is
+not under it. The screenshot is written beside its place and moved onto it, so a reader never finds half of it. The
+screen that never stands still ends 1 and keeps its last frame as \<file\>.unsettled.png; a file of that name from an earlier
+run is removed when the run starts. --settle and --timeout need --screenshot.
+
+What the settle rule cannot see: an animation that repeats exactly, a spinner that is in the same position at every frame,
+a screen that is still while the app waits for something, and a change in a part of the screen that the pixels of two frames
+do not show. A job that needs such a screen passes an argument that stops the animation.
+
+The app is checked after every frame, and once after the launch without --screenshot: the pid that simctl launch printed
+has to be listed by launchctl under UIKitApplication:\<bundle id\>\[. An app that crashed after it drew its first frame is seen
+by the last check, which comes after the last frame, as far as launchctl still lists it.
+
+--appearance sets the interface style for the run and puts back the one that was set before. The status bar and the
+appearance are put back on every path, a signal included, and only when this run set them; an override that somebody set
+before the run is replaced by ours and then cleared. --terminate ends the example when the run ends, also after a finding
+that came after the launch.
+
+Relative paths of --app and --screenshot start at the root of the repository. The folder of --screenshot has to exist.
+
+Standard output is the line "launched \<bundle id\> (pid \<n\>) on \<udid\>", and with --screenshot a second line with the
+absolute path of the picture. Everything else goes to standard error; a build that failed prints the path of its log and
+the last lines of it. Under --json the result is {"udid", "app", "bundleId", "built", "pid", "screenshot", "settledAfterMs",
+"terminated"}: app and screenshot are absolute paths, settledAfterMs is the time from the launch to the settled frame, and
+screenshot and settledAfterMs are null without --screenshot.
+
+Exit codes: 0 launched. 1 a finding about the example: it does not build (xcodebuild status 65, which is a compile error and
+also a scheme that does not exist; the log says which), it is not running after the launch, or the screen never stood still.
+2 the call or the machine is wrong: a usage error, a missing EXAMPLE\_PROJECT or EXAMPLE\_SCHEME (kind configuration), no booted
+simulator with that udid, --app that is no app, simctl or xcodebuild missing or refusing, or any other status of xcodebuild
+(66 a project that is not there, 70 an unknown device, 74 packages that do not resolve), with that status in the message.
+A signal ends it with 128 + n (129, 130, 143), after the cleanup.
+With --terminate the example is ended before the result is written; the result says "terminated": true only when simctl
+terminate ended 0. A terminate that failed is a warning on standard error and the status stays 0.
 
 ### check-api
 
