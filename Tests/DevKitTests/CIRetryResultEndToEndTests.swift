@@ -56,7 +56,10 @@ final class CIRetryResultEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 2, "\(result.standardOutput)")
         let document = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
         let envelope = try XCTUnwrap(document as? [String: Any], "one JSON document: \(result.standardOutput)")
-        XCTAssertEqual(envelope["status"] as? String, "error", "an error, not a decision")
+        XCTAssertEqual(envelope["status"] as? String, "usage", "exit 2 is the status usage, not a decision")
+        let error = try XCTUnwrap(envelope["error"] as? [String: Any], "the error of the command: \(result.standardOutput)")
+        XCTAssertEqual(error["kind"] as? String, "environment", "the answer of the API is the environment, not the call")
+        XCTAssertTrue(envelope["result"] is NSNull, "no decision object for an answer that cannot be read")
     }
 
     func test_theSelfTest_passes() throws {

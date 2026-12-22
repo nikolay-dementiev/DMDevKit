@@ -53,6 +53,13 @@ public struct CommandTable: Sendable, Equatable {
                 "-- <app arguments>"
         ),
         Command(
+            name: "ci-retry",
+            scriptPath: "Scripts/ci-retry.py",
+            summary: "Decide from the answers of the GitHub API whether a failed CI run lost macOS jobs for lack of a " +
+                "machine and should start again: --event, --workflow-name, --payload-attempt, --max-reruns, --run, --jobs, " +
+                "--annotations, --newer, --summary, --self-test"
+        ),
+        Command(
             name: "check-api",
             scriptPath: "Scripts/check-api.sh",
             summary: "Compare the public interface of the library with its committed baseline; --update, --since <ref>, " +

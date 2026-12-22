@@ -190,8 +190,8 @@ final class CIRetryDecisionEndToEndTests: XCTestCase {
 
     func test_aPayloadAttemptThatIsNotTheLiveOne_isHandedOff() throws {
         let sut = try makeCIRetrySUT()
-        var inputs = CIRetrySUT.Inputs.lostAttempt2
-        inputs.payloadAttempt = 1
+        var inputs = CIRetrySUT.Inputs.lostAttempt1
+        inputs.run = try CIRetrySUT.replacing("run_attempt", with: 2, in: inputs.run)
 
         let result = try sut.decide(inputs)
 

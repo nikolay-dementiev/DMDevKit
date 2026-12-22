@@ -11,6 +11,7 @@ final class CIRetryReadingEndToEndTests: XCTestCase {
         noAnnotations.annotations = [:]
         var otherAttempt = CIRetrySUT.Inputs.lostAttempt1
         otherAttempt.jobs = CIRetryRealRuns.dmactionJobsAttempt2
+        otherAttempt.annotations = CIRetryRealRuns.lostAnnotationsAttempt2
         let cases: [(String, CIRetrySUT.Inputs)] = [
             ("fewer jobs than total_count", fewerJobs),
             ("no annotation file for a lost job", noAnnotations),
