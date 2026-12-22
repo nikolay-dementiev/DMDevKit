@@ -57,6 +57,7 @@
 # 2 the call or the machine is wrong: a usage error, a missing EXAMPLE_PROJECT or EXAMPLE_SCHEME (kind configuration), no booted
 # simulator with that udid, --app that is no app, simctl or xcodebuild missing or refusing, or any other status of xcodebuild
 # (66 a project that is not there, 70 an unknown device, 74 packages that do not resolve), with that status in the message.
+# A signal ends it with 128 + n (129, 130, 143), after the cleanup.
 
 set -euo pipefail
 

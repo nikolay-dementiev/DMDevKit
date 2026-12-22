@@ -268,6 +268,7 @@ also a scheme that does not exist; the log says which), it is not running after 
 2 the call or the machine is wrong: a usage error, a missing EXAMPLE\_PROJECT or EXAMPLE\_SCHEME (kind configuration), no booted
 simulator with that udid, --app that is no app, simctl or xcodebuild missing or refusing, or any other status of xcodebuild
 (66 a project that is not there, 70 an unknown device, 74 packages that do not resolve), with that status in the message.
+A signal ends it with 128 + n (129, 130, 143), after the cleanup.
 
 ### check-api
 

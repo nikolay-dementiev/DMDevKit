@@ -10,7 +10,7 @@ final class LaunchExampleResultEndToEndTests: XCTestCase {
         try sut.rig.setFrames(["a"])
         let path = try sut.screenshotPath()
 
-        let envelope = try sut.envelope(sut.rig.baseArguments + ["--screenshot", path, "--settle", "2:0", "--timeout", "5"])
+        let envelope = try sut.envelope(sut.rig.baseArguments + ["--screenshot", path, "--settle", "2:1", "--timeout", "8"])
 
         XCTAssertEqual(envelope["exit"] as? Int, 0, "launched")
         let result = try XCTUnwrap(envelope["result"] as? [String: Any], "the result is an object: \(envelope)")
@@ -26,7 +26,7 @@ final class LaunchExampleResultEndToEndTests: XCTestCase {
             "the app that was installed, as an absolute path")
         XCTAssertEqual(result["screenshot"] as? String, EndToEndFixture.realPath(URL(fileURLWithPath: path)),
             "the picture, as an absolute path")
-        XCTAssertGreaterThanOrEqual(result["settledAfterMs"] as? Int ?? -1, 0,
+        XCTAssertGreaterThanOrEqual(result["settledAfterMs"] as? Int ?? -1, 1000,
             "the milliseconds from the launch to the settled frame")
     }
 
