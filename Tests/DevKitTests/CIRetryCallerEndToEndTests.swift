@@ -106,7 +106,8 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
         try assertFault("a run with the name of a ref", replacing: "  trial:\n",
             with: job + "      - run: echo ${{ github.ref_name }}\n  trial:\n", reports: Self.notAllowed)
         try assertFault("a run with an index into the event", replacing: "  trial:\n",
-            with: job + "      - run: echo ${{ github['event'].workflow_run.display_title }}\n  trial:\n", reports: Self.notAllowed)
+            with: job + "      - run: echo ${{ github['event'].workflow_run.display_title }}\n  trial:\n",
+            reports: Self.notAllowed)
     }
 
     func test_secretsAtTheCall_areAFault() throws {
@@ -147,14 +148,18 @@ final class CIRetryCallerEndToEndTests: XCTestCase {
             reports: "pull_request is allowed only with a paths filter")
         try assertFault("workflow_run for another type", replacing: "types: [completed]", with: "types: [requested]",
             reports: "workflow_run must list the workflow and be 'types: [completed]'")
-        try assertFault("triggers written inline", replacing: "on:\n", with: "on: workflow_run\n", reports: "on is written inline")
+        try assertFault("triggers written inline", replacing: "on:\n", with: "on: workflow_run\n",
+            reports: "on is written inline")
     }
 
     func test_aDryRunThatIsAnExpression_orNoCallAtAll_isAFault() throws {
         try assertFault("an expression for dry-run", replacing: "dry-run: true",
             with: "dry-run: ${{ github.event_name != 'x' }}", reports: "it must be the word true or the word false")
-        try assertFault("no call at all", replacing: "ci-retry.yml@\(Self.sha) # 1.2.0", with: "other.yml@\(Self.sha)",
-            reports: "no job calls")
+        try assertFault("a call of another workflow", replacing: "ci-retry.yml@\(Self.sha) # 1.2.0",
+            with: "other.yml@\(Self.sha)", reports: "it must be \(Self.path)@")
+        let call = "    uses: \(Self.path)@\(Self.sha) # 1.2.0\n    with:\n      dry-run: true"
+        try assertFault("a job that calls nothing", replacing: call,
+            with: "    name: nothing", reports: "does not call ci-retry.yml")
     }
 
     func test_aFileThatCannotBeRead_isNotAFaultButAnError() throws {

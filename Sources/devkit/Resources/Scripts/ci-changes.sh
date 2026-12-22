@@ -56,12 +56,13 @@
 # is a fault, because the check could not see the jobs behind it. The line `outputs:` alone may end in
 # blanks or a comment, and `...`, which ends the document, ends the jobs.
 #
-# --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit asks for no more than the call needs. The
-# rules are in lib/ci-retry-caller.awk: the top-level permissions are exactly `actions: write` and `checks: read`, no job has
-# permissions of its own, the triggers are workflow_run (of the type completed), pull_request with a paths filter and
-# workflow_dispatch, every call is pinned to 40 hexadecimal characters of DMDevKit, a call that passes `dry-run: false` runs on
-# the event workflow_run only, no `run:` holds text of an event or an input, and nothing names the head of another run or pull
-# request. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
+# --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
+# of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
+# keys name, on, permissions and jobs in block form; the triggers are workflow_run (of the type completed) and pull_request with
+# a paths filter; the permissions are exactly `actions: write` and `checks: read`; a job has only name, if, uses and with, and
+# only calls ci-retry.yml pinned to 40 hexadecimal characters, with only the inputs of that workflow; no steps, no run, no
+# secrets, no permissions of a job, no flow mapping, no quoted key. A job with `dry-run: false` has an `if:` that starts with
+# `github.event_name == 'workflow_run' &&` and has no `||`, and no run-id. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
 #
 # --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
 # case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
