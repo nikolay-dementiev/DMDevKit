@@ -973,7 +973,7 @@ if [ -n "$PREVIOUS" ]; then
     # whose first word is "breaking": blanks, punctuation and an emoji may stand before it, and
     # whatever follows is free. A heading that says there are none, such as "No breaking changes", and
     # a list item do not open with that word. A rule that refuses more is the safe direction here.
-    BREAKING_LINE="$(notes | LC_ALL=C grep -i -E -m 1 '^ {0,3}(#{1,6}|\*\*|__)[^[:alnum:]]*breaking([^[:alnum:]]|$)' || true)"
+    BREAKING_LINE="$(LC_ALL=C grep -i -E -m 1 '^ {0,3}(#{1,6}|\*\*|__)[^[:alnum:]]*breaking([^[:alnum:]]|$)' <<< "$(notes)" || true)"
     if [ -n "$BREAKING_LINE" ] && [ "$RAISES_MAJOR" -eq 0 ]; then
         PROBLEMS+=("the notes of $VERSION have a '### Breaking changes' subsection (the heading found: '$BREAKING_LINE'): that needs a new major version, and $VERSION does not raise the major version of $PREVIOUS")
     fi
@@ -1056,7 +1056,7 @@ if [ -n "$PREVIOUS" ]; then
                 # line 'N breaking change(s) detected in <module>', which the wrapper in DMAction prints
                 # behind the name of the script and the tool prints without it. Anything else, such as a
                 # tool that is missing and ends with status 1 too, is a comparison that could not be made.
-                DIGEST_BREAK="$(printf '%s\n' "$DIGEST" | LC_ALL=C grep -E -m 1 '^(check-api-digester: )?[0-9]+ breaking changes? detected in ' || true)"
+                DIGEST_BREAK="$(LC_ALL=C grep -E -m 1 '^(check-api-digester: )?[0-9]+ breaking changes? detected in ' <<< "$DIGEST" || true)"
                 if [ "$DIGEST_STATUS" -eq 0 ]; then
                     echo "check-release: the digester finds no break since $PREVIOUS."
                 elif [ "$DIGEST_STATUS" -eq 1 ] && [ -n "$DIGEST_BREAK" ]; then

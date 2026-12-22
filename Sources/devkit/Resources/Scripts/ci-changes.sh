@@ -410,6 +410,8 @@ job_table_faults() {
     fi
     block="$(job_block "$workflow" changes)" || return 2
     outputs="$(outputs_block "$block")" || return 2
+    # The single quotes are meant: the pattern holds a literal \${{ that the shell must not expand.
+    # shellcheck disable=SC2016
     id="$(sed -n 's/^      light: \${{ steps\.\([A-Za-z_][A-Za-z0-9_-]*\)\.outputs\.light }}$/\1/p' <<< "$outputs")" || return 2
     id="${id%%$'\n'*}"
     if [ -z "$id" ]; then
