@@ -165,7 +165,9 @@ WORK="$DEVKIT_WORK/launch-example"
 FRAMES="$WORK/frames"
 mkdir -p "$WORK" || fail environment "cannot create the work folder $WORK"
 
+BUILT=0
 if [ -z "$APP" ]; then
+    BUILT=1
     DERIVED="$WORK/derived"
     BUILD_LOG="$WORK/build.log"
     case "$EXAMPLE_PROJECT" in
@@ -282,6 +284,28 @@ not_running() {
     exit 1
 }
 
+# The result of devkit --json: what was launched, with null for what was not measured (no screenshot, no settling).
+write_result() {
+    [ -n "${DEVKIT_RESULT:-}" ] || return 0
+    local file="$WORK/result.json" absolute_app
+    absolute_app="$(cd -- "$(dirname -- "$APP")" && pwd -P)/$(basename -- "$APP")"
+    python3 -I -B -c '
+import json, sys
+udid, app, bundle_id, built, pid, settled, screenshot, terminated = sys.argv[1:9]
+print(json.dumps({
+    "udid": udid,
+    "app": app,
+    "bundleId": bundle_id,
+    "built": built == "1",
+    "pid": int(pid),
+    "screenshot": screenshot or None,
+    "settledAfterMs": int(settled) if settled else None,
+    "terminated": terminated == "1",
+}))
+' "$UDID" "$absolute_app" "$BUNDLE_ID" "$BUILT" "$PID" "$1" "$2" "$TERMINATE" >"$file" || fail internal "the result could not be built"
+    devkit_result_write --raw "$file"
+}
+
 if [ -n "$APPEARANCE" ]; then
     ORIGINAL_APPEARANCE="$(xcrun simctl ui "$UDID" appearance)" || fail environment "simctl could not read the appearance of $UDID"
     case "$ORIGINAL_APPEARANCE" in
@@ -312,13 +336,15 @@ is_number "$PID" || fail environment "simctl launch printed no pid: $launch_outp
 
 if [ -z "$SCREENSHOT" ]; then
     app_is_running || not_running
+    write_result "" ""
     printf 'launched %s (pid %s) on %s\n' "$BUNDLE_ID" "$PID" "$UDID"
     exit 0
 fi
 
 # Settled: SETTLE_FRAMES frames in a row that are equal byte for byte, from the first to the last at least SETTLE_SECONDS apart.
 # A frame that equals the home screen never counts: it is the app that has not drawn anything yet.
-deadline=$(($(now_milliseconds) + TIMEOUT_SECONDS * 1000))
+launched_at="$(now_milliseconds)"
+deadline=$((launched_at + TIMEOUT_SECONDS * 1000))
 previous=""
 run=0
 run_start=0
@@ -353,5 +379,6 @@ done
 if ! cp -- "$frame" "$SCREENSHOT.tmp.$$" || ! mv -f -- "$SCREENSHOT.tmp.$$" "$SCREENSHOT"; then
     fail environment "cannot write $SCREENSHOT"
 fi
+write_result "$((taken_at - launched_at))" "$SCREENSHOT"
 printf 'launched %s (pid %s) on %s\n' "$BUNDLE_ID" "$PID" "$UDID"
 printf '%s\n' "$SCREENSHOT"
