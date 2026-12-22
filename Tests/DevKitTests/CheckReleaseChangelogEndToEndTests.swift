@@ -50,7 +50,7 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
     func test_latest_aMalformedNewestHeading_isNamedAndNotPassedOverForAnOlderOne() throws {
         let forms = [
             "## [1.3.0] - 2026-12-10 ", "## [1.3.0] - 2026-12-1", "## [Next] - 2026-12-10", "## [1.3.0] - 2026-12-10 [YANKED]",
-            "## [1.3.0] \u{2013} 2026-12-10", "   ## [1.3.0] - 2026-12-10", "## [1.3] - 2026-12-10", "## [1.3.0]- 2026-12-10",
+            "## [1.3.0] \u{2013} 2026-12-10", "   ## [1.3.0] - 2026-12-10", "## [1.3] - 2026-12-10", "## [1.3.0]- 2026-12-10"
         ]
         for form in forms {
             let sut = try makeSUT("# Changelog\n\n\(form)\n\n- x\n\n## [1.2.0] - 2026-12-01\n\n- b\n")
@@ -108,7 +108,8 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
         let result = try sut.run(["--latest", "CHANGELOG.md", "CHANGELOG.md"])
 
         XCTAssertEqual(result.status, 2, "one file at most: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("usage: devkit check-release"), "the usage is printed: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("usage: devkit check-release"),
+            "the usage is printed: \(result.standardError)")
     }
 
     func test_latest_andReleases_readNoDevkitConf() throws {
@@ -149,7 +150,8 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
     }
 
     func test_releases_aMalformedHeadingThatIsNotTheNewest_isNamedAndEndsWithOne() throws {
-        let sut = try makeSUT(Self.changelog.replacingOccurrences(of: "## [1.1.0] - 2026-10-03", with: "## [1.1.0] - 2026-10-03 "))
+        let broken = Self.changelog.replacingOccurrences(of: "## [1.1.0] - 2026-10-03", with: "## [1.1.0] - 2026-10-03 ")
+        let sut = try makeSUT(broken)
 
         let result = try sut.run(["--releases"])
 

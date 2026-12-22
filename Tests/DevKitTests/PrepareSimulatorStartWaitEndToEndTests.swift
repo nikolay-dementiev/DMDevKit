@@ -138,15 +138,17 @@ final class PrepareSimulatorStartWaitEndToEndTests: XCTestCase {
 
     func test_wait_whenTheProcessEndsRightAfterWritingItsStatus_theStatusIsStillRead() throws {
         let sut = try makeSUT(gated: false)
+        // The pid is made up: the shimmed ps below is what says it is gone.
         try sut.writeState(started: true, pid: "424242", status: nil)
         try "\(udid)\n".write(to: sut.state.appendingPathComponent("udid"), atomically: true, encoding: .utf8)
-        try "prepare-simulator: using iOS 17.5\n".write(to: sut.state.appendingPathComponent("log"), atomically: true, encoding: .utf8)
+        try "prepare-simulator: using iOS 17.5\n".write(to: sut.state.appendingPathComponent("log"), atomically: true,
+            encoding: .utf8)
         // The process lists as gone, and its status lands between the first look at the folder and that answer.
         try sut.fixture.writeShim(named: "ps", body: "echo 0 > '\(sut.state.path)/status'\nexit 1\n")
 
         let result = try sut.run(["--wait", sut.state.path, "--timeout", "30"])
 
-        XCTAssertEqual(result.status, 0, "a status that was written is never answered with 'ended without a status': \(result.standardError)")
+        XCTAssertEqual(result.status, 0, "a written status is never answered with 'ended without a status': \(result.standardError)")
         XCTAssertEqual(result.standardOutput, udid + "\n", "the udid of that start")
     }
 
@@ -179,12 +181,15 @@ final class PrepareSimulatorStartWaitEndToEndTests: XCTestCase {
             try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
             if started { try "".write(to: state.appendingPathComponent("started"), atomically: true, encoding: .utf8) }
             try "\(pid)\n".write(to: state.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
-            if let status { try "\(status)\n".write(to: state.appendingPathComponent("status"), atomically: true, encoding: .utf8) }
+            if let status {
+                try "\(status)\n".write(to: state.appendingPathComponent("status"), atomically: true, encoding: .utf8)
+            }
         }
 
         /// The id of a process that has ended, so that nothing lives under it.
         func finishedProcessID() throws -> String {
-            let result = try fixture.capture("/bin/bash", ["-c", "/usr/bin/true & echo $!; wait"], in: repository, environment: environment)
+            let result = try fixture.capture("/bin/bash", ["-c", "/usr/bin/true & echo $!; wait"], in: repository,
+                environment: environment)
             return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
@@ -193,9 +198,15 @@ final class PrepareSimulatorStartWaitEndToEndTests: XCTestCase {
         let fixture = try EndToEndFixture()
         let directory = fixture.directory
         let gate = directory.appendingPathComponent("boot.gate")
-        // Never leave a boot that waits for a gate behind a finished test.
+        // Never leave a boot that waits for a gate behind a finished test: open the gate, and wait until the process of a start
+        // has written its status before the folder goes.
         addTeardownBlock {
             FileManager.default.createFile(atPath: gate.path, contents: Data())
+            let status = directory.appendingPathComponent("simulator-state/status")
+            let pidFile = directory.appendingPathComponent("simulator-state/pid")
+            if FileManager.default.fileExists(atPath: pidFile.path) {
+                for _ in 0..<100 where !FileManager.default.fileExists(atPath: status.path) { usleep(100_000) }
+            }
             try? FileManager.default.removeItem(at: directory)
         }
         let wait = gated

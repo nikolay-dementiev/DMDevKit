@@ -25,7 +25,8 @@ final class CIPinsEndToEndTests: XCTestCase {
     }
 
     func test_otherActionsAndCommentedCalls_areNotLookedAt() throws {
-        let workflow = Self.release(pin: Self.sha) + "      - uses: actions/checkout@v7\n    # uses: \(Self.base)/ci-retry.yml@main\n"
+        let workflow = Self.release(pin: Self.sha) + "      - uses: actions/checkout@v7\n" +
+            "    # uses: \(Self.base)/ci-retry.yml@main\n"
         let sut = try makeSUT(workflow: workflow)
 
         let result = try sut.run(["--check-pins", "release.yml"])
@@ -40,7 +41,8 @@ final class CIPinsEndToEndTests: XCTestCase {
             let result = try sut.run(["--check-pins", "release.yml"])
 
             XCTAssertEqual(result.status, 1, "'\(pin)' is no pin: \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains("tag-on-main.yml@\(pin)"), "the line is named, got \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("tag-on-main.yml@\(pin)"),
+                "the line is named, got \(result.standardError)")
         }
     }
 
@@ -57,18 +59,20 @@ final class CIPinsEndToEndTests: XCTestCase {
 
         let result = try sut.run(["--check-pins", "release.yml"])
 
-        XCTAssertEqual(result.status, 1, "a file that was meant to call a workflow and calls none is wrong: \(result.standardError)")
+        XCTAssertEqual(result.status, 1, "a file that calls no workflow is wrong: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("no call"), "the fault says so, got \(result.standardError)")
     }
 
     func test_oneBadCallAmongGoodOnes_isNamedAndTheGoodOnesAreNot() throws {
-        let workflow = "jobs:\n  a:\n    uses: \(Self.base)/ci-retry.yml@\(Self.sha)\n  b:\n    uses: \(Self.base)/tag-on-main.yml@main\n"
+        let workflow = "jobs:\n  a:\n    uses: \(Self.base)/ci-retry.yml@\(Self.sha)\n" +
+            "  b:\n    uses: \(Self.base)/tag-on-main.yml@main\n"
         let sut = try makeSUT(workflow: workflow)
 
         let result = try sut.run(["--check-pins", "release.yml"])
 
         XCTAssertEqual(result.status, 1, "one bad call fails the file: \(result.standardError)")
-        XCTAssertEqual(result.standardError.components(separatedBy: "\n").filter { $0.contains("ci-changes: release.yml:") }.count,
+        let faultLines = result.standardError.components(separatedBy: "\n").filter { $0.contains("ci-changes: release.yml:") }
+        XCTAssertEqual(faultLines.count,
             1, "one fault for one bad call, got \(result.standardError)")
     }
 

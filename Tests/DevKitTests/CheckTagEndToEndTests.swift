@@ -108,7 +108,7 @@ final class CheckTagEndToEndTests: XCTestCase {
 
         let result = try sut.checkTag(["--unmoved", "1.0.0", "--commit", sut.tip])
 
-        XCTAssertEqual(result.status, 0, "the peeled line, the commit of the tag, wins over the tag object: \(result.standardError)")
+        XCTAssertEqual(result.status, 0, "the peeled line, the commit of the tag, wins: \(result.standardError)")
     }
 
     func test_unmoved_aTagMovedToAnotherCommit_failsAndNamesBoth() throws {
@@ -237,10 +237,12 @@ final class CheckTagEndToEndTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let environment = fixture.shimmedEnvironment()
         let origin = directory.appendingPathComponent("origin.git")
-        _ = try fixture.capture("/usr/bin/env", ["git", "init", "-q", "--bare", "-b", "main", origin.path], environment: environment)
+        _ = try fixture.capture("/usr/bin/env", ["git", "init", "-q", "--bare", "-b", "main", origin.path],
+            environment: environment)
         let repository = try fixture.makeRepository()
-        let probe = SUT(fixture: fixture, repository: repository, origin: origin, devkit: EndToEndFixture.devkitURL(for: Self.self),
-            environment: environment, tip: "", insideMergedBranch: "", onSideBranch: "")
+        let probe = SUT(fixture: fixture, repository: repository, origin: origin,
+            devkit: EndToEndFixture.devkitURL(for: Self.self), environment: environment,
+            tip: "", insideMergedBranch: "", onSideBranch: "")
         func commit(_ name: String) throws -> String {
             try name.write(to: repository.appendingPathComponent(name), atomically: true, encoding: .utf8)
             _ = try probe.git(["add", name])

@@ -98,7 +98,7 @@ final class TagOnMainWorkflowStepTests: XCTestCase {
 
         let result = try sut.runCheck(commit: String(repeating: "0", count: 40), expect: "refuse")
 
-        XCTAssertEqual(result.status, 2, "status 2 is a failure of the comparison and never a green trial: \(result.standardError)")
+        XCTAssertEqual(result.status, 2, "status 2 is a failed comparison, never a green trial: \(result.standardError)")
     }
 
     // MARK: - Helpers
@@ -118,7 +118,7 @@ final class TagOnMainWorkflowStepTests: XCTestCase {
                 "GITHUB_STEP_SUMMARY": summaryFile.path, "GITHUB_OUTPUT": outputFile.path,
                 "INPUT_TAG": "", "INPUT_COMMIT": "", "INPUT_EXPECT": "pass", "INPUT_DEVKIT_SHA": "",
                 "REF_NAME": "1.2.3", "RUN_SHA": TagOnMainWorkflowStepTests.sha,
-                "JOB_WORKFLOW_SHA": TagOnMainWorkflowStepTests.sha,
+                "JOB_WORKFLOW_SHA": TagOnMainWorkflowStepTests.sha
             ])
             environment.merge(extra) { _, new in new }
             return try fixture.capture("/bin/bash", [inputsScript.path], in: workspace, environment: environment)
@@ -127,7 +127,7 @@ final class TagOnMainWorkflowStepTests: XCTestCase {
         func runCheck(commit: String, expect: String) throws -> Captured {
             try fixture.capture("/bin/bash", [checkScript.path], in: workspace, environment: fixture.shimmedEnvironment(adding: [
                 "GITHUB_STEP_SUMMARY": summaryFile.path, "GITHUB_WORKSPACE": workspace.path,
-                "TAG": "1.2.3", "COMMIT": commit, "EXPECT": expect,
+                "TAG": "1.2.3", "COMMIT": commit, "EXPECT": expect
             ]))
         }
 
@@ -182,11 +182,13 @@ final class TagOnMainWorkflowStepTests: XCTestCase {
         _ = try git(["commit", "-q", "--allow-empty", "-m", "side"])
         let offMain = try git(["rev-parse", "HEAD"])
         let inputs = directory.appendingPathComponent("inputs.sh")
-        try stepScript(named: "Check the inputs and name the commit of DMDevKit").write(to: inputs, atomically: true, encoding: .utf8)
+        try stepScript(named: "Check the inputs and name the commit of DMDevKit")
+            .write(to: inputs, atomically: true, encoding: .utf8)
         let check = directory.appendingPathComponent("check.sh")
         try stepScript(named: "Check that the tagged commit is on main").write(to: check, atomically: true, encoding: .utf8)
         return SUT(fixture: fixture, inputsScript: inputs, checkScript: check, workspace: workspace,
-            summaryFile: directory.appendingPathComponent("summary.md"), outputFile: directory.appendingPathComponent("output.txt"),
+            summaryFile: directory.appendingPathComponent("summary.md"),
+            outputFile: directory.appendingPathComponent("output.txt"),
             onMain: onMain, offMain: offMain)
     }
 }
