@@ -84,6 +84,12 @@ public struct CommandTable: Sendable, Equatable {
                 "since the previous release; --notes <version>, --self-test"
         ),
         Command(
+            name: "check-tag",
+            scriptPath: "Scripts/check-tag.sh",
+            summary: "Check that a release tag sits on a commit main has been at and was not moved: --on-main | --unmoved <tag> " +
+                "--commit <rev>"
+        ),
+        Command(
             name: "check-wrappers",
             scriptPath: "Scripts/check-wrappers.sh",
             summary: "Prove that the wrapper scripts WRAPPERS lists in devkit.conf forward to devkit faithfully: [<folder>]"

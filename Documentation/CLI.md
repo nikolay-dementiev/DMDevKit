@@ -525,6 +525,34 @@ devkit check-release 1.2.0
 
 Exit codes: 0 ready, 1 not ready, 2 wrong usage or the comparison could not run.
 
+### check-tag
+
+Checks a release tag before a release is drafted: the commit under test is a state that main has been at, and the tag
+on origin still points at it.
+
+```text
+devkit check-tag --on-main <tag> --commit <rev> [--main <ref>]        history only, no network
+devkit check-tag --unmoved <tag> --commit <rev> [--remote <name>]     asks the remote
+devkit check-tag <tag> --commit <rev> [--main <ref>] [--remote <name>]   both, the first one first
+```
+
+--commit has no default. With HEAD as the default, a call from a checkout of main would always pass: the commit that was
+tested is named by the caller, which takes it from the tag that started the run. --main is origin/main and --remote is
+origin unless they are given.
+
+--on-main reads the first-parent line of main: a commit that main has been at. A commit inside a merged branch is an
+ancestor of main too, but main was never at it, and a release must not be cut there. The message tells the two cases
+apart: "inside a merged branch, main was never at it" and "not on main at all". It needs the whole history, so a shallow
+clone is exit 2. It reads no devkit.conf: that file is shell code, and the tag may be on a commit nobody reviewed.
+
+--unmoved asks the remote for the tag and its peeled line (the commit of an annotated tag, which wins over the tag
+object). The tag gone, or pointing at another commit, is exit 1. A remote that cannot be asked is exit 2, never a pass.
+
+Exit codes: 0 the check holds; 1 it does not (the finding is on standard error); 2 a check could not be made (git failed,
+a shallow clone, a missing commit, tag or ref) or the usage is wrong. With --json the result is
+{"check": "on-main", "tag", "commit", "main"} or {"check": "unmoved", "tag", "tested", "now"}; for both checks it is the
+result of the last one.
+
 ### check-wrappers
 
 Proves that the scripts of a library which forward to DMDevKit forward faithfully. It needs no network

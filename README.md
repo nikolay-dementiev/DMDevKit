@@ -160,6 +160,22 @@ swift run --package-path Tools devkit --json check-release 1.2.0
 </details>
 
 <details>
+<summary><code>devkit check-tag</code>: checks that a release tag sits on a commit main has been at, and was not moved</summary>
+
+```sh
+swift run --package-path Tools devkit check-tag --on-main 1.3.0 --commit "$GITHUB_SHA"
+swift run --package-path Tools devkit --json check-tag --on-main 1.3.0 --commit "$GITHUB_SHA"
+```
+
+```json
+{"schema":2,"tool":{"name":"devkit","version":"1.3.0"},"command":"check-tag","arguments":["--on-main","1.3.0","--commit","750f2353d02dd43d1926e2efad27774d21e289d4"],"status":"ok","exit":0,"result":{"check": "on-main", "tag": "1.3.0", "commit": "750f2353d02dd43d1926e2efad27774d21e289d4", "main": "origin/main"},"text":"","error":null}
+```
+
+`--commit` has no default: the commit under test is the one the caller names. `--on-main` and `--unmoved` run one of the two checks. `--on-main` reads the first-parent line of main and never `devkit.conf`.
+
+</details>
+
+<details>
 <summary><code>devkit export-coverage</code>: exports line coverage to LCOV</summary>
 
 ```sh
