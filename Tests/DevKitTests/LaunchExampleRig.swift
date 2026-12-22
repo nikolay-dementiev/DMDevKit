@@ -66,7 +66,7 @@ struct LaunchExampleRig {
 
     /// Through the built `devkit`, as a library wrapper does.
     func run(_ arguments: [String], json: Bool = false, in directory: URL? = nil,
-        extra: [String: String] = [:]) throws -> Captured {
+             extra: [String: String] = [:]) throws -> Captured {
         try fixture.capture(devkit.path, (json ? ["--json"] : []) + ["launch-example"] + arguments, in: directory ?? repository,
             environment: environment.merging(extra) { $1 })
     }
