@@ -14,16 +14,20 @@ final class LaunchExampleResultEndToEndTests: XCTestCase {
 
         XCTAssertEqual(envelope["exit"] as? Int, 0, "launched")
         let result = try XCTUnwrap(envelope["result"] as? [String: Any], "the result is an object: \(envelope)")
-        XCTAssertEqual(Set(result.keys), ["udid", "app", "bundleId", "built", "pid", "screenshot", "settledAfterMs", "terminated"],
+        XCTAssertEqual(Set(result.keys), ["udid", "app", "bundleId", "built", "pid", "screenshot", "settledAfterMs",
+            "terminated"],
             "exactly the documented keys, in camelCase")
         XCTAssertEqual(result["udid"] as? String, udid, "the simulator")
         XCTAssertEqual(result["bundleId"] as? String, bundleId, "the bundle id read from the app")
         XCTAssertEqual(result["pid"] as? Int, 777, "the pid that simctl printed")
         XCTAssertEqual(result["built"] as? Bool, false, "--app skipped the build")
         XCTAssertEqual(result["terminated"] as? Bool, false, "--terminate was not given")
-        XCTAssertEqual(result["app"] as? String, EndToEndFixture.realPath(sut.rig.app), "the app that was installed, as an absolute path")
-        XCTAssertEqual(result["screenshot"] as? String, EndToEndFixture.realPath(URL(fileURLWithPath: path)), "the picture, as an absolute path")
-        XCTAssertGreaterThanOrEqual(result["settledAfterMs"] as? Int ?? -1, 0, "the milliseconds from the launch to the settled frame")
+        XCTAssertEqual(result["app"] as? String, EndToEndFixture.realPath(sut.rig.app),
+            "the app that was installed, as an absolute path")
+        XCTAssertEqual(result["screenshot"] as? String, EndToEndFixture.realPath(URL(fileURLWithPath: path)),
+            "the picture, as an absolute path")
+        XCTAssertGreaterThanOrEqual(result["settledAfterMs"] as? Int ?? -1, 0,
+            "the milliseconds from the launch to the settled frame")
     }
 
     func test_aLaunchWithoutAScreenshot_hasNullWhereNothingWasMeasured() throws {
@@ -44,7 +48,8 @@ final class LaunchExampleResultEndToEndTests: XCTestCase {
         let result = try XCTUnwrap(envelope["result"] as? [String: Any], "the result is an object: \(envelope)")
         XCTAssertEqual(result["built"] as? Bool, true, "the example was built")
         XCTAssertEqual(result["terminated"] as? Bool, true, "--terminate was given")
-        XCTAssertTrue((result["app"] as? String)?.hasSuffix("/Example.app") == true, "the built app: \(String(describing: result["app"]))")
+        XCTAssertTrue((result["app"] as? String)?.hasSuffix("/Example.app") == true,
+            "the built app: \(String(describing: result["app"]))")
     }
 
     func test_aFindingUnderJSON_isStillOneValidEnvelope() throws {

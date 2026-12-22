@@ -189,7 +189,8 @@ final class CheckWrappersEndToEndTests: XCTestCase {
 
     func test_aTrailingCommentThatMentionsAnotherStatus_isNotReadAsTheStatusOfTheWrapper() throws {
         let sut = try makeSUT(overrides: [
-            "lint.sh": mutant(of: "lint", replacing: "cd \"$ROOT\" || exit 2\n", with: "cd \"$ROOT\" || exit 2 # previously exit 70\n")
+            "lint.sh": mutant(of: "lint", replacing: "cd \"$ROOT\" || exit 2\n",
+                with: "cd \"$ROOT\" || exit 2 # previously exit 70\n")
         ])
 
         let result = try sut.run(["check-wrappers"])

@@ -19,7 +19,7 @@ final class LaunchExampleUsageEndToEndTests: XCTestCase {
             ("a timeout that is not a number", ["--udid", udid, "--timeout", "abc"] + screenshot),
             ("a timeout that is not longer than the seconds", ["--udid", udid, "--settle", "3:2", "--timeout", "2"] + screenshot),
             ("an appearance that is not light or dark", ["--udid", udid, "--appearance", "sepia"]),
-            ("a folder of the screenshot that does not exist", ["--udid", udid, "--screenshot", "missing/shot.png"]),
+            ("a folder of the screenshot that does not exist", ["--udid", udid, "--screenshot", "missing/shot.png"])
         ]
         for (name, arguments) in cases {
             let sut = try makeSUT()
@@ -61,7 +61,8 @@ final class LaunchExampleUsageEndToEndTests: XCTestCase {
         let folder = sut.rig.fixture.directory.appendingPathComponent("not-an-app")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        for (name, path) in [("a folder without an Info.plist", folder.path), ("a path that is not there", folder.path + "/x.app")] {
+        for (name, path) in [("a folder without an Info.plist", folder.path), ("a path that is not there",
+            folder.path + "/x.app")] {
             let result = try failure(of: sut, ["--udid", udid, "--app", path])
 
             XCTAssertEqual(result.captured.status, 2, "\(name): --app has to be an app")
@@ -73,7 +74,8 @@ final class LaunchExampleUsageEndToEndTests: XCTestCase {
         let onlyProject = "DEVKIT_CONF_VERSION=1\nEXAMPLE_PROJECT=\"Example.xcodeproj\"\n"
         let onlyScheme = "DEVKIT_CONF_VERSION=1\nEXAMPLE_SCHEME=\"Example\"\n"
         let noProjectFolder = "DEVKIT_CONF_VERSION=1\nEXAMPLE_PROJECT=\"Gone.xcodeproj\"\nEXAMPLE_SCHEME=\"Example\"\n"
-        for (name, conf) in [("no scheme", onlyProject), ("no project", onlyScheme), ("a project that is not there", noProjectFolder)] {
+        for (name, conf) in [("no scheme", onlyProject), ("no project", onlyScheme), ("a project that is not there",
+            noProjectFolder)] {
             let sut = try makeSUT(conf: conf)
 
             let result = try failure(of: sut, ["--udid", udid])

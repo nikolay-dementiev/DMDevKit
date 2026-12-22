@@ -12,9 +12,11 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
 
         let result = try sut.rig.run(sut.rig.baseArguments)
 
-        XCTAssertEqual(result.status, 1, "simctl launch said 0 and printed a pid, but the app is not running: the example is wrong")
+        XCTAssertEqual(result.status, 1,
+            "simctl launch said 0 and printed a pid, but the app is not running: the example is wrong")
         XCTAssertTrue(result.standardError.contains("not running"), "the line says what is wrong: \(result.standardError)")
-        XCTAssertFalse(result.standardOutput.contains("launched"), "an app that died is not reported as launched: \(result.standardOutput)")
+        XCTAssertFalse(result.standardOutput.contains("launched"),
+            "an app that died is not reported as launched: \(result.standardOutput)")
     }
 
     func test_anotherAppWhoseIdStartsLikeTheExample_andAnotherPid_doNotCountAsTheExampleRunning() throws {
@@ -36,7 +38,8 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
 
         let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", path, "--settle", "3:0", "--timeout", "5"])
 
-        XCTAssertEqual(result.status, 1, "the app was gone after the third frame, and a crash comes after the first frame: \(result.standardError)")
+        XCTAssertEqual(result.status, 1,
+            "the app was gone after the third frame, and a crash comes after the first frame: \(result.standardError)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: path), "a picture of a crashed app is not kept as the result")
     }
 
@@ -50,8 +53,10 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
         let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", path, "--settle", "3:0", "--timeout", "5"])
 
         XCTAssertEqual(result.status, 0, "settled: \(result.standardError)")
-        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "frame:b\n", "the picture is the frame that stood still")
-        XCTAssertEqual(result.standardOutput, "launched \(bundleId) (pid 4242) on \(udid)\n\(EndToEndFixture.realPath(URL(fileURLWithPath: path)))\n",
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "frame:b\n",
+            "the picture is the frame that stood still")
+        XCTAssertEqual(result.standardOutput,
+            "launched \(bundleId) (pid 4242) on \(udid)\n\(EndToEndFixture.realPath(URL(fileURLWithPath: path)))\n",
             "one line for the launch and one for the picture")
         XCTAssertFalse(FileManager.default.fileExists(atPath: path + ".unsettled.png"), "nothing unsettled was left")
     }
@@ -88,7 +93,8 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
         let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", path, "--settle", "2:2", "--timeout", "10"])
 
         XCTAssertEqual(result.status, 0, "settled: \(result.standardError)")
-        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 2.0, "two seconds of a screen that did not change, however many frames came")
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 2.0,
+            "two seconds of a screen that did not change, however many frames came")
     }
 
     func test_aScreenThatKeepsChanging_isAFindingAndTheLastFrameIsKeptAsUnsettled() throws {
@@ -111,7 +117,8 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
 
         let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", path, "--settle", "3:0", "--timeout", "1"])
 
-        XCTAssertEqual(result.status, 1, "a screen that is the home screen is the app that has not started: \(result.standardError)")
+        XCTAssertEqual(result.status, 1,
+            "a screen that is the home screen is the app that has not started: \(result.standardError)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: path), "the home screen is not a screenshot of the example")
     }
 
@@ -124,27 +131,33 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
         let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", path, "--settle", "3:0", "--timeout", "5"])
 
         XCTAssertEqual(result.status, 0, "settled: \(result.standardError)")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: path + ".unsettled.png"), "a picture that is not of this run would mislead")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path + ".unsettled.png"),
+            "a picture that is not of this run would mislead")
     }
 
     func test_aRelativeScreenshotStartsAtTheRepositoryRoot_andTheResultIsAnAbsolutePath() throws {
         let sut = try makeSUT()
         try sut.rig.setFrames(["a"])
-        try FileManager.default.createDirectory(at: sut.rig.repository.appendingPathComponent("shots"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sut.rig.repository.appendingPathComponent("shots"),
+            withIntermediateDirectories: true)
 
-        let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", "shots/one.png", "--settle", "3:0", "--timeout", "5"])
+        let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", "shots/one.png", "--settle", "3:0", "--timeout",
+            "5"])
 
         XCTAssertEqual(result.status, 0, "settled: \(result.standardError)")
         let expected = EndToEndFixture.realPath(sut.rig.repository) + "/shots/one.png"
-        XCTAssertTrue(result.standardOutput.hasSuffix(expected + "\n"), "the path of the picture is absolute: \(result.standardOutput)")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: expected), "the picture is in the folder next to the repository root")
+        XCTAssertTrue(result.standardOutput.hasSuffix(expected + "\n"),
+            "the path of the picture is absolute: \(result.standardOutput)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: expected),
+            "the picture is in the folder next to the repository root")
     }
 
     func test_aScreenshotThatSimctlCannotTake_isAnEnvironmentFailure() throws {
         let sut = try makeSUT(config: ["screenshotStatus": "60"])
         let path = try sut.screenshotPath()
 
-        let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", path, "--settle", "3:0", "--timeout", "5"], json: true)
+        let result = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", path, "--settle", "3:0", "--timeout", "5"],
+            json: true)
 
         XCTAssertEqual(result.status, 2, "simctl refused the call, which says nothing about the example")
     }
@@ -161,11 +174,14 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
         let steps = sut.rig.simctlSummary().filter { !$0.hasPrefix("simctl spawn") && !$0.hasPrefix("simctl list") }
         let springboard = try XCTUnwrap(steps.firstIndex { $0 == "simctl launch <udid> com.apple.springboard" },
             "the home screen was launched")
-        let override = try XCTUnwrap(steps.firstIndex { $0.hasPrefix("simctl status_bar <udid> override") }, "the status bar was set")
+        let override = try XCTUnwrap(steps.firstIndex { $0.hasPrefix("simctl status_bar <udid> override") },
+            "the status bar was set")
         XCTAssertEqual(steps[override],
-            "simctl status_bar <udid> override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3",
+            "simctl status_bar <udid> override --time 9:41 --batteryState charged --batteryLevel 100 " +
+                "--cellularBars 4 --wifiBars 3",
             "the values that make two runs look the same")
-        let homeFrame = try XCTUnwrap(steps.firstIndex { $0.hasPrefix("simctl io <udid> screenshot") }, "a frame of the home screen was taken")
+        let homeFrame = try XCTUnwrap(steps.firstIndex { $0.hasPrefix("simctl io <udid> screenshot") },
+            "a frame of the home screen was taken")
         let launch = try XCTUnwrap(steps.firstIndex { $0 == "simctl launch <udid> \(bundleId)" }, "the example was launched")
         XCTAssertTrue(springboard < override && override < homeFrame && homeFrame < launch,
             "home screen, then the status bar, then a frame of the home screen, and only then the example: \(steps)")

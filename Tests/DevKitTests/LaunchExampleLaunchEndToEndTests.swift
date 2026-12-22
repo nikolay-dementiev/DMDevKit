@@ -13,7 +13,8 @@ final class LaunchExampleLaunchEndToEndTests: XCTestCase {
         let result = try sut.run(sut.baseArguments)
 
         XCTAssertEqual(result.status, 0, "the example is launched: \(result.standardError)")
-        let steps = sut.simctlSummary().filter { ["simctl uninstall", "simctl install", "simctl launch"].contains(where: $0.hasPrefix) }
+        let steps = sut.simctlSummary().filter { ["simctl uninstall", "simctl install",
+            "simctl launch"].contains(where: $0.hasPrefix) }
         XCTAssertEqual(steps, ["simctl uninstall <udid> \(bundleId)", "simctl install <udid> \(sut.app.path)",
                                "simctl launch <udid> \(bundleId)"],
             "a copy of an earlier run is removed first, so that the new build is what runs")
@@ -89,7 +90,8 @@ final class LaunchExampleLaunchEndToEndTests: XCTestCase {
         let result = try sut.run(["--udid", udid])
 
         let build = try XCTUnwrap(sut.xcodebuildCalls().first, "xcodebuild ran: \(result.standardError)")
-        XCTAssertEqual(value(after: "-workspace", in: build)?.hasSuffix("/Example.xcworkspace"), true, "a workspace is not a project")
+        XCTAssertEqual(value(after: "-workspace", in: build)?.hasSuffix("/Example.xcworkspace"), true,
+            "a workspace is not a project")
         XCTAssertNil(value(after: "-project", in: build), "no -project beside it")
     }
 

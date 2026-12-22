@@ -45,7 +45,7 @@ struct LaunchExampleRig {
             "DEVKIT_REPO_ROOT": EndToEndFixture.realPath(repository),
             "DEVKIT_RESOURCES": resources.path,
             "DEVKIT_CONF": EndToEndFixture.realPath(repository) + "/devkit.conf",
-            "DEVKIT_WORK": EndToEndFixture.realPath(repository) + "/.build/devkit",
+            "DEVKIT_WORK": EndToEndFixture.realPath(repository) + "/.build/devkit"
         ])
         for (name, value) in config { try set(name, value) }
     }
@@ -132,6 +132,8 @@ struct LaunchExampleRig {
 
     // MARK: - Shims
 
+    // The shim is one script in one literal, so the body is long by its nature; splitting it would hide its order.
+    // swiftlint:disable:next function_body_length
     private static func xcrunShim(state: String) -> String {
         #"""
         S='\#(state)'

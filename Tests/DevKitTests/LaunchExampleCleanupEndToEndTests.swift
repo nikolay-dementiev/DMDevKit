@@ -6,19 +6,33 @@ final class LaunchExampleCleanupEndToEndTests: XCTestCase {
 
     // MARK: - The status bar
 
+    private struct Scenario {
+        let name: String
+        let config: [String: String]
+        let frames: [String]
+
+        init(_ name: String, _ config: [String: String], _ frames: [String]) {
+            self.name = name
+            self.config = config
+            self.frames = frames
+        }
+    }
+
     func test_theStatusBarOverride_isClearedWhenTheRunEnds_onEveryPath() throws {
-        let cases: [(String, [String: String], [String])] = [
-            ("a screen that settled", [:], ["a"]),
-            ("a screen that never settles (a finding)", [:], (0 ..< 600).map { $0 % 2 == 0 ? "a" : "b" }),
-            ("an app that is not running (a finding)", ["aliveListings": "0"], ["a"]),
-            ("an override call that failed", ["overrideStatus": "1"], ["a"]),
-            ("a screenshot that failed", ["screenshotStatus": "60"], ["a"]),
+        let cases: [Scenario] = [
+            Scenario("a screen that settled", [:], ["a"]),
+            Scenario("a screen that never settles (a finding)", [:], (0 ..< 600).map { $0 % 2 == 0 ? "a" : "b" }),
+            Scenario("an app that is not running (a finding)", ["aliveListings": "0"], ["a"]),
+            Scenario("an override call that failed", ["overrideStatus": "1"], ["a"]),
+            Scenario("a screenshot that failed", ["screenshotStatus": "60"], ["a"])
         ]
-        for (name, config, frames) in cases {
+        for scenario in cases {
+            let (name, config, frames) = (scenario.name, scenario.config, scenario.frames)
             let sut = try makeSUT(config: config)
             try sut.rig.setFrames(frames)
 
-            _ = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", try sut.screenshotPath(), "--settle", "3:0", "--timeout", "1"])
+            _ = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", try sut.screenshotPath(), "--settle", "3:0", "--timeout",
+                "1"])
 
             XCTAssertFalse(sut.rig.exists("override-set"), "\(name): the override does not outlive the run")
             XCTAssertTrue(sut.rig.read("events.log").contains("clear"), "\(name): the run cleared it")
@@ -58,7 +72,8 @@ final class LaunchExampleCleanupEndToEndTests: XCTestCase {
         let result = try sut.rig.run(sut.rig.baseArguments + ["--appearance", "light"])
 
         XCTAssertEqual(result.status, 0, "launched: \(result.standardError)")
-        XCTAssertEqual(sut.rig.read("events.log").split(separator: "\n").map(String.init), ["ui appearance light", "ui appearance dark"],
+        XCTAssertEqual(sut.rig.read("events.log").split(separator: "\n").map(String.init), ["ui appearance light",
+            "ui appearance dark"],
             "set for the run, put back at its end")
         XCTAssertEqual(sut.rig.read("appearance"), "dark\n", "the simulator is as the run found it")
     }
@@ -67,7 +82,8 @@ final class LaunchExampleCleanupEndToEndTests: XCTestCase {
         let sut = try makeSUT(config: ["blockIn": "appearance", "blockSeconds": "2"])
         try "dark\n".write(to: sut.rig.state.appendingPathComponent("appearance"), atomically: true, encoding: .utf8)
 
-        let ended = try sut.runSignalled(sut.rig.baseArguments + ["--appearance", "light"], signal: SIGTERM, waitingFor: "blocked-appearance")
+        let ended = try sut.runSignalled(sut.rig.baseArguments + ["--appearance", "light"], signal: SIGTERM,
+            waitingFor: "blocked-appearance")
 
         XCTAssertEqual(ended, 143, "128 plus TERM")
         XCTAssertEqual(sut.rig.read("events.log").split(separator: "\n").last.map(String.init), "ui appearance dark",
@@ -78,7 +94,8 @@ final class LaunchExampleCleanupEndToEndTests: XCTestCase {
         let sut = try makeSUT()
         try sut.rig.setFrames(["a"])
 
-        _ = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", try sut.screenshotPath(), "--settle", "2:0", "--timeout", "5"])
+        _ = try sut.rig.run(sut.rig.baseArguments + ["--screenshot", try sut.screenshotPath(), "--settle", "2:0", "--timeout",
+            "5"])
 
         XCTAssertFalse(sut.rig.read("events.log").contains("ui appearance"), "what the run did not set it does not restore")
     }
@@ -134,7 +151,8 @@ final class LaunchExampleCleanupEndToEndTests: XCTestCase {
             return folder.appendingPathComponent("shot.png").path
         }
 
-        /// Runs the script, waits until a shim says that it is inside the call that blocks, sends the signal and returns the status.
+        /// Runs the script, waits until a shim says that it is inside the call that blocks, sends the signal
+        /// and returns the status.
         func runSignalled(_ arguments: [String], signal: Int32, waitingFor marker: String) throws -> Int32 {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
