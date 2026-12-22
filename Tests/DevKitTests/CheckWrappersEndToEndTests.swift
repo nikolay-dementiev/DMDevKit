@@ -187,6 +187,16 @@ final class CheckWrappersEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 0, "1 is inside the contract: \(result.standardError)")
     }
 
+    func test_aTrailingCommentThatMentionsAnotherStatus_isNotReadAsTheStatusOfTheWrapper() throws {
+        let sut = try makeSUT(overrides: [
+            "lint.sh": mutant(of: "lint", replacing: "cd \"$ROOT\" || exit 2\n", with: "cd \"$ROOT\" || exit 2 # previously exit 70\n")
+        ])
+
+        let result = try sut.run(["check-wrappers"])
+
+        XCTAssertEqual(result.status, 0, "the wrapper ends with 2 and the comment is only a comment: \(result.standardError)")
+    }
+
     func test_aWrapperThatNamesAnotherCommand_failsTheForwardingCheck() throws {
         let sut = try makeSUT(overrides: ["lint.sh": mutant(of: "lint", replacing: "devkit lint", with: "devkit lnit")])
 
