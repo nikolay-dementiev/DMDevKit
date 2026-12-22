@@ -131,6 +131,20 @@ final class LaunchExampleLaunchEndToEndTests: XCTestCase {
         }
     }
 
+    func test_aBuildThatFails_leavesNoFramesFolderBehind() throws {
+        for (name, config) in [("a compile error", ["xcodebuildStatus": "65"]), ("packages that do not resolve", ["xcodebuildStatus": "74"]),
+            ("a build with no app", ["builtApps": ""])] {
+            let sut = try makeSUT(config: config)
+
+            let result = try sut.run(["--udid", udid])
+
+            XCTAssertNotEqual(result.status, 0, "\(name): the run did not launch: \(result.standardError)")
+            let work = sut.rig.repository.appendingPathComponent(".build/devkit/launch-example").path
+            let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: work)) ?? []).filter { $0.hasPrefix("frames.") }
+            XCTAssertEqual(leftovers, [], "\(name): the run made no frames, so it leaves no folder for them")
+        }
+    }
+
     // MARK: - Helpers
 
     struct SUT {

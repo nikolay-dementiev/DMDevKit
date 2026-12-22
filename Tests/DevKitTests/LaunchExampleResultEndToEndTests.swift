@@ -47,9 +47,22 @@ final class LaunchExampleResultEndToEndTests: XCTestCase {
 
         let result = try XCTUnwrap(envelope["result"] as? [String: Any], "the result is an object: \(envelope)")
         XCTAssertEqual(result["built"] as? Bool, true, "the example was built")
-        XCTAssertEqual(result["terminated"] as? Bool, true, "--terminate was given")
+        XCTAssertEqual(result["terminated"] as? Bool, true, "the example was ended by simctl terminate, which succeeded")
         XCTAssertTrue((result["app"] as? String)?.hasSuffix("/Example.app") == true,
             "the built app: \(String(describing: result["app"]))")
+    }
+
+    func test_aTerminateThatFailed_isNotReportedAsDone_andIsTriedOnce() throws {
+        let sut = try makeSUT(config: ["terminateStatus": "4"])
+
+        let captured = try sut.rig.run(sut.rig.baseArguments + ["--terminate"], json: true)
+
+        let document = try JSONSerialization.jsonObject(with: Data(captured.standardOutput.utf8)) as? [String: Any]
+        let result = try XCTUnwrap(document?["result"] as? [String: Any], "the result is an object: \(captured.standardOutput)")
+        XCTAssertEqual(captured.status, 0, "the example was launched, and the failure of the cleanup is a warning: \(captured.standardError)")
+        XCTAssertEqual(result["terminated"] as? Bool, false, "nothing was ended, so the result must not say so")
+        XCTAssertTrue(captured.standardError.contains("could not terminate"), "the warning is still printed: \(captured.standardError)")
+        XCTAssertEqual(sut.rig.read("events.log").split(separator: "\n").count, 1, "one terminate call per run, not a second one in cleanup")
     }
 
     func test_aFindingUnderJSON_isStillOneValidEnvelope() throws {

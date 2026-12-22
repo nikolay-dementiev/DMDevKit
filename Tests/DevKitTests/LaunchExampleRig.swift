@@ -223,6 +223,7 @@ struct LaunchExampleRig {
             ;;
         terminate)
             echo "terminate $2" >> "$S/events.log"
+            st="$(cfg terminateStatus 0)"; [ "$st" = 0 ] || exit "$st"
             grep -v -x -F -- "$2" "$S/running" > "$S/running.new" 2>/dev/null || true
             mv "$S/running.new" "$S/running" 2>/dev/null || true
             exit 0
