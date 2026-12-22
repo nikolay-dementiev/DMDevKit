@@ -13,8 +13,10 @@ final class CIRetryResultEndToEndTests: XCTestCase {
         let text = try String(contentsOf: summary, encoding: .utf8)
         XCTAssertTrue(text.contains("| consumer | cancelled | 0 |"), "a row for a lost job with its steps: \(text)")
         XCTAssertTrue(text.contains("| watchos (watchOS 26.5) | success | 11 |"), "a row for a green job: \(text)")
-        XCTAssertTrue(text.contains("rerun started for attempt 2; if attempt 2 loses jobs again no further automatic rerun is"
-            + " certain: run the failed jobs again by hand"), "the sentence that tells what a reader sees: \(text)")
+        XCTAssertTrue(text.contains("The failed jobs can be started again as attempt 2."),
+            "the summary says what was decided, not what happened: \(text)")
+        XCTAssertFalse(text.contains("started for attempt") || text.contains("were started"),
+            "a decision is not a start: \(text)")
     }
 
     func test_theSummaryOfAHandsOff_hasTheReason_andNoSentenceAboutARerun() throws {
@@ -25,7 +27,7 @@ final class CIRetryResultEndToEndTests: XCTestCase {
 
         let text = try String(contentsOf: summary, encoding: .utf8)
         XCTAssertTrue(text.contains("real-failure"), "the reason is in the summary: \(text)")
-        XCTAssertFalse(text.contains("rerun started"), "nothing was rerun: \(text)")
+        XCTAssertFalse(text.contains("can be started again"), "nothing can be rerun: \(text)")
     }
 
     func test_underDevkitJSON_theResultObjectDescribesTheDecision() throws {
