@@ -1,0 +1,152 @@
+name: Tag on main
+
+# A reusable workflow for the release workflow of a library: it checks, on a Linux machine and before any macOS job starts, that the
+# commit a release tag names is a state main has been at. The check is `devkit check-tag --on-main` of the same DMDevKit commit,
+# called as a script: there is no Swift build and no devkit.conf is read, because the tagged commit may be one nobody reviewed.
+#
+# A caller, in the release workflow of a library (the commit of `uses:` is the one this file and the script come from):
+#
+#   jobs:
+#     tag-on-main:
+#       permissions:
+#         contents: read
+#       uses: nikolay-dementiev/DMDevKit/.github/workflows/tag-on-main.yml@<40 hex characters>
+#     check:
+#       needs: tag-on-main
+#
+# What this protects, and what not. On a tag push GitHub takes the release workflow itself from the tagged commit. So this guards
+# against a tag set on the wrong commit by mistake (a branch that was never merged, a commit inside a merged branch); it does not
+# guard against someone who changes the release workflow on a branch and tags that.
+#
+# Inputs, all optional. A tag push needs none: the tag is the name of the ref and the commit is the commit of the run.
+#   tag         the release tag, three groups of digits (default: the name of the ref).
+#   commit      the commit under test, 40 hexadecimal characters (default: the commit of the run).
+#   expect      pass (default): the check must hold. refuse: the check must end with a finding (status 1), and then this job is green;
+#               it is for the trial of a caller, which proves that a commit that is not on main is refused.
+#   devkit-sha  the commit of DMDevKit to run, when `job.workflow_sha` is not the commit of this file. Default: that value.
+#
+# No text of an event or an input is put into a shell command: every value goes through `env:` and is checked first.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        default: ""
+      commit:
+        type: string
+        default: ""
+      expect:
+        type: string
+        default: pass
+      devkit-sha:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Tag on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check the inputs and name the commit of DMDevKit
+        id: inputs
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_EXPECT: ${{ inputs.expect }}
+          INPUT_DEVKIT_SHA: ${{ inputs.devkit-sha }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_SHA: ${{ github.sha }}
+          # fromJSON(toJSON()) because actionlint does not know job.workflow_sha yet; a missing value is empty and fails the check
+          # below, never a guess.
+          JOB_WORKFLOW_SHA: ${{ fromJSON(toJSON(job)).workflow_sha }}
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "tag-on-main: $*" >&2
+            echo "The tag check stopped: $*" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          is_sha() { [ "${#1}" -eq 40 ] && case "$1" in *[!0-9a-f]*) return 1 ;; *) return 0 ;; esac; }
+          is_release_tag() { case "$1" in "" | *[!0-9.]* | .* | *. | *..*) return 1 ;; esac; [ "$(tr -cd . <<< "$1")" = .. ]; }
+          devkit_sha="${INPUT_DEVKIT_SHA:-$JOB_WORKFLOW_SHA}"
+          is_sha "$devkit_sha" || fail "the commit of DMDevKit is not 40 hexadecimal characters (job.workflow_sha is '$JOB_WORKFLOW_SHA')"
+          tag="${INPUT_TAG:-$REF_NAME}"
+          is_release_tag "$tag" || fail "'$tag' is not a release tag of three groups of digits"
+          commit="${INPUT_COMMIT:-$RUN_SHA}"
+          is_sha "$commit" || fail "the commit under test is not 40 hexadecimal characters ('$commit')"
+          case "$INPUT_EXPECT" in pass | refuse) ;; *) fail "expect is neither pass nor refuse" ;; esac
+          {
+            echo "### Tag on main"
+            echo
+            echo "| value | |"
+            echo "|---|---|"
+            echo "| tag | \`$tag\` |"
+            echo "| commit under test | \`$commit\` |"
+            echo "| expect | $INPUT_EXPECT |"
+            echo "| DMDevKit commit used | \`$devkit_sha\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "devkit-sha=$devkit_sha"
+            echo "tag=$tag"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nikolay-dementiev/DMDevKit
+          ref: ${{ steps.inputs.outputs.devkit-sha }}
+          path: devkit
+          persist-credentials: false
+
+      # The repository of the caller is data here: its history, never a script of it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Fail closed: the script that decides must be the one of the commit that was named.
+      - name: Check the command
+        env:
+          DEVKIT_SHA: ${{ steps.inputs.outputs.devkit-sha }}
+        run: |
+          set -euo pipefail
+          [ "$(git -C devkit rev-parse HEAD)" = "$DEVKIT_SHA" ]
+          test -f devkit/Sources/devkit/Resources/Scripts/check-tag.sh
+
+      - name: Check that the tagged commit is on main
+        env:
+          TAG: ${{ steps.inputs.outputs.tag }}
+          COMMIT: ${{ steps.inputs.outputs.commit }}
+          EXPECT: ${{ inputs.expect }}
+        run: |
+          set -euo pipefail
+          status=0
+          (cd repo && bash "$GITHUB_WORKSPACE/devkit/Sources/devkit/Resources/Scripts/check-tag.sh" --on-main "$TAG" --commit "$COMMIT") \
+            || status=$?
+          case "$EXPECT:$status" in
+            pass:0)
+              echo "The tag $TAG is on $COMMIT, a commit main has been at." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            pass:*)
+              echo "The tag check refused the tag $TAG on $COMMIT (status $status)." >> "$GITHUB_STEP_SUMMARY"
+              exit "$status"
+              ;;
+            refuse:1)
+              echo "The tag check refused $COMMIT, as the trial expected." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            refuse:0)
+              echo "The trial expected a refusal, and $COMMIT was accepted." >> "$GITHUB_STEP_SUMMARY"
+              echo "tag-on-main: the trial expected a refusal, and $COMMIT was accepted" >&2
+              exit 1
+              ;;
+            *)
+              echo "The tag check could not decide (status $status)." >> "$GITHUB_STEP_SUMMARY"
+              exit 2
+              ;;
+          esac
