@@ -69,6 +69,8 @@ if [ -n "${DEVKIT_RESULT:-}" ]; then
     . "$DEVKIT_RESOURCES/Scripts/lib/devkit-result.sh"
 fi
 readonly ROOT="$DEVKIT_REPO_ROOT"
+# Relative paths of --app and --screenshot start at the root of the repository, wherever devkit was started.
+cd -- "$ROOT" || { echo "launch-example: cannot enter $ROOT" >&2; exit 2; }
 
 # A failure of the call or of the machine, never a finding about the example: status 2, with the kind that devkit reports.
 fail() {
@@ -212,8 +214,9 @@ if [ -z "$APP" ]; then
 fi
 
 WORK="$DEVKIT_WORK/launch-example"
-FRAMES="$WORK/frames"
 mkdir -p "$WORK" || fail environment "cannot create the work folder $WORK"
+# A folder of its own per run, so that two runs on different simulators never delete each other's frames.
+FRAMES="$(mktemp -d "$WORK/frames.XXXXXX")" || fail environment "cannot create a frames folder in $WORK"
 
 BUILT=0
 if [ -z "$APP" ]; then
@@ -284,7 +287,8 @@ cleanup() {
     if [ "$TERMINATE" -eq 1 ] && [ "$LAUNCHED" -eq 1 ]; then
         xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || echo "launch-example: could not terminate $BUNDLE_ID on $UDID" >&2
     fi
-    rm -rf "$FRAMES"
+    [ -z "$SCREENSHOT" ] || rm -f -- "$SCREENSHOT.tmp.$$"
+    rm -rf "$FRAMES" || echo "launch-example: could not remove $FRAMES" >&2
     exit "$status"
 }
 trap cleanup EXIT
@@ -297,14 +301,15 @@ xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null || fail environment "simc
 xcrun simctl install "$UDID" "$APP" >/dev/null || fail environment "simctl could not install $APP on $UDID"
 
 if [ -n "$SCREENSHOT" ]; then
-    SCREENSHOT="$(cd -- "$(dirname -- "$SCREENSHOT")" && pwd -P)/$(basename -- "$SCREENSHOT")"
+    SCREENSHOT_FOLDER="$(cd -- "$(dirname -- "$SCREENSHOT")" && pwd -P)" || fail environment "cannot enter the folder of $SCREENSHOT"
+    SCREENSHOT="$SCREENSHOT_FOLDER/$(basename -- "$SCREENSHOT")"
     UNSETTLED="$SCREENSHOT.unsettled.png"
 fi
-rm -rf "$FRAMES"
-mkdir -p "$FRAMES" || fail environment "cannot create $FRAMES"
 
 POLL_MILLISECONDS="${LAUNCH_EXAMPLE_POLL_MILLISECONDS:-250}"
 is_number "$POLL_MILLISECONDS" || POLL_MILLISECONDS=250
+POLL_MILLISECONDS=$((10#$POLL_MILLISECONDS))
+[ "$POLL_MILLISECONDS" -ge 1 ] || POLL_MILLISECONDS=1
 
 # The monotonic clock, so that a change of the wall clock cannot stretch or shorten the time that the screen stood still.
 now_milliseconds() {
@@ -337,8 +342,9 @@ not_running() {
 # The result of devkit --json: what was launched, with null for what was not measured (no screenshot, no settling).
 write_result() {
     [ -n "${DEVKIT_RESULT:-}" ] || return 0
-    local file="$WORK/result.json" absolute_app
-    absolute_app="$(cd -- "$(dirname -- "$APP")" && pwd -P)/$(basename -- "$APP")"
+    local file="$FRAMES/result.json" app_folder absolute_app
+    app_folder="$(cd -- "$(dirname -- "$APP")" && pwd -P)" || fail environment "cannot enter the folder of $APP"
+    absolute_app="$app_folder/$(basename -- "$APP")"
     python3 -I -B -c '
 import json, sys
 udid, app, bundle_id, built, pid, settled, screenshot, terminated = sys.argv[1:9]
@@ -367,7 +373,7 @@ if [ -n "$APPEARANCE" ]; then
 fi
 
 if [ -n "$SCREENSHOT" ]; then
-    rm -f "$UNSETTLED"
+    rm -f "$UNSETTLED" || fail environment "cannot remove $UNSETTLED"
     # The home screen first: the app is then launched from it and the status bar shows no link back to the app that ran before.
     xcrun simctl launch "$UDID" com.apple.springboard >/dev/null || fail environment "simctl could not show the home screen on $UDID"
     OVERRIDE_SET=1
