@@ -19,6 +19,7 @@ final class LaunchExampleSettleEndToEndTests: XCTestCase {
 
     func test_anotherAppWhoseIdStartsLikeTheExample_andAnotherPid_doNotCountAsTheExampleRunning() throws {
         for (name, config) in [("only the decoy with the id of the example plus a digit", ["aliveListings": "0"]),
+                               ("the decoy under the very pid of the example", ["aliveListings": "0", "pid": "4343"]),
                                ("the id of the example under another pid", ["listedPid": "9999"])] {
             let sut = try makeSUT(config: config)
 
