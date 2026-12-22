@@ -43,7 +43,7 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
         let result = try sut.runJSON(["--latest"])
 
         XCTAssertEqual(result.status, 0, "nothing is wrong: \(result.standardError)")
-        XCTAssertTrue(result.standardOutput.contains("\"result\":{\"version\":\"1.2.0\",\"date\":\"2026-12-01\"}"),
+        XCTAssertTrue(result.standardOutput.contains("\"result\":{\"version\": \"1.2.0\", \"date\": \"2026-12-01\"}"),
             "the object of the result: \(result.standardOutput)")
     }
 
@@ -62,6 +62,15 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
                 "the heading is quoted as it is written, got \(result.standardError)")
             XCTAssertEqual(result.standardOutput, "", "no older version is printed in its place")
         }
+    }
+
+    func test_latest_aLineIndentedByFourBlanks_isNoHeading() throws {
+        let sut = try makeSUT("# Changelog\n\n    ## [9.9.9] - not a heading, a code block\n\n## [1.2.0] - 2026-12-01\n\n- b\n")
+
+        let result = try sut.run(["--latest"])
+
+        XCTAssertEqual(result.status, 0, "four blanks make a code block in Markdown: \(result.standardError)")
+        XCTAssertEqual(result.standardOutput, "1.2.0 2026-12-01\n", "the heading below it is the newest")
     }
 
     func test_latest_aChangelogWithoutAReleaseHeading_isStatusOne() throws {
@@ -134,8 +143,9 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
 
         XCTAssertEqual(result.status, 0, "nothing is wrong: \(result.standardError)")
         XCTAssertTrue(result.standardOutput.contains(
-            "\"result\":{\"releases\":[{\"version\":\"1.2.0\",\"date\":\"2026-12-01\"},{\"version\":\"1.1.0\"," +
-            "\"date\":\"2026-10-03\"},{\"version\":\"1.0.0\",\"date\":\"2026-09-01\"}]}"), "the list: \(result.standardOutput)")
+            "\"result\":{\"releases\": [{\"version\": \"1.2.0\", \"date\": \"2026-12-01\"}, {\"version\": \"1.1.0\", " +
+            "\"date\": \"2026-10-03\"}, {\"version\": \"1.0.0\", \"date\": \"2026-09-01\"}]}"),
+            "the list: \(result.standardOutput)")
     }
 
     func test_releases_aMalformedHeadingThatIsNotTheNewest_isNamedAndEndsWithOne() throws {

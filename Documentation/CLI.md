@@ -448,6 +448,8 @@ names the frozen version.
 ```text
 devkit check-release <version>           check; exit 1 if not ready, 2 if it cannot compare
 devkit check-release --notes <version>   print the changelog section of that version
+devkit check-release --latest [<file>]   print the newest release heading of the changelog: version and date
+devkit check-release --releases [<file>] print every release heading of the changelog, newest first
 devkit check-release --self-test         run the decisions of this script in scratch repositories
 ```
 
@@ -455,6 +457,13 @@ A release starts from a tag that is the version itself, such as 1.1.0. The newes
 CHANGELOG.md must be `## [1.1.0] - YYYY-MM-DD`, with the date of the release. The release notes
 are the section under that heading. The release workflow runs this script on the tag; run it before
 you push one.
+
+--latest and --releases read nothing but the changelog (CHANGELOG.md, or the file that is named), no devkit.conf and no git,
+with one strict rule (lib/changelog-headings.sh): a heading with nothing after its bracket, such as '## \[Unreleased\]', is passed
+over; any other heading that opens with '## \[' must read '## \[x.y.z\] - YYYY-MM-DD' or it is named and the command ends with 1,
+so that no older release stands in for a newest one that is written wrongly. The text output is one line, 'version date', for
+--latest, and one line for each release for --releases. A changelog without a release heading is exit 1, a file that is not
+there is exit 2.
 
 A pod is frozen: the podspec stays at the last version published to the trunk, FROZEN\_POD\_VERSION of
 devkit.conf, whatever the release version is. A repository without a pod says so with

@@ -157,6 +157,8 @@ swift run --package-path Tools devkit --json check-release 1.2.0
 {"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-release","arguments":["1.2.0"],"status":"ok","exit":0,"result":{"version":"1.2.0","released":"2026-12-02","pod":"1.2.0"},"text":"check-release: the changelog agrees on 1.2.0, released 2026-12-02.\n","error":null}
 ```
 
+`check-release --latest [<file>]` prints the newest release heading of the changelog as `version date`, and `check-release --releases [<file>]` prints every release heading, newest first, one line each. Both read the changelog alone (no `devkit.conf`, no git) with one strict rule: a heading with nothing after its bracket, such as `## [Unreleased]`, is passed over, and any other heading that opens with `## [` must read `## [x.y.z] - YYYY-MM-DD`, or it is named and the command ends with status 1, so that an older release never stands in for a newest one that is written wrongly. With `--json` the result is `{"version", "date"}` or `{"releases": [{"version", "date"}, ...]}`.
+
 </details>
 
 <details>

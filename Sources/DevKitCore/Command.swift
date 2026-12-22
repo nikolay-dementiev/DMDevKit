@@ -81,7 +81,7 @@ public struct CommandTable: Sendable, Equatable {
             name: "check-release",
             scriptPath: "Scripts/check-release.sh",
             summary: "Check a release version against the changelog, the frozen podspec (if there is a pod) and the interface " +
-                "since the previous release; --notes <version>, --self-test"
+                "since the previous release; --notes <version>, --latest | --releases [<changelog>], --self-test"
         ),
         Command(
             name: "check-tag",
