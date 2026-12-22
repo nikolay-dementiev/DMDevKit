@@ -7,6 +7,7 @@
 #   devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 #   devkit ci-changes --check-workflow [<file>]
 #   devkit ci-changes --check-retry-caller <file>
+#   devkit ci-changes --check-pins <file>
 #   devkit ci-changes --self-test
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
@@ -111,7 +112,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 
 usage() {
     echo "usage: devkit ci-changes [--json] <event> <base> <ref> | [--json] --classify <event> <ref> < <changed" \
-        "paths> | --check-workflow [<file>] | --check-retry-caller <file> | --self-test" >&2
+        "paths> | --check-workflow [<file>] | --check-retry-caller <file> | --check-pins <file> | --self-test" >&2
     exit 2
 }
 
@@ -475,6 +476,48 @@ check_retry_caller() {
     exit 1
 }
 
+# check_pins <file>: every `uses:` of a reusable workflow of DMDevKit names ci-retry.yml or tag-on-main.yml and is pinned to a
+# commit of 40 lowercase hexadecimal characters; a comment after the pin is allowed. A file with no such call is a fault too.
+check_pins() {
+    local file="$1" output="" faults="" calls="" fault=""
+    if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+        echo "ci-changes: $file is not a file that can be read" >&2
+        exit 2
+    fi
+    if ! output="$(LC_ALL=C awk '
+        /^[ \t]*#/ { next }
+        {
+            line = $0
+            sub(/\r$/, "", line)
+            if (line !~ /^[ \t-]*uses:[ \t]*nikolay-dementiev\/DMDevKit\//) next
+            value = line
+            sub(/^[ \t-]*uses:[ \t]*/, "", value)
+            sub(/[ \t]+#.*$/, "", value)
+            sub(/[ \t]+$/, "", value)
+            calls++
+            if (value !~ /^nikolay-dementiev\/DMDevKit\/\.github\/workflows\/(ci-retry|tag-on-main)\.yml@[0-9a-f]+$/ \
+                || length(value) - index(value, "@") != 40) {
+                print "the call \"" value "\" is not ci-retry.yml or tag-on-main.yml of DMDevKit pinned to 40 lowercase hexadecimal characters"
+            }
+        }
+        END {
+            if (calls == 0) print "there is no call of a reusable workflow of DMDevKit in the file"
+            print "#calls " calls + 0
+        }
+    ' < "$file")"; then
+        echo "ci-changes: $file could not be checked" >&2
+        exit 2
+    fi
+    calls="$(sed -n 's/^#calls //p' <<< "$output")"
+    faults="$(grep -v '^#calls ' <<< "$output" || true)"
+    if [ -z "$faults" ]; then
+        echo "ci-changes: $file has $calls calls of workflows of DMDevKit, each pinned to a commit."
+        return
+    fi
+    while IFS= read -r fault; do echo "ci-changes: $file: $fault" >&2; done <<< "$faults"
+    exit 1
+}
+
 JSON=0
 if [ "${1:-}" = --json ]; then
     JSON=1
@@ -500,6 +543,10 @@ case "${1:-}" in
     --check-retry-caller)
         [ "$#" -eq 2 ] || usage
         check_retry_caller "$2"
+        ;;
+    --check-pins)
+        [ "$#" -eq 2 ] || usage
+        check_pins "$2"
         ;;
     --classify)
         [ "$#" -eq 3 ] || usage

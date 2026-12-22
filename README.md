@@ -290,7 +290,7 @@ jobs:
       dry-run: true
 ```
 
-Start with `dry-run: true`: the job summary shows the decision and the table of the jobs and nothing is started. Switch to `false` when the decisions are right. `devkit ci-changes --check-retry-caller <file>` proves the caller: a list of what is allowed, and every other line is a fault. The caller has exactly those two rights, jobs that only call the workflow pinned to a commit, and nothing else (no steps, no shell, no secrets). A call with `dry-run: false` runs on the event `workflow_run` only and names no `run-id`. The workflow file of the caller must be on the default branch before `workflow_run` runs it.
+Start with `dry-run: true`: the job summary shows the decision and the table of the jobs and nothing is started. Switch to `false` when the decisions are right. `devkit ci-changes --check-retry-caller <file>` proves the caller: a list of what is allowed, and every other line is a fault. The caller has exactly those two rights, jobs that only call the workflow pinned to a commit, and nothing else (no steps, no shell, no secrets). A call with `dry-run: false` runs on the event `workflow_run` only and names no `run-id`. The workflow file of the caller must be on the default branch before `workflow_run` runs it. `devkit ci-changes --check-pins <file>` proves for any workflow file that every call of `ci-retry.yml` or `tag-on-main.yml` of DMDevKit is pinned to a commit of 40 lowercase hexadecimal characters.
 
 ## Exit statuses
 
