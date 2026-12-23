@@ -29,6 +29,17 @@ final class CheckReleaseSelfTestCaseEndToEndTests: XCTestCase {
         XCTAssertFalse(result.standardOutput.contains("self-test ok"), "no case ran")
     }
 
+    func test_selfTest_withAnEmptyName_isStatusTwoAndNeverTheFullRun() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.runSelfTest([""])
+
+        XCTAssertEqual(result.status, 2, "an empty name is no case: \(result.standardError.prefix(300))")
+        XCTAssertTrue(result.standardError.contains("check-release: self-test: no case named ''"),
+            "the message names it: \(result.standardError.prefix(300))")
+        XCTAssertFalse(result.standardOutput.contains("self-test ok"), "no case ran")
+    }
+
     func test_selfTest_withTheNameInAnotherLetterCase_isStatusTwo() throws {
         let sut = try makeSUT()
 
