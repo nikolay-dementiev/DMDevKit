@@ -8,7 +8,7 @@
 #   devkit ci-changes --check-workflow [<file>]
 #   devkit ci-changes --check-retry-caller <file>
 #   devkit ci-changes --check-pins <file>
-#   devkit ci-changes --self-test
+#   devkit ci-changes --self-test [<case name>]
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
 # the light jobs of a workflow read the sources and the documents, the heavy ones build and test.
@@ -66,7 +66,8 @@
 # `github.event_name == 'workflow_run' &&` and has no `||`, and no run-id. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
 #
 # --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
-# case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
+# case. It reads no devkit.conf of the repository, and runs wherever run.sh does. A case name runs that case
+# alone with the same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 #
 # --classify reads the paths from standard input: set pipefail when a command pipes them in, because a list that
 # was cut short looks like a whole one. The errexit of the shell sees a command of devkit.conf that fails, but not
@@ -112,7 +113,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 
 usage() {
     echo "usage: devkit ci-changes [--json] <event> <base> <ref> | [--json] --classify <event> <ref> < <changed" \
-        "paths> | --check-workflow [<file>] | --check-retry-caller <file> | --check-pins <file> | --self-test" >&2
+        "paths> | --check-workflow [<file>] | --check-retry-caller <file> | --check-pins <file> | --self-test [<case name>]" >&2
     exit 2
 }
 
@@ -562,10 +563,10 @@ case "${1:-}" in
         report "$2" "$3"
         ;;
     --self-test)
-        [ "$#" -eq 1 ] || usage
+        [ "$#" -le 2 ] || usage
         # shellcheck source=SCRIPTDIR/lib/ci-changes-self-test.sh
         . "$DEVKIT_RESOURCES/Scripts/lib/ci-changes-self-test.sh"
-        self_test
+        self_test "${@:2}"
         ;;
     "" | -*) usage ;;
     *)
