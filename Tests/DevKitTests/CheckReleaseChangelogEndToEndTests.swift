@@ -93,6 +93,21 @@ final class CheckReleaseChangelogEndToEndTests: XCTestCase {
             "the message says so: \(result.standardError)")
     }
 
+    func test_latestAndReleases_aChangelogThatCannotBeRead_isStatusTwoNeverNoHeading() throws {
+        let sut = try makeSUT(Self.changelog)
+        let file = sut.repository.appendingPathComponent("CHANGELOG.md")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+
+        for option in ["--latest", "--releases"] {
+            let result = try sut.run([option])
+
+            XCTAssertEqual(result.status, 2, "\(option): a check that was not made is no finding: \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("could not be read"), "\(option) says so: \(result.standardError)")
+            XCTAssertFalse(result.standardError.contains("has no release heading"), "\(option) does not blame the file")
+        }
+    }
+
     func test_latest_readsTheFileThatIsNamed() throws {
         let sut = try makeSUT(Self.changelog)
         try sut.write("Other.md", "## [3.0.0] - 2027-01-02\n")

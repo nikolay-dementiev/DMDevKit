@@ -167,15 +167,15 @@ swift run --package-path Tools devkit --json check-release 1.2.0
 <summary><code>devkit check-tag</code>: checks that a release tag sits on a commit main has been at, and was not moved</summary>
 
 ```sh
-swift run --package-path Tools devkit check-tag --on-main 1.3.0 --commit "$GITHUB_SHA"
-swift run --package-path Tools devkit --json check-tag --on-main 1.3.0 --commit "$GITHUB_SHA"
+swift run --package-path Tools devkit check-tag --on-main 1.1.0 --commit "$GITHUB_SHA"
+swift run --package-path Tools devkit --json check-tag --on-main 1.1.0 --commit "$GITHUB_SHA"
 ```
 
 ```json
-{"schema":2,"tool":{"name":"devkit","version":"1.3.0"},"command":"check-tag","arguments":["--on-main","1.3.0","--commit","750f2353d02dd43d1926e2efad27774d21e289d4"],"status":"ok","exit":0,"result":{"check": "on-main", "tag": "1.3.0", "commit": "750f2353d02dd43d1926e2efad27774d21e289d4", "main": "origin/main"},"text":"","error":null}
+{"schema":2,"tool":{"name":"devkit","version":"1.3.0"},"command":"check-tag","arguments":["--on-main","1.1.0","--commit","750f2353d02dd43d1926e2efad27774d21e289d4"],"status":"ok","exit":0,"result":{"check": "on-main", "tag": "1.1.0", "commit": "750f2353d02dd43d1926e2efad27774d21e289d4", "main": "origin/main"},"text":"","error":null}
 ```
 
-`--commit` has no default: the commit under test is the one the caller names. `--on-main` and `--unmoved` run one of the two checks. `--on-main` reads the first-parent line of main and never `devkit.conf`.
+`--commit` has no default: the commit under test is the one the caller names. `--on-main` asks whether main itself was at that commit, which it reads from the first-parent line of main, so a commit inside a merged branch is refused. `--unmoved` asks the remote whether the tag still names the commit under test; for an annotated tag the peeled line, the commit the tag object points to, is the one that counts. Without either option both checks run, the first one first. Neither reads `devkit.conf`.
 
 </details>
 
