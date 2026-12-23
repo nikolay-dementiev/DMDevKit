@@ -13,12 +13,12 @@ permissions:
   contents: read
 jobs:
   accepts:
-    uses: nikolay-dementiev/DMDevKit/.github/workflows/tag-on-main.yml@8c2cfa3bde788ef36c4c242092f6dbebca6d27fd
+    uses: nikolay-dementiev/DMDevKit/.github/workflows/tag-on-main.yml@7a5df366a88b010d1744dfccb45858131a5c4e19
     with:
       tag: 1.1.0
       commit: 750f2353d02dd43d1926e2efad27774d21e289d4
   refuses:
-    uses: nikolay-dementiev/DMDevKit/.github/workflows/tag-on-main.yml@8c2cfa3bde788ef36c4c242092f6dbebca6d27fd
+    uses: nikolay-dementiev/DMDevKit/.github/workflows/tag-on-main.yml@7a5df366a88b010d1744dfccb45858131a5c4e19
     with:
       tag: 1.1.0
       expect: refuse
