@@ -23,13 +23,13 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         XCTAssertFalse(result.standardError.contains("FAIL"), "no case failed")
     }
 
-    func test_selfTest_withAnArgument_isStatusTwoWithTheUsageOfTheCommand() throws {
+    func test_selfTest_withTwoArguments_isStatusTwoWithTheUsageOfTheCommand() throws {
         let sut = try makeSUT(conf: nil, release: nil)
 
-        let result = try sut.run(["--self-test", "1.1.0"])
+        let result = try sut.run(["--self-test", "1.1.0", "more"])
 
         XCTAssertEqual(result.status, 2, "a caller mistake")
-        XCTAssertTrue(result.standardError.contains("usage: devkit check-release --self-test"),
+        XCTAssertTrue(result.standardError.contains("usage: devkit check-release --self-test [<case name>]"),
             "the message names the command: \(result.standardError)")
     }
 
