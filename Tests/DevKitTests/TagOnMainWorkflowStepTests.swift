@@ -58,7 +58,9 @@ final class TagOnMainWorkflowStepTests: XCTestCase {
             let result = try fixture.capture("/bin/bash", [file.path], in: directory,
                 environment: fixture.shimmedEnvironment(adding: ["LC_ALL": "en_US.UTF-8"]))
 
-            XCTAssertEqual(result.status, 0, "\(name): lower case is accepted (3 means refused) and capitals are refused (4 means accepted): \(result.standardError)")
+            XCTAssertEqual(result.status, 0,
+                "\(name): lower case is accepted (3 means refused), capitals are refused (4 means accepted): "
+                    + result.standardError)
         }
     }
 
