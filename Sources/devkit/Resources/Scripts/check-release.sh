@@ -114,7 +114,7 @@ CHANGELOG="$ROOT/CHANGELOG.md"
 # git and python3 and no compiler; a stub takes its place only for a status that the real script
 # cannot be made to give.
 SELF_TEST_WORK=""
-SELF_TEST_CASE=""
+SELF_TEST_CASE="" SELF_TEST_FILTER=0
 self_test() {
     local total=0 failures=0 number=0 variable absent_note tool tool_path no_python broken_python
     local real_git no_merge_base old_git no_tag_list seen_names=""
@@ -442,7 +442,7 @@ SHIM
             exit 2
         fi
         seen_names="$seen_names$name"$'\n'
-        if [ -n "$SELF_TEST_CASE" ] && [ "$name" != "$SELF_TEST_CASE" ]; then
+        if [ "$SELF_TEST_FILTER" -eq 1 ] && [ "$name" != "$SELF_TEST_CASE" ]; then
             return 0
         fi
         number=$((number + 1))
@@ -631,7 +631,7 @@ SHIM
     run_case "silence about the pod is exit 2 even with no podspec" 2 "must set FROZEN_POD_VERSION" frozen=no nopodspec=yes
 
     if [ "$total" -eq 0 ]; then
-        if [ -n "$SELF_TEST_CASE" ]; then
+        if [ "$SELF_TEST_FILTER" -eq 1 ]; then
             echo "check-release: self-test: no case named '$SELF_TEST_CASE'" >&2
         else
             echo "check-release: self-test: no case ran" >&2
@@ -651,7 +651,10 @@ if [ "${1:-}" = "--self-test" ]; then
         echo "usage: devkit check-release --self-test [<case name>]" >&2
         exit 2
     fi
-    SELF_TEST_CASE="${2:-}"
+    if [ "$#" -eq 2 ]; then
+        SELF_TEST_CASE="$2"
+        SELF_TEST_FILTER=1
+    fi
     self_test
 fi
 
