@@ -608,6 +608,9 @@ jobs:
       light: ${{ steps.filter.outputs.light }}
       heavy: ${{ steps.filter.outputs.heavy }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: "Base branch: ${{ github.base_ref }}"
         run: "true"
       - name: Decide
@@ -637,6 +640,8 @@ YAML
             '/^      actions: read$/ d' good-proof.yml
         st_variant "a job changes that cannot read the repository is found" 1 '      contents: read' \
             '/^      contents: read$/ d' good-proof.yml
+        st_variant "a checkout of the job changes that is shallow is found" 1 '          fetch-depth: 0' \
+            '/^          fetch-depth: 0$/ d' good-proof.yml
         st_variant "a command with no token is found" 1 'GH_TOKEN: ${{ github.token }}' '/GH_TOKEN/ d' good-proof.yml
         st_variant "the option in a comment asks for nothing" 0 "$passes" \
             's|^name: CI$|name: CI\
