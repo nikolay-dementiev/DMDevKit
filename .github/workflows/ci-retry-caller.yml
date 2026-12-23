@@ -17,12 +17,12 @@ permissions:
 jobs:
   retry:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'
-    uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@a4ecba477dff98cb7a46352d2140306eb81fce21
+    uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@7a5df366a88b010d1744dfccb45858131a5c4e19
     with:
       dry-run: true
   trial:
     if: github.event_name == 'pull_request'
-    uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@a4ecba477dff98cb7a46352d2140306eb81fce21
+    uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@7a5df366a88b010d1744dfccb45858131a5c4e19
     with:
       dry-run: true
       run-id: "50807092669"

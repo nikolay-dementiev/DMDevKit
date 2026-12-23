@@ -38,6 +38,32 @@ final class TagOnMainWorkflowStepTests: XCTestCase {
         }
     }
 
+    /// The Swift 6.0 floor runs bash 3.2 under en_US.UTF-8, where a range of letters takes capital letters in (A-E lie between a
+    /// and f). The test of both workflows that hold `is_sha` runs the function as the runner does.
+    func test_isSha_inBothWorkflows_refusesCapitalLetters_underAnEnglishUtf8Locale() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixture = try EndToEndFixture()
+        let directory = fixture.directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        for name in ["tag-on-main.yml", "ci-retry.yml"] {
+            let text = try String(contentsOf: root.appendingPathComponent(".github/workflows/\(name)"), encoding: .utf8)
+            let line = try XCTUnwrap(text.components(separatedBy: "\n").first { $0.contains("is_sha() {") }, "\(name) has is_sha")
+            let capitals = String(repeating: "A", count: 40), lower = String(repeating: "a", count: 40)
+            let script = line.trimmingCharacters(in: .whitespaces)
+                + "\nis_sha \(lower) || exit 3\nis_sha \(capitals) && exit 4\nexit 0\n"
+            let file = directory.appendingPathComponent("\(name).sh")
+            try script.write(to: file, atomically: true, encoding: .utf8)
+
+            let result = try fixture.capture("/bin/bash", [file.path], in: directory,
+                environment: fixture.shimmedEnvironment(adding: ["LC_ALL": "en_US.UTF-8"]))
+
+            XCTAssertEqual(result.status, 0,
+                "\(name): lower case is accepted (3 means refused), capitals are refused (4 means accepted): "
+                    + result.standardError)
+        }
+    }
+
     func test_inputs_aMissingWorkflowCommit_stopsTheCallInsteadOfGuessing() throws {
         let sut = try makeSUT()
 
