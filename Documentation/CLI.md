@@ -346,8 +346,9 @@ devkit check-api --since <ref> print the lines the baseline lost, changed or gai
                                a git ref, such as a release tag, without a compiler
 devkit check-api --since <ref> --summary
                                the same as Markdown for a job summary; exit 0 for any delta
-devkit check-api --self-test   run the normalisation on the cases in the Fixtures/API/normalizer
-                               folder of DMDevKit, no compiler needed
+devkit check-api --self-test [<case name>]
+                               run the normalisation on the cases in the Fixtures/API/normalizer
+                               folder of DMDevKit, no compiler needed; with a case name, that case alone
 ```
 
 Any difference fails. A removed or changed line breaks the public contract: it needs a new major
@@ -461,7 +462,8 @@ devkit check-release <version>           check; exit 1 if not ready, 2 if it can
 devkit check-release --notes <version>   print the changelog section of that version
 devkit check-release --latest [<file>]   print the newest release heading of the changelog: version and date
 devkit check-release --releases [<file>] print every release heading of the changelog, newest first
-devkit check-release --self-test         run the decisions of this script in scratch repositories
+devkit check-release --self-test [<case name>]   run the decisions of this script in scratch repositories, or the one case
+                                         of that exact name
 ```
 
 A release starts from a tag that is the version itself, such as 1.1.0. The newest heading of
@@ -511,7 +513,8 @@ ambiguous as breaking; it cannot see which of them an added line is.
 
 --self-test builds a scratch repository for each decision and runs a copy of this script in it,
 with the real check-api --since, a python3 that is missing or fails, and a digester
-that finds a break or cannot run. It needs git and python3, and no compiler.
+that finds a break or cannot run. It needs git and python3, and no compiler. With a case name only that case runs, with the
+same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 
 Where Scripts/check-api-digester.sh exists, a release that keeps its major version is also
 compared with the previous one by swift-api-digester, which classifies what lines cannot, such as
@@ -767,7 +770,7 @@ devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per li
 devkit ci-changes --check-workflow [<file>]
 devkit ci-changes --check-retry-caller <file>
 devkit ci-changes --check-pins <file>
-devkit ci-changes --self-test
+devkit ci-changes --self-test [<case name>]
 ```
 
 It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB\_OUTPUT takes:
@@ -834,7 +837,8 @@ secrets, no permissions of a job, no flow mapping, no quoted key. A job with `dr
 `github.event_name == 'workflow_run' &&` and has no `||`, and no run-id. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
 
 --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
-case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
+case. It reads no devkit.conf of the repository, and runs wherever run.sh does. A case name runs that case
+alone with the same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 
 --classify reads the paths from standard input: set pipefail when a command pipes them in, because a list that
 was cut short looks like a whole one. The errexit of the shell sees a command of devkit.conf that fails, but not
@@ -874,7 +878,8 @@ each with a copy-paste example.
 
 ```text
 devkit check-cli-docs [--expect <name>...]
-devkit check-cli-docs --self-test          prove the findings in repositories that it makes
+devkit check-cli-docs --self-test [<case name>]   prove the findings in repositories that it makes, or the one case of that
+                                           exact name
 ```
 
 The section stands between the lines `<!-- cli:begin -->` and `<!-- cli:end -->`. Each command has
@@ -943,7 +948,8 @@ WRAPPERS (without --expect) or a wrong entry of it, a catalog command that fails
 prints no catalog, a file that cannot be read, no python3 that runs, or run outside devkit. --expect
 runs no catalog command and no line of the README.
 
---self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count.
+--self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count. A case name runs that case
+alone with the same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 Exit codes: 0 all passed; 1 a case failed; 2 the self-test could not run to its end.
 
 ### check-warnings

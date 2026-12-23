@@ -5,6 +5,15 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `check-release --self-test`, `ci-changes --self-test`, `check-cli-docs --self-test` and `check-api --self-test` take an
+  optional case name: `devkit check-release --self-test "<case name>"` runs that one case, with the line and the status it has
+  in the full run. A name that no case has, or that two cases have, is status 2 and is named; two cases with one name are refused
+  in every run, also a full one. Without a name the self-test is what it was.
+- The CI workflow of DMDevKit gives only pull requests a concurrency group by ref; every other run has a group of its own, so a run
+  on `main` is never cancelled by a newer one.
+
 ## [1.3.0] - 2026-12-23
 
 Commands and a reusable workflow for the plumbing that the release and CI workflows of the libraries repeat. Nothing that exists
