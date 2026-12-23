@@ -71,7 +71,7 @@ jobs:
             echo "The tag check stopped: $*" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           }
-          is_sha() { [ "${#1}" -eq 40 ] && case "$1" in *[!0-9a-f]*) return 1 ;; *) return 0 ;; esac; }
+          is_sha() { [ "${#1}" -eq 40 ] && case "$1" in *[!0123456789abcdef]*) return 1 ;; *) return 0 ;; esac; }
           is_release_tag() { case "$1" in "" | *[!0-9.]* | .* | *. | *..*) return 1 ;; esac; [ "$(tr -cd . <<< "$1")" = .. ]; }
           devkit_sha="${INPUT_DEVKIT_SHA:-$JOB_WORKFLOW_SHA}"
           is_sha "$devkit_sha" || fail "the commit of DMDevKit is not 40 hexadecimal characters (job.workflow_sha is '$JOB_WORKFLOW_SHA')"
