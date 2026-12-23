@@ -47,7 +47,7 @@ final class CheckReleaseSelfTestMutantsEndToEndTests: XCTestCase {
         try sut.rewrite(original.replacingOccurrences(of: "set -euo pipefail\n",
             with: "set -euo pipefail\n# a comment that changes nothing\n"))
 
-        let result = try sut.runSelfTest()
+        let result = try sut.runSelfTest(timeout: EndToEndFixture.fullSelfTestTimeout)
 
         XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(300))")
     }
@@ -66,14 +66,16 @@ final class CheckReleaseSelfTestMutantsEndToEndTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         }
 
-        func runSelfTest() throws -> Captured {
+        /// The whole self-test, or the one case that a mutant test asks for.
+        func runSelfTest(caseName: String? = nil, timeout: TimeInterval = 180) throws -> Captured {
             var environment = fixture.shimmedEnvironment()
             let root = EndToEndFixture.realPath(repository)
             environment["DEVKIT_REPO_ROOT"] = root
             environment["DEVKIT_RESOURCES"] = moved.path
             environment["DEVKIT_CONF"] = root + "/devkit.conf"
             environment["DEVKIT_WORK"] = root + "/.build/devkit"
-            return try fixture.capture("/bin/bash", [script.path, "--self-test"], in: repository, environment: environment)
+            return try fixture.capture("/bin/bash", [script.path, "--self-test"] + (caseName.map { [$0] } ?? []), in: repository,
+                environment: environment, timeout: timeout)
         }
     }
 
@@ -102,7 +104,7 @@ final class CheckReleaseSelfTestMutantsEndToEndTests: XCTestCase {
         }
         try sut.rewrite(original.replacingOccurrences(of: old, with: new))
 
-        let result = try sut.runSelfTest()
+        let result = try sut.runSelfTest(caseName: failingCase)
 
         XCTAssertEqual(result.status, 1, "\(behaviour): the self-test of the mutated copy fails", file: file, line: line)
         XCTAssertTrue(
