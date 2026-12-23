@@ -23,7 +23,7 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
     func test_selfTest_givenAnArgument_isRefused() throws {
         let sut = try makeSUT()
 
-        for arguments in [["--self-test", "more"], ["--expect", "lint", "--self-test"]] {
+        for arguments in [["--self-test", "a case", "more"], ["--expect", "lint", "--self-test"]] {
             let result = try sut.fixture.capture(sut.runScript.path, ["check-cli-docs"] + arguments, in: sut.repository,
                 environment: sut.fixture.shimmedEnvironment())
 
@@ -44,6 +44,44 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
 
         XCTAssertEqual(result.status, 2, "not a failed case: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("could not run to its end"), "the message: \(result.standardError)")
+    }
+
+    // MARK: - One case
+
+    func test_selfTest_withTheNameOfACase_runsThatCaseAlone() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.runSelfTest(caseName: Self.caseName)
+
+        XCTAssertEqual(result.status, 0, "the case holds: \(result.standardError.prefix(300))")
+        XCTAssertEqual(result.standardOutput.split(separator: "\n").map(String.init),
+            ["ok: \(Self.caseName)", "check-cli-docs: all 1 cases passed."], "only the named case ran")
+    }
+
+    func test_selfTest_withANameNoCaseHasOrOnlyTheStartOfOne_isStatusTwoAndSaysSo() throws {
+        let sut = try makeSUT()
+
+        for name in ["a case that does not exist", Self.caseName.uppercased(), "a wrapper with no entry"] {
+            let result = try sut.runSelfTest(caseName: name)
+
+            XCTAssertEqual(result.status, 2, "'\(name)' is no case: \(result.standardError.prefix(300))")
+            XCTAssertTrue(result.standardError.contains("check-cli-docs: no case named '\(name)'"),
+                "'\(name)' is named: \(result.standardError.prefix(300))")
+            XCTAssertFalse(result.standardOutput.contains("ok: "), "'\(name)': no case ran")
+        }
+    }
+
+    func test_selfTest_whenTwoCasesHaveOneName_isStatusTwoAndNamesTheDouble() throws {
+        let sut = try makeSUT()
+        try sut.rewrite("    cases.append((short_timeout(",
+            "    cases.append(cases[0][:1] + (\"\(Self.caseName)\",) + cases[0][2:])\n    cases.append((short_timeout(",
+            in: "check-cli-docs-self-test.py")
+
+        let result = try sut.runSelfTest(caseName: Self.caseName)
+
+        XCTAssertEqual(result.status, 2, "a double name never runs one of them: \(result.standardError.prefix(300))")
+        XCTAssertTrue(result.standardError.contains("check-cli-docs: two cases are named '\(Self.caseName)'"),
+            "the double is named: \(result.standardError.prefix(300))")
     }
 
     // MARK: - Mutants
@@ -144,6 +182,7 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
     // MARK: - Helpers
 
     private static let cases = 56
+    private static let caseName = "a wrapper with no entry is named"
 
     private struct SUT {
         let fixture: EndToEndFixture
@@ -153,13 +192,14 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
         let resources: URL
         var runScript: URL { resources.appendingPathComponent("run.sh") }
 
-        func runSelfTest() throws -> Captured {
-            try fixture.capture(runScript.path, ["check-cli-docs", "--self-test"], in: repository,
-                environment: fixture.shimmedEnvironment(), timeout: 300)
+        func runSelfTest(caseName: String? = nil) throws -> Captured {
+            try fixture.capture(runScript.path, ["check-cli-docs", "--self-test"] + (caseName.map { [$0] } ?? []),
+                in: repository, environment: fixture.shimmedEnvironment(), timeout: caseName == nil ? 300 : 180)
         }
 
-        func rewrite(_ old: String, _ new: String, file: StaticString = #filePath, line: UInt = #line) throws {
-            let script = resources.appendingPathComponent("Scripts/lib/check-cli-docs.py")
+        func rewrite(_ old: String, _ new: String, in name: String = "check-cli-docs.py", file: StaticString = #filePath,
+            line: UInt = #line) throws {
+            let script = resources.appendingPathComponent("Scripts/lib/\(name)")
             let original = try String(contentsOf: script, encoding: .utf8)
             XCTAssertEqual(original.components(separatedBy: old).count, 2, "'\(old)' is in the script once",
                 file: file, line: line)
