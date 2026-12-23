@@ -181,7 +181,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
         let sut = try makeSUT()
         try sut.rewrite(old, new, file: file, line: line)
 
-        let result = try sut.runSelfTest()
+        let result = try sut.runSelfTest(caseName: failingCase)
 
         XCTAssertEqual(result.status, 1, "the self-test fails: \(result.standardError.prefix(300))", file: file, line: line)
         XCTAssertTrue(result.standardError.contains("FAIL: \(failingCase)\n"),
