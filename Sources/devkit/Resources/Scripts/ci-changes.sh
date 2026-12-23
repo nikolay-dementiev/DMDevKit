@@ -532,6 +532,9 @@ skip_proved_faults() {
         [ "$after" = '        run: "true"' ] ||
             echo "the job 'changes' does not carry the line \"        run: \"true\"\" right after its step that names the base"
     fi
+    # A shallow clone shows no parents, so the proof would never hold.
+    has_line "$block" "          fetch-depth: 0" ||
+        echo "the job 'changes' does not carry the line \"          fetch-depth: 0\" which --skip-proved needs"
     # shellcheck disable=SC2016 # the text is the text of a workflow
     want='GH_TOKEN: ${{ github.token }}'
     grep -qF -- "$want" <<< "$block" ||

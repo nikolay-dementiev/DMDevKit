@@ -213,7 +213,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static let cases = 224
+    private static let cases = 225
     private static let caseName = "a push to main with a document skips the heavy group"
 
     private struct SUT {
