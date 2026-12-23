@@ -431,7 +431,7 @@ st_proof_failures() {
     st_proof_exec "a call for the jobs that fails is no proof" "0 $ST_PR_RUN $(st_unproved api-error 900)" contained
     st_case "a line of the jobs that is neither a job nor a step is no proof"
     st_gh_standard
-    st_good_with "" 'X|lint|completed|success' | st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    { st_good_with ""; echo 'X|lint|completed|success'; } | st_tsv "$ST_GH_DIR/jobs-900.tsv"
     st_proof_exec "a line of the jobs that is neither a job nor a step is no proof" \
         "0 $ST_PR_RUN $(st_unproved api-error 900)" contained
     st_case "a repository that is not owner/name is no proof"
