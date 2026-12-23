@@ -443,6 +443,66 @@ st_proof_failures() {
     GITHUB_REPOSITORY="" st_proof_exec "no repository is no proof" "0 $ST_PR_RUN $(st_unproved no-repository)" contained
 }
 
+# st_base_case <case> <kind> <jobs line>...: the jobs of the run, with the steps of the base that the lines give in
+# place of the one that the good run has. The run proves nothing then, and the kind says why.
+st_base_case() {
+    local name="$1" kind="$2"
+    shift 2
+    st_case "$name"
+    st_gh_standard
+    { st_good_with 'S|changes|Base branch: main'; [ "$#" -eq 0 ] || printf '%s\n' "$@"; } | st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_exec "$name" "0 $ST_PR_RUN $(st_unproved "$kind" 900)" contained
+}
+
+# The pull request run names its base in a step of the job changes. A pull request that was opened against another
+# branch and moved to main later ran against that branch, and a run does not begin again when the base changes.
+st_proof_base() {
+    st_base_case "a run with no step that names its base is no proof" base-step-missing
+    st_base_case "a run with two steps that name a base is no proof" base-step-twice \
+        'S|changes|Base branch: main' 'S|changes|Base branch: main'
+    st_base_case "a run whose base was another branch is no proof" base-not-main 'S|changes|Base branch: release'
+    st_base_case "a run whose base was a branch that begins with main is no proof" base-not-main \
+        'S|changes|Base branch: main-2'
+    st_base_case "a run whose base has a blank more is no proof" base-not-main 'S|changes|Base branch:  main'
+    st_base_case "a run whose base is empty is no proof" base-not-main 'S|changes|Base branch: '
+    st_base_case "the base named by a step of another job is no proof" base-step-missing 'S|lint|Base branch: main'
+    st_base_case "a step that only holds the words of the base is no proof" base-step-missing \
+        'S|changes|Check Base branch: main'
+    st_base_case "a step of a job that only begins like changes is no proof" base-step-missing \
+        'S|changes-extra|Base branch: main'
+    st_case "a run with no job at all is no proof"
+    st_gh_standard
+    : | st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_exec "a run with no job at all is no proof" "0 $ST_PR_RUN $(st_unproved base-step-missing 900)" contained
+}
+
+# The jobs of a group are the jobs of that name and the cells of a matrix of that name, and no job that only begins with it.
+st_proof_names() {
+    local light_only='"groups":{"light":"skip","heavy":"run"}'
+    st_case "a job that only begins like a job of the group does not count against it"
+    st_gh_standard
+    { st_good_with ""; printf '%s\n' 'J|test-extra|completed|failure' 'J|tests|completed|failure' 'J|lint-fix|completed|failure'; } |
+        st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_exec "a job that only begins like a job of the group does not count against it" \
+        "0 $ST_PR_SKIP $(st_proof_of 900 proved proved)" contained
+    st_case "a job that only begins like the one of the group does not stand for it"
+    st_gh_standard
+    st_good_with 'J|docs|completed|success' 'J|docs-extra|completed|success' | st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_exec "a job that only begins like the one of the group does not stand for it" \
+        "0 "'"groups":{"light":"run","heavy":"skip"}'" $(st_proof_of 900 unproved-job-not-found proved)" contained
+    st_case "a cell of a matrix that failed is no proof, whichever cell it is"
+    st_gh_standard
+    st_good_with 'J|test (iOS 18.6)|completed|success' 'J|test (iOS 18.6)|completed|failure' |
+        st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_exec "a cell of a matrix that failed is no proof, whichever cell it is" \
+        "0 $light_only $(st_proof_of 900 proved unproved-job-not-successful)" contained
+    st_case "two jobs of one name, one of which failed, are no proof"
+    st_gh_standard
+    { st_good_with ""; echo 'J|lint|completed|failure'; } | st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_exec "two jobs of one name, one of which failed, are no proof" \
+        "0 "'"groups":{"light":"run","heavy":"skip"}'" $(st_proof_of 900 unproved-job-not-successful proved)" contained
+}
+
 # st_proof_cases: the cases of the proof, with the `gh` of the self-test in front of the real one.
 st_proof_cases() {
     local before_path="$PATH"
@@ -454,6 +514,8 @@ st_proof_cases() {
     st_proof_api
     st_proof_runs
     st_proof_failures
+    st_proof_base
+    st_proof_names
     PATH="$before_path"
     unset GITHUB_REPOSITORY
 }
