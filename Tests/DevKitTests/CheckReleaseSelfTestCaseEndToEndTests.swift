@@ -46,6 +46,8 @@ final class CheckReleaseSelfTestCaseEndToEndTests: XCTestCase {
         let result = try sut.runSelfTest([Self.caseName.uppercased()])
 
         XCTAssertEqual(result.status, 2, "the name is exact: \(result.standardError.prefix(300))")
+        XCTAssertTrue(result.standardError.contains("check-release: self-test: no case named"),
+            "the message says no case has the name: \(result.standardError.prefix(300))")
     }
 
     func test_selfTest_withTheStartOfAName_isStatusTwo() throws {
@@ -54,6 +56,8 @@ final class CheckReleaseSelfTestCaseEndToEndTests: XCTestCase {
         let result = try sut.runSelfTest(["an additive release"])
 
         XCTAssertEqual(result.status, 2, "a prefix of a name is no name: \(result.standardError.prefix(300))")
+        XCTAssertTrue(result.standardError.contains("check-release: self-test: no case named 'an additive release'"),
+            "the message names it: \(result.standardError.prefix(300))")
         XCTAssertFalse(result.standardOutput.contains("self-test ok"), "no case ran")
     }
 
