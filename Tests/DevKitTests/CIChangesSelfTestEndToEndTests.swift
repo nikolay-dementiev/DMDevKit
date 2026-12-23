@@ -199,6 +199,10 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
             "for want in \"      contents: read\" \"      actions: read\" \"$base\"; do",
             "for want in \"      contents: read\" \"$base\"; do",
             failingCase: "a job changes that cannot read the runs is found")
+        try assertSelfTestFails(
+            "has_line \"$block\" \"          fetch-depth: 0\" ||",
+            "has_line \"$block\" \"          fetch-depth: 0\" || true ||",
+            failingCase: "a checkout of the job changes that is shallow is found")
     }
 
     /// The control: a copy that differs from the script only by a comment passes, so a mutant fails because of its mutation.

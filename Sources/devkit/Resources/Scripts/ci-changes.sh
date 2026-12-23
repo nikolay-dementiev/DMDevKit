@@ -59,8 +59,9 @@
 # back to an older commit, and the first merge after a repository adopts the option proves nothing (its run has no such
 # step). With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
 # code is `proved`, `not-needed` (the paths skipped it), `not-applicable` (not a push to main) or `unproved-<kind>`. The log
-# and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. Without the
-# option nothing changes.
+# and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. A job that a push
+# to main skips also skips its steps that run only on main (saving the tools cache, for example): a repository that adopts the
+# option lists such steps and decides what happens to them. Without the option nothing changes.
 #
 # --check-workflow proves that a workflow (default: .github/workflows/ci.yml of the repository) asks
 # the answer in every job. CI_LIGHT_JOBS and CI_HEAVY_JOBS of devkit.conf name the jobs of the two
@@ -76,8 +77,8 @@
 # It also proves that the workflow has one key `concurrency:`, at the top, whose group holds
 # `github.event_name == 'pull_request' && github.ref || github.run_id` (a run that is no pull request has a group of its own,
 # because GitHub keeps one pending run for each group and drops the others) and whose `cancel-in-progress` is the test of a
-# pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token and the step
-# that names the base, as above.
+# pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token, the step
+# that names the base, as above, and a checkout with `fetch-depth: 0` (a shallow clone proves nothing, and nothing would show it).
 #
 # --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
 # of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
