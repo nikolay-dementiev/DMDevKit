@@ -272,6 +272,58 @@ A signal ends it with 128 + n (129, 130, 143), after the cleanup.
 With --terminate the example is ended before the result is written; the result says "terminated": true only when simctl
 terminate ended 0. A terminate that failed is a warning on standard error and the status stays 0.
 
+### ci-retry
+
+Decides whether a CI run that failed should be started again, because GitHub gave some of its jobs no machine.
+
+```text
+devkit ci-retry --event <event> --workflow-name <name> --payload-attempt <n> --max-reruns <n>
+                --run <run.json> --jobs <jobs.json> --annotations <folder> [--newer <runs.json>] [--summary <file>]
+devkit ci-retry --self-test
+```
+
+It reads files and writes nothing to GitHub; a workflow fetches the answers of the REST API with `gh api` and acts on the
+decision. The files are the run (fetched after the event, so that its attempt is the live one), the jobs of the attempt that
+the event names (all pages, with total\_count), one file \<job id\>.json in the folder for each job that was cancelled before
+its first step (the annotations of its check run), and, for pull\_request and push, the newest runs of the same workflow.
+
+Standard output is two lines, in the form that $GITHUB\_OUTPUT takes: decision=retry\|hands-off and reason=\<slug\>.
+--summary writes the table of the jobs and the reason as Markdown, for the job summary of the workflow. Under devkit --json the
+result is {"decision", "reason", "attempt", "jobs": \[{"name", "conclusion", "steps", "verdict"}\]}.
+
+A run is retried only when every rule holds, in this order (the reason of the first one that does not is the answer):
+
+```text
+workflow-not-ci        the run is not of the workflow named by --workflow-name
+event-not-listed       the event is not pull_request, push, schedule or workflow_dispatch
+not-failure            the conclusion of the run is not failure (cancelled, success, anything else)
+attempt-changed        the attempt of the run is not the one of the event: a newer attempt exists
+attempt-limit          the attempt is more than --max-reruns: the run has been started again that many times
+real-failure           a job that is not green ran steps, or ended in another way than cancelled
+unknown-cancel         a job was cancelled before its first step without the known annotation of a lost machine
+no-lost-job            no job is red: nothing to start again
+newer-run              (pull_request and push) a run of the same workflow, branch and event with a larger run number exists
+```
+
+Otherwise the decision is retry with the reason lost-machine. The annotation that proves a lost machine is the one of level
+failure with the text "The job was not acquired by Runner of type hosted even after multiple attempts".
+
+An answer that is incomplete or cannot be read (a missing or empty file, text that is not JSON, fewer jobs than total\_count,
+jobs of another attempt than the event names, no annotations for a cancelled job, no list of newer runs where it is needed)
+is an error and never a retry.
+
+Needs python3.
+
+Example:
+
+```text
+devkit ci-retry --event pull_request --workflow-name CI --payload-attempt 1 --max-reruns 3 \
+    --run run.json --jobs jobs.json --annotations annotations --newer newer.json --summary summary.md
+```
+
+Exit codes: 0 a decision was made (retry and hands-off both), 2 wrong usage, not run through devkit, or an answer that is
+incomplete or cannot be read.
+
 ### check-api
 
 Compares the public interface of the library with the committed baseline.
@@ -665,6 +717,7 @@ runners of the jobs that build and test the code.
 devkit ci-changes [--json] <event> <base> <ref>
 devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 devkit ci-changes --check-workflow [<file>]
+devkit ci-changes --check-retry-caller <file>
 devkit ci-changes --self-test
 ```
 
@@ -722,6 +775,14 @@ a job, so a comment, the condition of a step or another shape of the same YAML d
 under `jobs:` at two spaces that is not a plain key, or at column 0 that is not a plain top-level key,
 is a fault, because the check could not see the jobs behind it. The line `outputs:` alone may end in
 blanks or a comment, and `...`, which ends the document, ends the jobs.
+
+--check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
+of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
+keys name, on, permissions and jobs in block form; the triggers are workflow\_run (of the type completed) and pull\_request with
+a paths filter; the permissions are exactly `actions: write` and `checks: read`; a job has only name, if, uses and with, and
+only calls ci-retry.yml pinned to 40 hexadecimal characters, with only the inputs of that workflow; no steps, no run, no
+secrets, no permissions of a job, no flow mapping, no quoted key. A job with `dry-run: false` has an `if:` that starts with
+`github.event_name == 'workflow_run' &&` and has no `||`, and no run-id. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
 
 --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
 case. It reads no devkit.conf of the repository, and runs wherever run.sh does.

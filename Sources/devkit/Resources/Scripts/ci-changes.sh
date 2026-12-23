@@ -6,6 +6,7 @@
 #   devkit ci-changes [--json] <event> <base> <ref>
 #   devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 #   devkit ci-changes --check-workflow [<file>]
+#   devkit ci-changes --check-retry-caller <file>
 #   devkit ci-changes --self-test
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
@@ -55,6 +56,14 @@
 # is a fault, because the check could not see the jobs behind it. The line `outputs:` alone may end in
 # blanks or a comment, and `...`, which ends the document, ends the jobs.
 #
+# --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
+# of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
+# keys name, on, permissions and jobs in block form; the triggers are workflow_run (of the type completed) and pull_request with
+# a paths filter; the permissions are exactly `actions: write` and `checks: read`; a job has only name, if, uses and with, and
+# only calls ci-retry.yml pinned to 40 hexadecimal characters, with only the inputs of that workflow; no steps, no run, no
+# secrets, no permissions of a job, no flow mapping, no quoted key. A job with `dry-run: false` has an `if:` that starts with
+# `github.event_name == 'workflow_run' &&` and has no `||`, and no run-id. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
+#
 # --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
 # case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
 #
@@ -102,7 +111,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 
 usage() {
     echo "usage: devkit ci-changes [--json] <event> <base> <ref> | [--json] --classify <event> <ref> < <changed" \
-        "paths> | --check-workflow [<file>] | --self-test" >&2
+        "paths> | --check-workflow [<file>] | --check-retry-caller <file> | --self-test" >&2
     exit 2
 }
 
@@ -447,6 +456,25 @@ check_workflow() {
     exit 1
 }
 
+# check_retry_caller <file>
+check_retry_caller() {
+    local caller="$1" faults="" fault=""
+    if [ ! -f "$caller" ] || [ ! -r "$caller" ]; then
+        echo "ci-changes: $caller is not a file that can be read" >&2
+        exit 2
+    fi
+    if ! faults="$(awk -f "$DEVKIT_RESOURCES/Scripts/lib/ci-retry-caller.awk" < "$caller")"; then
+        echo "ci-changes: $caller could not be checked" >&2
+        exit 2
+    fi
+    if [ -z "$faults" ]; then
+        echo "ci-changes: $caller calls ci-retry.yml and holds nothing else: the two rights it needs and calls that are pinned."
+        return
+    fi
+    while IFS= read -r fault; do echo "ci-changes: $caller: $fault" >&2; done <<< "$faults"
+    exit 1
+}
+
 JSON=0
 if [ "${1:-}" = --json ]; then
     JSON=1
@@ -468,6 +496,10 @@ case "${1:-}" in
         [ "$#" -le 2 ] || usage
         load_settings
         check_workflow "${2:-$DEVKIT_REPO_ROOT/.github/workflows/ci.yml}"
+        ;;
+    --check-retry-caller)
+        [ "$#" -eq 2 ] || usage
+        check_retry_caller "$2"
         ;;
     --classify)
         [ "$#" -eq 3 ] || usage

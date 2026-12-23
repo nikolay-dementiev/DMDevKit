@@ -1,0 +1,223 @@
+name: CI retry
+
+# A reusable workflow: it starts the failed jobs of a CI run again when GitHub gave some of them no macOS machine.
+# The decision is made by `devkit ci-retry` of the same DMDevKit commit from the answers of the REST API; this file
+# only fetches them and, when the decision is retry and dry-run is off, calls the one endpoint that starts a rerun.
+#
+# A caller, in the repository of the CI it watches (the commit of `uses:` is the one this file and the command come from):
+#
+#   name: CI retry
+#   on:
+#     workflow_run:
+#       workflows: [CI]
+#       types: [completed]
+#   permissions:
+#     actions: write
+#     checks: read
+#   jobs:
+#     retry:
+#       if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'
+#       uses: nikolay-dementiev/DMDevKit/.github/workflows/ci-retry.yml@<40 hex characters>
+#       with:
+#         dry-run: true
+#
+# `devkit ci-changes --check-retry-caller <file>` proves the caller. The rights are exactly those two: the caller
+# cannot give a called workflow more than it has, and this file asks for no more.
+#
+# Inputs:
+#   dry-run        true (default): decide and write the table to the job summary, call nothing that changes GitHub.
+#   workflow-name  the name of the workflow to watch (default CI); a run of another name is left alone.
+#   max-reruns     how many automatic reruns a run may get (default 3).
+#   run-id         a run to look at by hand, for a trial in a pull request: the attempt and the event come from that run. Only with
+#                  dry-run: true; a live call takes none and the workflow stops.
+#   devkit-sha     the commit of DMDevKit to run, when `job.workflow_sha` is not the commit of this file. Default: that value.
+#
+# No text of an event or an input is put into a shell command: every value goes through `env:` and is checked first.
+
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        type: boolean
+        default: true
+      workflow-name:
+        type: string
+        default: CI
+      max-reruns:
+        type: number
+        default: 3
+      run-id:
+        type: string
+        default: ""
+      devkit-sha:
+        type: string
+        default: ""
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: CI retry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DRY_RUN: ${{ inputs.dry-run }}
+      WORKFLOW_NAME: ${{ inputs.workflow-name }}
+      MAX_RERUNS: ${{ inputs.max-reruns }}
+      INPUT_RUN_ID: ${{ inputs.run-id }}
+      PAYLOAD_RUN_ID: ${{ github.event.workflow_run.id }}
+      PAYLOAD_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      PAYLOAD_EVENT: ${{ github.event.workflow_run.event }}
+    steps:
+      # The first run of this workflow in a repository shows which commit `job.workflow_sha` names; if it is not the commit of
+      # this file, the caller passes devkit-sha. The values are printed so that a reader sees it without the API.
+      - name: Check the inputs and name the commit of DMDevKit
+        id: inputs
+        env:
+          INPUT_DEVKIT_SHA: ${{ inputs.devkit-sha }}
+          # fromJSON(toJSON()) because actionlint does not know job.workflow_sha yet; a missing value is empty and fails the check
+          # below, never a guess.
+          JOB_WORKFLOW_SHA: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          JOB_CONTEXT: ${{ toJSON(job) }}
+          CALLER_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          CALLER_WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "ci-retry: $*" >&2
+            echo "The CI retry stopped: $*" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          is_number() { case "$1" in "" | *[!0-9]*) return 1 ;; *) return 0 ;; esac; }
+          is_sha() { [ "${#1}" -eq 40 ] && case "$1" in *[!0-9a-f]*) return 1 ;; *) return 0 ;; esac; }
+          devkit_sha="${INPUT_DEVKIT_SHA:-$JOB_WORKFLOW_SHA}"
+          is_sha "$devkit_sha" || fail "the commit of DMDevKit is not 40 hexadecimal characters (job.workflow_sha is '$JOB_WORKFLOW_SHA')"
+          run_id="${INPUT_RUN_ID:-$PAYLOAD_RUN_ID}"
+          is_number "$run_id" || fail "there is no run to look at: the event has no workflow_run and run-id is empty or not a number"
+          is_number "$MAX_RERUNS" || fail "max-reruns is not a number"
+          case "$DRY_RUN" in true | false) ;; *) fail "dry-run is neither true nor false" ;; esac
+          if [ "$DRY_RUN" = false ] && [ -n "$INPUT_RUN_ID" ]; then
+            fail "a live call takes no run-id: a rerun of a run that was named by hand is not started by a workflow"
+          fi
+          [ -z "$PAYLOAD_ATTEMPT" ] || is_number "$PAYLOAD_ATTEMPT" || fail "the attempt of the event is not a number"
+          {
+            echo "### CI retry"
+            echo
+            echo "| value | |"
+            echo "|---|---|"
+            echo "| job.workflow_sha | \`$JOB_WORKFLOW_SHA\` |"
+            echo "| github.workflow_sha (the caller) | \`$CALLER_WORKFLOW_SHA\` |"
+            echo "| github.workflow_ref (the caller) | \`$CALLER_WORKFLOW_REF\` |"
+            echo "| DMDevKit commit used | \`$devkit_sha\` |"
+            echo "| run | $run_id |"
+            echo "| dry-run | $DRY_RUN |"
+            echo
+            echo "The job context, as the runner gave it:"
+            echo
+            echo '```json'
+            echo "$JOB_CONTEXT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "devkit-sha=$devkit_sha"
+            echo "run-id=$run_id"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nikolay-dementiev/DMDevKit
+          ref: ${{ steps.inputs.outputs.devkit-sha }}
+          path: devkit
+          persist-credentials: false
+
+      # Fail closed: the command that decides must be the one of the commit that was named, and it must pass its own proofs.
+      - name: Check the command
+        env:
+          DEVKIT_SHA: ${{ steps.inputs.outputs.devkit-sha }}
+          DEVKIT_REPO_ROOT: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          [ "$(git -C devkit rev-parse HEAD)" = "$DEVKIT_SHA" ]
+          python3 devkit/Sources/devkit/Resources/Scripts/ci-retry.py --self-test
+
+      - name: Fetch the answers of the API
+        env:
+          RUN_ID: ${{ steps.inputs.outputs.run-id }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}" > run.json
+          # With a run-id given the event of the workflow is not about that run: the attempt and the event come from the run.
+          payload_attempt="$PAYLOAD_ATTEMPT"
+          payload_event="$PAYLOAD_EVENT"
+          if [ -n "$INPUT_RUN_ID" ]; then
+            payload_attempt=""
+            payload_event=""
+          fi
+          attempt="${payload_attempt:-$(jq -r '.run_attempt' run.json)}"
+          event="${payload_event:-$(jq -r '.event' run.json)}"
+          # The jobs of the attempt that the event names: the list without an attempt is the latest one only.
+          gh api --paginate "repos/${GH_REPO}/actions/runs/${RUN_ID}/attempts/${attempt}/jobs?per_page=100" |
+            jq -s '{total_count: .[0].total_count, jobs: (map(.jobs) | add)}' > jobs.json
+          mkdir annotations
+          for job_id in $(jq -r '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id' jobs.json); do
+            gh api "repos/${GH_REPO}/check-runs/${job_id}/annotations?per_page=100" > "annotations/${job_id}.json"
+          done
+          case "$event" in
+            pull_request | push)
+              # Text of the branch is data: it goes in as a field, never into the path of the call.
+              branch="$(jq -r '.head_branch' run.json)"
+              workflow_id="$(jq -r '.workflow_id' run.json)"
+              gh api -X GET "repos/${GH_REPO}/actions/workflows/${workflow_id}/runs" \
+                -f branch="$branch" -f event="$event" -F per_page=100 > newer.json
+              ;;
+          esac
+          {
+            echo "ATTEMPT=$attempt"
+            echo "EVENT=$event"
+          } >> "$GITHUB_ENV"
+
+      - name: Decide
+        id: decide
+        env:
+          DEVKIT_REPO_ROOT: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          newer=()
+          if [ -f newer.json ]; then newer=(--newer newer.json); fi
+          # An answer that cannot be read ends the command with status 2: the summary says why, and the run is red.
+          if ! python3 devkit/Sources/devkit/Resources/Scripts/ci-retry.py --event "$EVENT" --workflow-name "$WORKFLOW_NAME" \
+            --payload-attempt "$ATTEMPT" --max-reruns "$MAX_RERUNS" --run run.json --jobs jobs.json --annotations annotations \
+            ${newer[@]+"${newer[@]}"} --summary summary.md > decision.txt 2> decision.err; then
+            cat decision.err >&2
+            echo "The decision could not be made: $(cat decision.err)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cat decision.txt >> "$GITHUB_OUTPUT"
+          cat decision.txt
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start the failed jobs again
+        if: steps.decide.outputs.decision == 'retry'
+        env:
+          RUN_ID: ${{ steps.inputs.outputs.run-id }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" = true ]; then
+            echo "Dry run: nothing was started." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A refusal (for example 403 for a token that may not write) must stay visible: the run of this workflow is red.
+          if ! output="$(gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs" 2>&1)"; then
+            echo "The rerun was refused: $output" >> "$GITHUB_STEP_SUMMARY"
+            echo "ci-retry: the rerun was refused: $output" >&2
+            exit 1
+          fi
+          next=$((ATTEMPT + 1))
+          {
+            echo "The failed jobs of run ${RUN_ID} were started again as attempt ${next}."
+            echo "If attempt ${next} loses jobs again, no further automatic rerun is certain: run the failed jobs again by hand."
+          } >> "$GITHUB_STEP_SUMMARY"
