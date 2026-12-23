@@ -414,12 +414,46 @@ st_append() {
     st_check "$name" "$status" "$text"
 }
 
+# st_variant <case> <status> <text> <sed script> [<workflow>]: a copy of the good workflow (or of another one that is
+# in the folder) with the change that the script makes is checked, and the check ends with the status and says the text.
+st_variant() {
+    st_case "$1"
+    sed -e "$4" "$ST_DIR/jobs/${5:-good.yml}" > "$ST_DIR/jobs/faulty.yml"
+    st_check "$1" "$2" "$3"
+}
+
+# A run that is no pull request has a concurrency group of its own: GitHub keeps one pending run for each group and
+# drops the others, so a group that main shares would lose a pending run of main even when nothing is cancelled.
+# The group may begin with the name of the workflow.
+st_concurrency() {
+    local fault="the concurrency group of the workflow is not one that gives a run that is no pull request a group of its own"
+    local group="  group: ci-\${{ github.event_name == 'pull_request' \&\& github.ref || github.run_id }}"
+    # shellcheck disable=SC2016 # the scripts of sed hold the text of a workflow
+    {
+        st_variant "a group that begins with the name of the workflow passes" 0 "$1" \
+            's#^  group: ci-#  group: ci-${{ github.workflow }}-#'
+        st_variant "a group of the ref alone is found" 1 "$fault" 's#^  group: .*#  group: ci-${{ github.ref }}#'
+        st_variant "a group of the workflow and the ref is found" 1 "$fault" \
+            's#^  group: .*#  group: ci-${{ github.workflow }}-${{ github.ref }}#'
+        st_variant "a workflow with no concurrency is found" 1 "$fault" '/^concurrency:$/,/^  cancel-in-progress/ d'
+        st_variant "a second concurrency key, in a job, is found" 1 "has 2 concurrency keys" \
+            's#^  lint:$#  lint:\
+    concurrency: other#'
+        st_variant "the accepted group in a comment is no group" 1 "$fault" \
+            "s#^  group: .*#  \# $group\\
+  group: other#"
+    }
+}
+
 st_workflow() {
     # The lines of the jobs of one group, from lint to the next job.
     local lint='/^  lint:$/,/^  test:$/' passes="is in one group"
     cat > "$ST_DIR/jobs/good.yml" << 'YAML'
 name: CI
 on: [push, pull_request]
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
     runs-on: ubuntu-24.04
@@ -469,6 +503,8 @@ YAML
     st_case "outputs with a comment hold"
     st_check "outputs with a comment hold" 0 "$passes"
     st_append "the end of the document is no fault" 0 "$passes" "..."
+    st_concurrency "$passes"
+    st_proof_workflow
     cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/a=b.yml"
     st_case "a file name with an equals sign is read as a file"
     st_run jobs --check-workflow a=b.yml

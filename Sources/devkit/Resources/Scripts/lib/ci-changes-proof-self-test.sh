@@ -588,6 +588,64 @@ st_proof_report() {
     st_verdict "a pull request with the option writes no page and no line about the proof" no "$both"
 }
 
+# The workflow of a repository that uses --skip-proved: the job changes may read what the runs did, names the base of
+# its run in a step, which the proof reads back, and gives the command the token.
+st_proof_workflow() {
+    local needs="which --skip-proved needs" passes="is in one group"
+    cat > "$ST_DIR/jobs/good-proof.yml" << 'YAML'
+name: CI
+on: [push, pull_request]
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      light: ${{ steps.filter.outputs.light }}
+      heavy: ${{ steps.filter.outputs.heavy }}
+    steps:
+      - name: "Base branch: ${{ github.base_ref }}"
+        run: "true"
+      - name: Decide
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: run.sh ci-changes --skip-proved ci.yml "$EVENT" "$BASE" "$REF"
+  lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.light != 'skip' }}
+    runs-on: ubuntu-24.04
+  test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'skip' }}
+    runs-on: ubuntu-24.04
+YAML
+    # shellcheck disable=SC2016 # the scripts of sed hold the text of a workflow
+    {
+        st_variant "a workflow that holds what --skip-proved needs passes" 0 "$passes" 's#^$#&#' good-proof.yml
+        st_variant "a workflow with no step that names the base is found" 1 "$needs" \
+            '/^      - name: "Base branch/,/^        run: "true"$/ d' good-proof.yml
+        st_variant "a step that names another base is found" 1 'Base branch: ${{ github.base_ref }}' \
+            's#github.base_ref#github.ref_name#' good-proof.yml
+        st_variant "a step that names the base and does nothing else is found when it runs something" 1 \
+            "right after its step that names the base" 's#^        run: "true"$#        run: "false"#' good-proof.yml
+        st_variant "a job changes that cannot read the runs is found" 1 '      actions: read' \
+            '/^      actions: read$/ d' good-proof.yml
+        st_variant "a job changes that cannot read the repository is found" 1 '      contents: read' \
+            '/^      contents: read$/ d' good-proof.yml
+        st_variant "a command with no token is found" 1 'GH_TOKEN: ${{ github.token }}' '/GH_TOKEN/ d' good-proof.yml
+        st_variant "the option in a comment asks for nothing" 0 "$passes" \
+            's|^name: CI$|name: CI\
+# run.sh ci-changes --skip-proved ci.yml|'
+        st_variant "the option in a workflow that has none of it is found" 1 "$needs" \
+            's#run: echo decide#run: run.sh ci-changes --skip-proved ci.yml x#' good.yml
+    }
+}
+
 # st_proof_cases: the cases of the proof, with the `gh` of the self-test in front of the real one.
 st_proof_cases() {
     local before_path="$PATH"
