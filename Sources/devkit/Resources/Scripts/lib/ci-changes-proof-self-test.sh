@@ -357,6 +357,92 @@ st_proof_api() {
     done
 }
 
+# st_runs_case <case> <expected> [<run>...]: the case, with the runs that its lines name, a bar between the fields.
+st_runs_case() {
+    local name="$1" expected="$2"
+    shift 2
+    st_case "$name"
+    st_gh_standard
+    printf '%s\n' "$@" | st_tsv "$ST_GH_DIR/runs.tsv"
+    st_proof_exec "$name" "$expected" contained
+}
+
+# st_two_runs <case> <expected> <newest-first|newest-last> <900|901>: two runs of the head, the newer one is 901, and the
+# jobs of the run that the last word names have a test job that was cancelled.
+st_two_runs() {
+    local name="$1" expected="$2" order="$3" red="$4" run=900
+    local old='900|pull_request|completed|2026-12-20T10:00:00Z|55|55|.github/workflows/ci.yml'
+    local new='901|pull_request|completed|2026-12-21T10:00:00Z|55|55|.github/workflows/ci.yml'
+    st_case "$name"
+    st_gh_standard
+    if [ "$order" = newest-first ]; then
+        printf '%s\n' "$new" "$old" | st_tsv "$ST_GH_DIR/runs.tsv"
+    else
+        printf '%s\n' "$old" "$new" | st_tsv "$ST_GH_DIR/runs.tsv"
+    fi
+    for run in 900 901; do
+        st_good_with "" | st_tsv "$ST_GH_DIR/jobs-$run.tsv"
+    done
+    st_good_with 'J|test (iOS 26.5)|completed|success' 'J|test (iOS 26.5)|completed|cancelled' |
+        st_tsv "$ST_GH_DIR/jobs-$red.tsv"
+    st_proof_exec "$name" "$expected" contained
+}
+
+st_proof_runs() {
+    local old='900|pull_request|completed|2026-12-20T10:00:00Z|55|55|.github/workflows/ci.yml' light_only=""
+    light_only='"groups":{"light":"skip","heavy":"run"}'
+    st_runs_case "a run of a fork is no proof" "0 $ST_PR_RUN $(st_unproved no-run)" \
+        '900|pull_request|completed|2026-12-20T10:00:00Z|77|55|.github/workflows/ci.yml'
+    st_runs_case "a run whose head repository is gone is no proof" "0 $ST_PR_RUN $(st_unproved no-run)" \
+        '900|pull_request|completed|2026-12-20T10:00:00Z|null|55|.github/workflows/ci.yml'
+    st_runs_case "a run of another event is no proof" "0 $ST_PR_RUN $(st_unproved no-run)" \
+        '900|workflow_dispatch|completed|2026-12-20T10:00:00Z|55|55|.github/workflows/ci.yml'
+    st_runs_case "a run of another workflow is no proof" "0 $ST_PR_RUN $(st_unproved no-run)" \
+        '900|pull_request|completed|2026-12-20T10:00:00Z|55|55|.github/workflows/other.yml'
+    st_runs_case "no run of the head is no proof" "0 $ST_PR_RUN $(st_unproved no-run)"
+    st_two_runs "the newest run counts when it is listed last" \
+        "0 $light_only $(st_proof_of 901 proved unproved-job-not-successful)" newest-last 901
+    st_two_runs "the newest run counts when it is listed first" \
+        "0 $light_only $(st_proof_of 901 proved unproved-job-not-successful)" newest-first 901
+    st_two_runs "an older run that failed does not count when the newer one passed and is listed last" \
+        "0 $ST_PR_SKIP $(st_proof_of 901 proved proved)" newest-last 900
+    st_two_runs "an older run that failed does not count when the newer one passed and is listed first" \
+        "0 $ST_PR_SKIP $(st_proof_of 901 proved proved)" newest-first 900
+    st_runs_case "of two runs that began at the same second the higher number counts" \
+        "0 $ST_PR_SKIP $(st_proof_of 900 proved proved)" "$old" \
+        '899|pull_request|completed|2026-12-20T10:00:00Z|55|55|.github/workflows/ci.yml'
+    st_runs_case "a newest run that is not finished is no proof, whatever an older run did" \
+        "0 $ST_PR_RUN $(st_unproved run-not-finished 901)" "$old" \
+        '901|pull_request|in_progress|2026-12-21T10:00:00Z|55|55|.github/workflows/ci.yml'
+    st_runs_case "a row of the runs with too few fields is no proof" "0 $ST_PR_RUN $(st_unproved api-error)" \
+        '900|pull_request|completed'
+    st_runs_case "a run that has no number is no proof" "0 $ST_PR_RUN $(st_unproved api-error)" \
+        'abc|pull_request|completed|2026-12-20T10:00:00Z|55|55|.github/workflows/ci.yml'
+}
+
+st_proof_failures() {
+    st_case "a call for the runs that fails is no proof"
+    st_gh_standard
+    [ "$ST_SKIP" -ne 0 ] || : > "$ST_GH_DIR/fail-runs"
+    st_proof_exec "a call for the runs that fails is no proof" "0 $ST_PR_RUN $(st_unproved api-error)" contained
+    st_case "a call for the jobs that fails is no proof"
+    st_gh_standard
+    [ "$ST_SKIP" -ne 0 ] || : > "$ST_GH_DIR/fail-jobs"
+    st_proof_exec "a call for the jobs that fails is no proof" "0 $ST_PR_RUN $(st_unproved api-error 900)" contained
+    st_case "a line of the jobs that is neither a job nor a step is no proof"
+    st_gh_standard
+    st_good_with "" 'X|lint|completed|success' | st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_exec "a line of the jobs that is neither a job nor a step is no proof" \
+        "0 $ST_PR_RUN $(st_unproved api-error 900)" contained
+    st_case "a repository that is not owner/name is no proof"
+    st_gh_standard
+    GITHUB_REPOSITORY="owner/../x" st_proof_exec "a repository that is not owner/name is no proof" \
+        "0 $ST_PR_RUN $(st_unproved no-repository)" contained
+    st_case "no repository is no proof"
+    st_gh_standard
+    GITHUB_REPOSITORY="" st_proof_exec "no repository is no proof" "0 $ST_PR_RUN $(st_unproved no-repository)" contained
+}
+
 # st_proof_cases: the cases of the proof, with the `gh` of the self-test in front of the real one.
 st_proof_cases() {
     local before_path="$PATH"
@@ -366,6 +452,8 @@ st_proof_cases() {
     st_proof_usage
     st_proof_git
     st_proof_api
+    st_proof_runs
+    st_proof_failures
     PATH="$before_path"
     unset GITHUB_REPOSITORY
 }
