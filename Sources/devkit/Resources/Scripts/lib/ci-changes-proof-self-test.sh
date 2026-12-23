@@ -160,10 +160,14 @@ st_build_light_only() {
     printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint docs)" > "$ST_DIR/$1/devkit.conf"
 }
 
-# Main moved on, and what it did is in the head as well: the same change of b.txt.
+# Main moved on, and what it did is in the head as well: the same change of b.txt, with one of a.txt besides.
 st_build_same_change() {
     st_pr_base "$1"
-    st_pr_feature "$1" b.txt moved
+    git -C "$ST_DIR/$1" checkout -q -b feature
+    st_pr_write "$1" a.txt changed
+    st_pr_write "$1" b.txt moved
+    st_pr_commit "$1" feature
+    git -C "$ST_DIR/$1" checkout -q main
     st_pr_write "$1" b.txt moved
     st_pr_commit "$1" moved
     st_pr_merge "$1"
@@ -223,10 +227,10 @@ st_build_document() {
     st_pr_merge "$1"
 }
 
-# A clone that holds the last commit alone, which is what a checkout with fetch-depth 1 is.
+# A clone that holds the merge and its two parents, which is what a checkout with fetch-depth 2 is.
 st_build_shallow() {
     st_pr_use contained
-    git clone -q --depth 1 "file://$ST_DIR/contained" "$ST_DIR/$1"
+    git clone -q --depth 2 "file://$ST_DIR/contained" "$ST_DIR/$1"
 }
 
 # st_pr_use <repository>: the repository, made when no case has asked for it before.
@@ -240,9 +244,11 @@ st_proof_exec() {
     local name="$1" expected="$2" repository="$3" event="${4:-push}" ref="${5:-refs/heads/main}" base="${6-}" shown=""
     [ "$ST_SKIP" -eq 0 ] || return 0
     st_pr_use "$repository"
-    # A clone with a shallow history has no first parent, and the push still names a commit that main was at.
-    [ -n "$base" ] || base="$(git -C "$ST_DIR/$repository" rev-parse HEAD^1 2> /dev/null)" ||
-        base=1111111111111111111111111111111111111111
+    # `older` is the commit before the one that main was at: a base that is in the clone, and is not the first parent.
+    case "$base" in
+        "") base="$(git -C "$ST_DIR/$repository" rev-parse HEAD^1)" ;;
+        older) base="$(git -C "$ST_DIR/$repository" rev-parse 'HEAD^1^')" ;;
+    esac
     git -C "$ST_DIR/$repository" rev-parse --verify --quiet 'HEAD^2' > "$ST_GH_DIR/head" || echo none > "$ST_GH_DIR/head"
     st_run "$repository" --json --skip-proved ci.yml "$event" "$base" "$ref"
     shown="$(printf '%s' "$ST_OUT" | sed -n 's/.*\("groups":{[^}]*}\).*\("proof":{[^}]*}\).*/\1 \2/p')"
@@ -291,8 +297,7 @@ st_proof_git() {
     st_proof_run "a squash, a rebase and a direct push have one parent, so nothing is proved" \
         "0 $ST_PR_RUN $(st_unproved no-merge-commit)" linear
     st_proof_run "a base that is not the first parent of the merge is not proved" \
-        "0 $ST_PR_RUN $(st_unproved base-not-first-parent)" contained push refs/heads/main \
-        1111111111111111111111111111111111111111
+        "0 $ST_PR_RUN $(st_unproved base-not-first-parent)" old_tip push refs/heads/main older
     st_proof_run "a merge that keeps a change of main is not the tree of its head" \
         "0 $ST_PR_RUN $(st_unproved tree-differs)" moved
     st_proof_run "a merge that dropped a change of main by hand is found by the merge of that commit with the head" \
