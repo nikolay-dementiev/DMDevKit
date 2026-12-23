@@ -90,12 +90,14 @@ final class CheckApiSelfTestMutantsEndToEndTests: XCTestCase {
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         }
 
-        func runSelfTest() throws -> Captured {
+        /// The whole self-test, or the one case that a mutant test asks for.
+        func runSelfTest(caseName: String? = nil) throws -> Captured {
             var environment = fixture.shimmedEnvironment()
             environment["DEVKIT_REPO_ROOT"] = EndToEndFixture.realPath(repository)
             environment["DEVKIT_RESOURCES"] = moved.path
             environment["DEVKIT_WORK"] = EndToEndFixture.realPath(repository) + "/.build/devkit"
-            return try fixture.capture("/bin/bash", [script.path, "--self-test"], in: repository, environment: environment)
+            return try fixture.capture("/bin/bash", [script.path, "--self-test"] + (caseName.map { [$0] } ?? []), in: repository,
+                environment: environment, timeout: caseName == nil ? EndToEndFixture.fullSelfTestTimeout : 180)
         }
     }
 
@@ -124,7 +126,7 @@ final class CheckApiSelfTestMutantsEndToEndTests: XCTestCase {
         }
         try sut.rewrite(original.replacingOccurrences(of: old, with: new))
 
-        let result = try sut.runSelfTest()
+        let result = try sut.runSelfTest(caseName: failingCase)
 
         XCTAssertEqual(result.status, 1, "\(behaviour): the self-test of the mutated copy fails", file: file, line: line)
         XCTAssertTrue(
