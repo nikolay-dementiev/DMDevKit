@@ -8,6 +8,9 @@
 # Output: one `ok: <case>` or `FAIL: <case>` line for each case, then the count. Status 0 all passed,
 # 1 a case failed, 2 the self-test could not run to its end.
 
+# shellcheck source=SCRIPTDIR/ci-changes-proof-self-test.sh
+. "$DEVKIT_RESOURCES/Scripts/lib/ci-changes-proof-self-test.sh"
+
 ST_DIR="" ST_DONE=0 ST_TOTAL=0 ST_FAILED=0 ST_OUT="" ST_LOG="" ST_STATUS=0 ST_BASE=""
 # The case of one named run, whether one was asked for, the case that is now being made (and whether it is skipped), and
 # the names seen so far, one on each line.
@@ -511,6 +514,7 @@ self_test() {
     st_failing_diff
     st_json
     st_workflow
+    st_proof_cases
     if [ "$ST_FILTER" -eq 1 ] && [ "$ST_TOTAL" -eq 0 ]; then
         st_fail "no case named '$ST_ONLY'"
     fi
