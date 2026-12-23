@@ -36,6 +36,8 @@ final class ExitContractInventoryTests: XCTestCase {
         Allowed(file: "Scripts/prepare-simulator.sh", needle: "sys.exit(",
             reason: "the resolve helper: the shell reads its status"),
         Allowed(file: "Scripts/lib/ci-changes-self-test.sh", needle: "exit 128", reason: "a fake git that fails"),
+        Allowed(file: "Scripts/lib/ci-changes-proof-self-test.sh", needle: "exit 129",
+            reason: "a fake git that has no merge-tree --write-tree"),
         Allowed(file: "Scripts/lib/check-cli-docs-self-test.py", needle: "exit 3", reason: "the text of a fake command"),
         Allowed(file: "Scripts/check-lint-tool.sh", needle: "exit 9", reason: "a fake unzip that fails"),
         Allowed(file: "Scripts/check-lint-tool.sh", needle: "exit 22", reason: "a fake curl that is refused"),
