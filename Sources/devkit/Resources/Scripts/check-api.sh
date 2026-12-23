@@ -8,8 +8,9 @@
 #                                  a git ref, such as a release tag, without a compiler
 #   devkit check-api --since <ref> --summary
 #                                  the same as Markdown for a job summary; exit 0 for any delta
-#   devkit check-api --self-test   run the normalisation on the cases in the Fixtures/API/normalizer
-#                                  folder of DMDevKit, no compiler needed
+#   devkit check-api --self-test [<case name>]
+#                                  run the normalisation on the cases in the Fixtures/API/normalizer
+#                                  folder of DMDevKit, no compiler needed; with a case name, that case alone
 #
 # Any difference fails. A removed or changed line breaks the public contract: it needs a new major
 # version. The check cannot tell a line that a new compiler reworded from a line that the code
@@ -598,10 +599,37 @@ sys.exit(status)
 # text. A change to normalize() that hides an API change, or reports one that is not
 # there, fails one of them.
 if [ "${1:-}" = "--self-test" ]; then
+    if [ "$#" -gt 2 ]; then
+        echo "usage: devkit check-api --self-test [<case name>]" >&2
+        exit 2
+    fi
+    # A case name runs that case alone, with the same line and status as in the full run. A name that two cases have would let a
+    # named run stand for either of them, so the names are checked in every run. A case that is not the one asked for is skipped,
+    # and the setup between cases, which a later case may stand on, still happens.
+    SELF_FILTER=0 SELF_ONLY="" SELF_NAMES="" SELF_SKIP=0 SELF_RAN=0
+    if [ "$#" -eq 2 ]; then
+        SELF_FILTER=1
+        SELF_ONLY="$2"
+    fi
+    self_case() {
+        if grep -q -x -F -- "$1" <<< "$SELF_NAMES"; then
+            echo "check-api: self-test: two cases are named '$1'" >&2
+            exit 2
+        fi
+        SELF_NAMES="$SELF_NAMES$1"$'\n'
+        SELF_SKIP=0
+        if [ "$SELF_FILTER" -eq 1 ] && [ "$1" != "$SELF_ONLY" ]; then
+            SELF_SKIP=1
+        else
+            SELF_RAN=$((SELF_RAN + 1))
+        fi
+    }
     CASES="$DEVKIT_RESOURCES/Fixtures/API/normalizer"
     FAILED=0
     for CASE in "$CASES"/*.txt; do
         NAME="$(basename "$CASE" .txt)"
+        self_case "$NAME"
+        [ "$SELF_SKIP" -eq 0 ] || continue
         if ! grep -qx -- '--- A ---' "$CASE" || ! grep -qx -- '--- B ---' "$CASE"; then
             echo "check-api: FAIL $NAME: the case needs a line '--- A ---' and a line '--- B ---'" >&2
             FAILED=1
@@ -643,7 +671,10 @@ if [ "${1:-}" = "--self-test" ]; then
         fi
     done
     # A file that cannot be read is an error, not an interface without declarations.
-    if normalize "$WORK/no-such-interface.txt" > /dev/null 2>&1; then
+    self_case unreadable-input
+    if [ "$SELF_SKIP" -eq 1 ]; then
+        :
+    elif normalize "$WORK/no-such-interface.txt" > /dev/null 2>&1; then
         echo "check-api: FAIL unreadable-input: the normalisation of a missing file succeeded" >&2
         FAILED=1
     else
@@ -654,6 +685,8 @@ if [ "${1:-}" = "--self-test" ]; then
     # a NUL byte, and the notice holds no line number; the path of the second file holds a colon,
     # so its notice has a part before the colon that is no number either.
     expect_refused() {
+        self_case "$2"
+        [ "$SELF_SKIP" -eq 0 ] || return 0
         if (export LC_ALL="${4:-C}"; normalize "$1") > /dev/null 2> "$WORK/$2.error"; then
             echo "check-api: FAIL $2: the normalisation succeeded" >&2
             FAILED=1
@@ -680,7 +713,10 @@ if [ "${1:-}" = "--self-test" ]; then
     # stream, and no locale changes it: a character that Latin-1 cannot hold comes out as the same
     # UTF-8 bytes in both runs.
     printf 'public struct Price {\n  public func show(symbol: Swift.String = "\342\202\254")\n}\n' > "$WORK/euro-sign.txt"
-    if normalize "$WORK/euro-sign.txt" > "$WORK/euro-sign.expected" && (export PYTHONIOENCODING=latin-1; normalize "$WORK/euro-sign.txt") > "$WORK/euro-sign.latin1" 2> "$WORK/euro-sign.error" && cmp -s "$WORK/euro-sign.expected" "$WORK/euro-sign.latin1"; then
+    self_case output-encoding
+    if [ "$SELF_SKIP" -eq 1 ]; then
+        :
+    elif normalize "$WORK/euro-sign.txt" > "$WORK/euro-sign.expected" && (export PYTHONIOENCODING=latin-1; normalize "$WORK/euro-sign.txt") > "$WORK/euro-sign.latin1" 2> "$WORK/euro-sign.error" && cmp -s "$WORK/euro-sign.expected" "$WORK/euro-sign.latin1"; then
         echo "check-api: ok   output-encoding"
     else
         echo "check-api: FAIL output-encoding: the Latin-1 stream differs or stopped: $(head -c 300 "$WORK/euro-sign.error")" >&2
@@ -691,6 +727,8 @@ if [ "${1:-}" = "--self-test" ]; then
     # not name, or leaves one out, fails the case.
     expect_delta() {
         local name="$1" expected_status="$2" expected_sections="$3" status=0 sections=""
+        self_case "$name"
+        [ "$SELF_SKIP" -eq 0 ] || return 0
         printf '%b' "$4" > "$WORK/delta-old.txt"
         printf '%b' "$5" > "$WORK/delta-new.txt"
         if ! normalize "$WORK/delta-old.txt" > "$WORK/delta-old.normalized" || ! normalize "$WORK/delta-new.txt" > "$WORK/delta-new.normalized"; then
@@ -757,6 +795,8 @@ if [ "${1:-}" = "--self-test" ]; then
     expect_since() {
         local name="$1" expected_status="$2" expected_text="$3" status=0
         shift 3
+        self_case "$name"
+        [ "$SELF_SKIP" -eq 0 ] || return 0
         env -u DEVKIT_RESULT ${GIT_LOCAL_VARIABLES[@]+"${GIT_LOCAL_VARIABLES[@]}"} DEVKIT_REPO_ROOT="$SCRATCH" DEVKIT_WORK="$SCRATCH/.build/devkit" \
             "$DEVKIT_RESOURCES/Scripts/check-api.sh" --since "$@" > "$WORK/$name.out" 2> "$WORK/$name.error" || status=$?
         if [ "$status" = "$expected_status" ] && grep -q -F -- "$expected_text" "$WORK/$name.out" "$WORK/$name.error"; then
@@ -800,6 +840,10 @@ if [ "${1:-}" = "--self-test" ]; then
     rm "$SCRATCH_BASELINE"
     expect_since since-no-baseline-in-the-working-tree 2 "no baseline at" recorded
     expect_since since-no-baseline-anywhere 2 "no baseline at" no-baseline
+    if [ "$SELF_FILTER" -eq 1 ] && [ "$SELF_RAN" -eq 0 ]; then
+        echo "check-api: self-test: no case named '$SELF_ONLY'" >&2
+        exit 2
+    fi
     exit "$FAILED"
 fi
 
