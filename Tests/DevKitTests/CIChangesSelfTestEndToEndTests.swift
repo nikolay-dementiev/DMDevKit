@@ -11,7 +11,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
         try "BOGUS=1\n".write(to: sut.repository.appendingPathComponent("devkit.conf"), atomically: true, encoding: .utf8)
 
         let swift = try sut.fixture.capture(sut.devkit.path, ["ci-changes", "--self-test"], in: sut.repository,
-            environment: sut.fixture.shimmedEnvironment(), timeout: 300)
+            environment: sut.fixture.shimmedEnvironment(), timeout: EndToEndFixture.fullSelfTestTimeout)
         let shell = try sut.runSelfTest()
 
         for (name, result) in [("devkit", swift), ("run.sh", shell)] {
@@ -27,7 +27,8 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
     func test_selfTest_givenAnArgument_isRefused() throws {
         let sut = try makeSUT()
 
-        let result = try sut.fixture.capture(sut.runScript.path, ["ci-changes", "--self-test", "more"], in: sut.repository,
+        let result = try sut.fixture.capture(sut.runScript.path, ["ci-changes", "--self-test", "a case", "more"],
+            in: sut.repository,
             environment: sut.fixture.shimmedEnvironment())
 
         XCTAssertEqual(result.status, 2, "wrong usage: \(result.standardError)")
@@ -45,6 +46,57 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
 
         XCTAssertEqual(result.status, 2, "not a failed case: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("could not run to its end"), "the message: \(result.standardError)")
+    }
+
+    // MARK: - One case
+
+    func test_selfTest_withTheNameOfACase_runsThatCaseAlone() throws {
+        let sut = try makeSUT()
+
+        let result = try sut.runSelfTest(caseName: Self.caseName)
+
+        XCTAssertEqual(result.status, 0, "the case holds: \(result.standardError.prefix(300))")
+        XCTAssertEqual(result.standardOutput.split(separator: "\n").map(String.init),
+            ["ok: \(Self.caseName)", "ci-changes: all 1 cases passed."], "only the named case ran")
+    }
+
+    func test_selfTest_withTheNameOfACaseThatReadsTheLogOfItsRun_runsThatRunItself() throws {
+        let sut = try makeSUT()
+
+        for name in ["a base that is not usable is a warning", "a base that is an option writes no file",
+            "no line of that log is a workflow command", "a diff that fails is a warning"] {
+            let result = try sut.runSelfTest(caseName: name)
+
+            XCTAssertEqual(result.status, 0, "'\(name)' holds alone: \(result.standardError.prefix(300))")
+            XCTAssertEqual(result.standardOutput.split(separator: "\n").first.map(String.init), "ok: \(name)",
+                "'\(name)' is the case that ran: \(result.standardOutput.prefix(300))")
+        }
+    }
+
+    func test_selfTest_withANameNoCaseHasOrOnlyTheStartOfOne_isStatusTwoAndSaysSo() throws {
+        let sut = try makeSUT()
+
+        for name in ["a case that does not exist", Self.caseName.uppercased(), "a push to main with a document"] {
+            let result = try sut.runSelfTest(caseName: name)
+
+            XCTAssertEqual(result.status, 2, "'\(name)' is no case: \(result.standardError.prefix(300))")
+            XCTAssertTrue(result.standardError.contains("ci-changes: self-test: no case named '\(name)'"),
+                "'\(name)' is named: \(result.standardError.prefix(300))")
+            XCTAssertFalse(result.standardOutput.contains("ok: "), "'\(name)': no case ran")
+        }
+    }
+
+    func test_selfTest_whenTwoCasesHaveOneName_isStatusTwoAndNamesTheDouble() throws {
+        let sut = try makeSUT()
+        let line = "    st_classify \"\(Self.caseName)\" \"$ST_DOCS\" plain push \\\n        refs/heads/main README.md\n"
+        try sut.rewrite(line, line + line, in: "lib/ci-changes-self-test.sh")
+
+        let result = try sut.runSelfTest(caseName: Self.caseName)
+
+        XCTAssertEqual(result.status, 2, "a double name never runs one of them: \(result.standardError.prefix(300))")
+        XCTAssertTrue(result.standardError.contains("ci-changes: self-test: two cases are named '\(Self.caseName)'"),
+            "the double is named: \(result.standardError.prefix(300))")
+        XCTAssertFalse(result.standardError.contains("could not run to its end"), "no second message")
     }
 
     // MARK: - Mutants
@@ -97,6 +149,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
     // MARK: - Helpers
 
     private static let cases = 134
+    private static let caseName = "a push to main with a document skips the heavy group"
 
     private struct SUT {
         let fixture: EndToEndFixture
@@ -106,13 +159,15 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
         let resources: URL
         var runScript: URL { resources.appendingPathComponent("run.sh") }
 
-        func runSelfTest() throws -> Captured {
-            try fixture.capture(runScript.path, ["ci-changes", "--self-test"], in: repository,
-                environment: fixture.shimmedEnvironment(), timeout: 300)
+        func runSelfTest(caseName: String? = nil) throws -> Captured {
+            try fixture.capture(runScript.path, ["ci-changes", "--self-test"] + (caseName.map { [$0] } ?? []),
+                in: repository, environment: fixture.shimmedEnvironment(),
+                timeout: caseName == nil ? EndToEndFixture.fullSelfTestTimeout : 180)
         }
 
-        func rewrite(_ old: String, _ new: String, file: StaticString = #filePath, line: UInt = #line) throws {
-            let script = resources.appendingPathComponent("Scripts/ci-changes.sh")
+        func rewrite(_ old: String, _ new: String, in name: String = "ci-changes.sh", file: StaticString = #filePath,
+            line: UInt = #line) throws {
+            let script = resources.appendingPathComponent("Scripts/\(name)")
             let original = try String(contentsOf: script, encoding: .utf8)
             XCTAssertEqual(original.components(separatedBy: old).count, 2, "'\(old)' is in the script once",
                 file: file, line: line)
