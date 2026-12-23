@@ -139,39 +139,51 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
     // MARK: - Mutants of the proof
 
     /// One change in `lib/ci-changes-proof.sh` and the case of the proof that must notice it.
-    private static let proofMutants: [(old: String, new: String, failingCase: String)] = [
-        ("[ \"${#fields[@]}\" -ne 3 ]", "[ \"${#fields[@]}\" -lt 2 ]",
+    private struct Mutant {
+        let old: String
+        let new: String
+        let failingCase: String
+
+        init(_ old: String, _ new: String, _ failingCase: String) {
+            self.old = old
+            self.new = new
+            self.failingCase = failingCase
+        }
+    }
+
+    private static let proofMutants: [Mutant] = [
+        Mutant("[ \"${#fields[@]}\" -ne 3 ]", "[ \"${#fields[@]}\" -lt 2 ]",
             "a squash, a rebase and a direct push have one parent, so nothing is proved"),
-        ("[ \"${fields[1]}\" != \"$base\" ]", "false",
+        Mutant("[ \"${fields[1]}\" != \"$base\" ]", "false",
             "a base that is not the first parent of the merge is not proved"),
-        ("[ \"$tree\" != \"$head_tree\" ]", "false", "a merge that keeps a change of main is not the tree of its head"),
-        ("if git -C \"$DEVKIT_REPO_ROOT\" merge-base --is-ancestor \"$commit\" \"$PROOF_HEAD\" 2> /dev/null; then",
+        Mutant("[ \"$tree\" != \"$head_tree\" ]", "false", "a merge that keeps a change of main is not the tree of its head"),
+        Mutant("if git -C \"$DEVKIT_REPO_ROOT\" merge-base --is-ancestor \"$commit\" \"$PROOF_HEAD\" 2> /dev/null; then",
             "if true; then",
             "a merge that dropped a change of main by hand is found by the merge of that commit with the head"),
-        ("[ \"$computed\" -ge \"$PROOF_MAX_WALK\" ]", "false",
+        Mutant("[ \"$computed\" -ge \"$PROOF_MAX_WALK\" ]", "false",
             "more than fifty commits of main that the head lacks are not walked"),
-        ("\"$job\" | \"$job (\"*) ;;", "\"$job\"*) ;;",
+        Mutant("\"$job\" | \"$job (\"*) ;;", "\"$job\"*) ;;",
             "a job that only begins like a job of the group does not count against it"),
-        ("[ \"$status\" != completed ] || [ \"$conclusion\" != success ]", "[ \"$conclusion\" = failure ]",
+        Mutant("[ \"$status\" != completed ] || [ \"$conclusion\" != success ]", "[ \"$conclusion\" = failure ]",
             "a group that the proof did not hold says what was wrong"),
-        ("[ \"$found\" -eq 0 ]", "false", "a job that only begins like the one of the group does not stand for it"),
-        ("[[ \"$created\" > \"$best_created\" ]]", "[[ \"$created\" < \"$best_created\" ]]",
+        Mutant("[ \"$found\" -eq 0 ]", "false", "a job that only begins like the one of the group does not stand for it"),
+        Mutant("[[ \"$created\" > \"$best_created\" ]]", "[[ \"$created\" < \"$best_created\" ]]",
             "the newest run counts when it is listed last"),
-        ("[ \"$id\" -gt \"$best\" ]", "[ \"$id\" -lt \"$best\" ]",
+        Mutant("[ \"$id\" -gt \"$best\" ]", "[ \"$id\" -lt \"$best\" ]",
             "of two runs that began at the same second the higher number counts"),
-        ("[ \"$head_repo\" != null ] && [ \"$head_repo\" = \"$repo\" ] || continue", ":",
+        Mutant("[ \"$head_repo\" != null ] && [ \"$head_repo\" = \"$repo\" ] || continue", ":",
             "a run of a fork is no proof"),
-        ("[ \"$best_status\" != completed ]", "false",
+        Mutant("[ \"$best_status\" != completed ]", "false",
             "a newest run that is not finished is no proof, whatever an older run did"),
-        ("[ \"$count\" -gt 1 ]", "[ \"$count\" -gt 2 ]", "a run with two steps that name a base is no proof"),
-        ("[ \"$name\" != \"Base branch: main\" ]", "[ \"${name#Base branch: main}\" = \"$name\" ]",
+        Mutant("[ \"$count\" -gt 1 ]", "[ \"$count\" -gt 2 ]", "a run with two steps that name a base is no proof"),
+        Mutant("[ \"$name\" != \"Base branch: main\" ]", "[ \"${name#Base branch: main}\" = \"$name\" ]",
             "a run whose base was a branch that begins with main is no proof"),
-        ("[ \"$kind\" = S ] && [ \"$job\" = changes ] || continue", "[ \"$kind\" = S ] || continue",
+        Mutant("[ \"$kind\" = S ] && [ \"$job\" = changes ] || continue", "[ \"$kind\" = S ] || continue",
             "the base named by a step of another job is no proof"),
-        ("echo \"ci-changes: proof: $line\" >&2", ":",
+        Mutant("echo \"ci-changes: proof: $line\" >&2", ":",
             "the answer of a proof is two lines, and the log and the page of the step summary say why"),
-        ("if [[ ! \"$GITHUB_REPOSITORY\" =~ $repository_pattern ]]; then", "if false; then",
-            "a repository that is not owner/name is no proof"),
+        Mutant("if [[ ! \"$GITHUB_REPOSITORY\" =~ $repository_pattern ]]; then", "if false; then",
+            "a repository that is not owner/name is no proof")
     ]
 
     func test_eachDecisionOfTheProof_whenChanged_failsTheCaseThatNamesIt() throws {
@@ -181,7 +193,8 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
     }
 
     func test_aWorkflowCheckThatIgnoresTheGroupOrTheRightToReadRuns_failsTheSelfTest() throws {
-        try assertSelfTestFails("        *) echo \"$fault\" ;;", "        *) ;;", failingCase: "a group of the ref alone is found")
+        try assertSelfTestFails("        *) echo \"$fault\" ;;", "        *) ;;",
+            failingCase: "a group of the ref alone is found")
         try assertSelfTestFails(
             "for want in \"      contents: read\" \"      actions: read\" \"$base\"; do",
             "for want in \"      contents: read\" \"$base\"; do",
