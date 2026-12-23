@@ -45,6 +45,23 @@
 # what is printed, and the runner reads ##[ there as a command: the listed paths have a blank in it, and
 # the object of --json spells the bracket as an escape, which leaves the value as it was.
 #
+# --skip-proved <workflow> (only for a push to refs/heads/main, after the decision of the paths) lets that push skip a group
+# that the pull request it merges has already proved: the merge commit has two parents, the first is <base>, its tree is the
+# tree of the second parent H (the head of the pull request), no commit of main that H lacks would change that tree if merged
+# with H (the walk stops at the first commit that H holds, and gives up after 50 merges), and the newest finished run of
+# <workflow> for the event pull_request with H as its head, made in this repository and not in a fork, has every job of the
+# group succeeded in its latest attempt (a matrix job is named `<job> (<cell>)`). Each group is proved alone, and the proof
+# only lowers run to skip: any doubt, a failed call of the API included, leaves the answer as the paths gave it. The run of the
+# pull request names its base in a step of the job `changes`, `- name: "Base branch: ${{ github.base_ref }}"` with
+# `run: "true"`, which the proof reads from the jobs of that run: only exactly one such step that says `Base branch: main`
+# proves, so a pull request that was opened against another branch and moved to main later proves nothing. The job needs
+# `permissions: contents: read, actions: read` and `GH_TOKEN: ${{ github.token }}`. It does not see a main that was forced
+# back to an older commit, and the first merge after a repository adopts the option proves nothing (its run has no such
+# step). With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
+# code is `proved`, `not-needed` (the paths skipped it), `not-applicable` (not a push to main) or `unproved-<kind>`. The log
+# and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. Without the
+# option nothing changes.
+#
 # --check-workflow proves that a workflow (default: .github/workflows/ci.yml of the repository) asks
 # the answer in every job. CI_LIGHT_JOBS and CI_HEAVY_JOBS of devkit.conf name the jobs of the two
 # groups. Every job but `changes` is in exactly one of them and carries these two lines:
@@ -56,6 +73,11 @@
 # under `jobs:` at two spaces that is not a plain key, or at column 0 that is not a plain top-level key,
 # is a fault, because the check could not see the jobs behind it. The line `outputs:` alone may end in
 # blanks or a comment, and `...`, which ends the document, ends the jobs.
+# It also proves that the workflow has one key `concurrency:`, at the top, whose group holds
+# `github.event_name == 'pull_request' && github.ref || github.run_id` (a run that is no pull request has a group of its own,
+# because GitHub keeps one pending run for each group and drops the others) and whose `cancel-in-progress` is the test of a
+# pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token and the step
+# that names the base, as above.
 #
 # --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
 # of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level

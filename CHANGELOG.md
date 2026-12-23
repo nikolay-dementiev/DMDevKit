@@ -5,6 +5,20 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `devkit ci-changes --skip-proved <workflow> <event> <base> <ref>`: a push to `main` skips a group of jobs that the pull request
+  it merges has already proved. The merge commit must have the tree of the head of the pull request (and no commit of `main` that
+  the head lacks may change that tree), and the newest finished run of the workflow for that head, made in the repository and not
+  in a fork, must have every job of the group succeeded. Any doubt runs the group; the paths decide first and the proof only
+  lowers a group from run to skip. The run of the pull request names its base in a step of the job `changes`, so a pull request
+  that moved to `main` from another base proves nothing. The log and the step summary say why each group was skipped or runs, and
+  `--json` gets a `proof` key with the option. Without the option nothing changes. The workflow needs `actions: read` and the token
+  on the job `changes`, and the step `- name: "Base branch: ${{ github.base_ref }}"` with `run: "true"`.
+- `devkit ci-changes --check-workflow` also checks the concurrency of the workflow: one key at the top whose group gives a run that
+  is no pull request a group of its own, and, for a workflow that runs `--skip-proved`, what the job `changes` needs for the proof.
+  A workflow of a repository that has no such concurrency now fails the check.
+
 ### Changed
 
 - `check-release --self-test`, `ci-changes --self-test`, `check-cli-docs --self-test` and `check-api --self-test` take an
