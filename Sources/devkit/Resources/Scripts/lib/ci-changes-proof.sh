@@ -91,27 +91,80 @@ proof_git() {
     return 0
 }
 
+# proof_run <workflow> <rows>: sets PROOF_RUN to the newest run of the workflow that the rows list for the event
+# pull_request and that was made in this repository, not in a fork, or sets PROOF_FAULT. A row is the id, the event, the
+# status, the time of its creation, the id of its head repository, the id of its repository and the path of its file.
+# Of two runs made in the same second the higher number counts. A row that cannot be read is no proof, because
+# the run it describes could be the newer one.
+proof_run() {
+    local workflow="$1" rows="$2" row="" id="" event="" status="" created="" head_repo="" repo="" path="" extra=""
+    local best="" best_created="" best_status=""
+    while IFS= read -r row; do
+        [ -n "$row" ] || continue
+        IFS=$'\t' read -r id event status created head_repo repo path extra <<< "$row"
+        if [ -z "$path" ] || [ -n "$extra" ]; then
+            PROOF_FAULT="api-error"
+            return 1
+        fi
+        case "$id" in
+            *[!0123456789]*)
+                PROOF_FAULT="api-error"
+                return 1
+                ;;
+        esac
+        [ "$event" = pull_request ] && [ "$path" = ".github/workflows/$workflow" ] || continue
+        [ "$head_repo" != null ] && [ "$head_repo" = "$repo" ] || continue
+        if [ -z "$best" ] || [[ "$created" > "$best_created" ]] ||
+            { [ "$created" = "$best_created" ] && [ "$id" -gt "$best" ]; }; then
+            best="$id"
+            best_created="$created"
+            best_status="$status"
+        fi
+    done <<< "$rows"
+    if [ -z "$best" ]; then
+        PROOF_FAULT="no-run"
+        return 1
+    fi
+    PROOF_RUN="$best"
+    if [ "$best_status" != completed ]; then
+        PROOF_FAULT="run-not-finished"
+        return 1
+    fi
+}
+
 # proof_api <workflow>: reads the run of the pull request and its jobs; sets PROOF_RUN and PROOF_JOBS, or PROOF_FAULT.
 proof_api() {
-    local workflow="$1" runs="" id=""
-    if ! runs="$(gh api --paginate \
+    local workflow="$1" rows="" kind="" rest="" repository_pattern='^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
+    if [[ ! "$GITHUB_REPOSITORY" =~ $repository_pattern ]]; then
+        PROOF_FAULT="no-repository"
+        return 1
+    fi
+    if ! rows="$(gh api --paginate \
         "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=pull_request&head_sha=$PROOF_HEAD&per_page=100" \
         --jq '.workflow_runs[] | [.id, .event, .status, .created_at, (.head_repository.id // "null"), .repository.id, .path] | @tsv' \
         2> /dev/null)"; then
         PROOF_FAULT="api-error"
         return 1
     fi
-    IFS=$'\t' read -r id _ <<< "$runs"
-    PROOF_RUN="$id"
+    proof_run "$workflow" "$rows" || return 1
     # The expressions are for jq, not for the shell.
     # shellcheck disable=SC2016
     if ! PROOF_JOBS="$(gh api --paginate \
-        "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100" \
+        "repos/$GITHUB_REPOSITORY/actions/runs/$PROOF_RUN/jobs?filter=latest&per_page=100" \
         --jq '.jobs[] | (["J", .name, .status, (.conclusion // "null")] | @tsv), (.name as $job | (.steps // [])[] | ["S", $job, .name] | @tsv)' \
         2> /dev/null)"; then
         PROOF_FAULT="api-error"
         return 1
     fi
+    while IFS=$'\t' read -r kind rest; do
+        case "$kind" in
+            J | S | "") ;;
+            *)
+                PROOF_FAULT="api-error"
+                return 1
+                ;;
+        esac
+    done <<< "$PROOF_JOBS"
 }
 
 # proof_group <job>...: sets PROOF_GROUP to `proved` when every job of the group ran in the run and succeeded.
