@@ -48,6 +48,8 @@ swift run --package-path Tools devkit --json prepare-simulator "iPhone 17" 26.5
 {"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"prepare-simulator","arguments":["iPhone 17","26.5"],"status":"ok","exit":0,"result":{"udid":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60"},"text":"4F2A6B7C-0000-4D3E-8F9A-1B2C3D4E5F60\n","error":null}
 ```
 
+A job that has other work to do while the simulator boots starts it in its first step with `devkit prepare-simulator --start <folder> "iPhone 17" 26.5` and asks for the udid in the step that builds with `udid="$(devkit prepare-simulator --wait <folder> --timeout 600)"`. `--start` returns at once and leaves a process that does the same work, with its state in the folder (`started`, `pid`, then `udid`, `log` and, last, `status`). `--wait` shows the log on standard error, prints the udid, and ends 2 when the start failed, when no start was made in the folder, when the process is gone without a status, or when there is no status after `--timeout` seconds (default 600). Whether a runner keeps a process that a step leaves behind until a later step of the same job is a property of the runner; prove it on the runner of the job before relying on it.
+
 </details>
 
 <details>
@@ -156,6 +158,24 @@ swift run --package-path Tools devkit --json check-release 1.2.0
 ```json
 {"schema":2,"tool":{"name":"devkit","version":"1.0.0"},"command":"check-release","arguments":["1.2.0"],"status":"ok","exit":0,"result":{"version":"1.2.0","released":"2026-12-02","pod":"1.2.0"},"text":"check-release: the changelog agrees on 1.2.0, released 2026-12-02.\n","error":null}
 ```
+
+`check-release --latest [<file>]` prints the newest release heading of the changelog as `version date`, and `check-release --releases [<file>]` prints every release heading, newest first, one line each. Both read the changelog alone (no `devkit.conf`, no git) with one strict rule: a heading with nothing after its bracket, such as `## [Unreleased]`, is passed over, and any other heading that opens with `## [` must read `## [x.y.z] - YYYY-MM-DD`, or it is named and the command ends with status 1, so that an older release never stands in for a newest one that is written wrongly. With `--json` the result is `{"version", "date"}` or `{"releases": [{"version", "date"}, ...]}`.
+
+</details>
+
+<details>
+<summary><code>devkit check-tag</code>: checks that a release tag sits on a commit main has been at, and was not moved</summary>
+
+```sh
+swift run --package-path Tools devkit check-tag --on-main 1.1.0 --commit "$GITHUB_SHA"
+swift run --package-path Tools devkit --json check-tag --on-main 1.1.0 --commit "$GITHUB_SHA"
+```
+
+```json
+{"schema":2,"tool":{"name":"devkit","version":"1.3.0"},"command":"check-tag","arguments":["--on-main","1.1.0","--commit","750f2353d02dd43d1926e2efad27774d21e289d4"],"status":"ok","exit":0,"result":{"check": "on-main", "tag": "1.1.0", "commit": "750f2353d02dd43d1926e2efad27774d21e289d4", "main": "origin/main"},"text":"","error":null}
+```
+
+`--commit` has no default: the commit under test is the one the caller names. `--on-main` asks whether main itself was at that commit, which it reads from the first-parent line of main, so a commit inside a merged branch is refused. `--unmoved` asks the remote whether the tag still names the commit under test; for an annotated tag the peeled line, the commit the tag object points to, is the one that counts. Without either option both checks run, the first one first. Neither reads `devkit.conf`.
 
 </details>
 
@@ -274,7 +294,7 @@ jobs:
       dry-run: true
 ```
 
-Start with `dry-run: true`: the job summary shows the decision and the table of the jobs and nothing is started. Switch to `false` when the decisions are right. `devkit ci-changes --check-retry-caller <file>` proves the caller: a list of what is allowed, and every other line is a fault. The caller has exactly those two rights, jobs that only call the workflow pinned to a commit, and nothing else (no steps, no shell, no secrets). A call with `dry-run: false` runs on the event `workflow_run` only and names no `run-id`. The workflow file of the caller must be on the default branch before `workflow_run` runs it.
+Start with `dry-run: true`: the job summary shows the decision and the table of the jobs and nothing is started. Switch to `false` when the decisions are right. `devkit ci-changes --check-retry-caller <file>` proves the caller: a list of what is allowed, and every other line is a fault. The caller has exactly those two rights, jobs that only call the workflow pinned to a commit, and nothing else (no steps, no shell, no secrets). A call with `dry-run: false` runs on the event `workflow_run` only and names no `run-id`. The workflow file of the caller must be on the default branch before `workflow_run` runs it. `devkit ci-changes --check-pins <file>` proves for any workflow file that every call of `ci-retry.yml` or `tag-on-main.yml` of DMDevKit is pinned to a commit of 40 lowercase hexadecimal characters.
 
 ## Exit statuses
 
@@ -283,7 +303,7 @@ The statuses of `devkit` itself, and that a script's own status is passed throug
 
 ## Status
 
-Release 1.2.0 has the commands `prepare-simulator`, `launch-example`, `ci-retry`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
+Release 1.3.0 has the commands `prepare-simulator`, `launch-example`, `ci-retry`, `check-tag`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
 `export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. Except for `coverage-gate.sh`, they cover every script that the three
 libraries still keep as a copy. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).

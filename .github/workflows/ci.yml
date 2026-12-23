@@ -96,6 +96,9 @@ jobs:
           Sources/devkit/Resources/run.sh ci-changes --self-test
           # The caller of ci-retry in this repository is read with awk alone, as the libraries read theirs.
           Sources/devkit/Resources/run.sh ci-changes --check-retry-caller .github/workflows/ci-retry-caller.yml
+          # Every call of a workflow of DMDevKit, here and in the trial of the tag check, is pinned to a commit.
+          Sources/devkit/Resources/run.sh ci-changes --check-pins .github/workflows/ci-retry-caller.yml
+          Sources/devkit/Resources/run.sh ci-changes --check-pins .github/workflows/tag-on-main-caller.yml
 
   # DMDevKit lints itself with its own command and the rules in .swiftlint.yml. The analyzer rules read the compiler
   # invocations of a build, so the build that writes the log is the first step of a fresh checkout and compiles everything.

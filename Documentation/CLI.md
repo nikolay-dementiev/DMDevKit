@@ -176,6 +176,8 @@ Prepares the simulator that a CI job builds and tests on, and prints its udid.
 
 ```text
 devkit prepare-simulator <device type name> <version> [iOS|watchOS]
+devkit prepare-simulator --start <folder> <device type name> <version> [iOS|watchOS]
+devkit prepare-simulator --wait <folder> [--timeout <seconds>]
 ```
 
 Example:
@@ -184,6 +186,15 @@ Example:
 udid="$(devkit prepare-simulator "iPhone 17" 26.5)"
 udid="$(devkit prepare-simulator "Apple Watch Series 11 (46mm)" 26.5 watchOS)"
 ```
+
+--start does the same work in a process that outlives the step that started it, and returns at once with status 0 and nothing on
+standard output. It writes into \<folder\>: `started` (the mark that a start was made), `pid` (the process), then, as that process
+ends, `udid` and `log` (what standard error carried) and, last of all, `status` (its exit status). The files of an earlier start
+are removed first. --wait waits for `status` and ends as the synchronous form would: the log on standard error, the udid on
+standard output and status 0, or status 2 when the start failed. It also ends with status 2 when no start was made in the
+folder (a usage error), when the process is gone and left no status (its status is read once more before that is said, because
+it may have ended right after writing it), and when there is no status after --timeout seconds (default 600). A job starts the
+simulator in its first step and waits for the udid in the step that builds.
 
 The platform is iOS when it is left out, and then the script behaves as it did before the
 argument existed.
@@ -448,6 +459,8 @@ names the frozen version.
 ```text
 devkit check-release <version>           check; exit 1 if not ready, 2 if it cannot compare
 devkit check-release --notes <version>   print the changelog section of that version
+devkit check-release --latest [<file>]   print the newest release heading of the changelog: version and date
+devkit check-release --releases [<file>] print every release heading of the changelog, newest first
 devkit check-release --self-test         run the decisions of this script in scratch repositories
 ```
 
@@ -455,6 +468,13 @@ A release starts from a tag that is the version itself, such as 1.1.0. The newes
 CHANGELOG.md must be `## [1.1.0] - YYYY-MM-DD`, with the date of the release. The release notes
 are the section under that heading. The release workflow runs this script on the tag; run it before
 you push one.
+
+--latest and --releases read nothing but the changelog (CHANGELOG.md, or the file that is named), no devkit.conf and no git,
+with one strict rule (lib/changelog-headings.sh): a heading with nothing after its bracket, such as '## \[Unreleased\]', is passed
+over; any other heading that opens with '## \[' must read '## \[x.y.z\] - YYYY-MM-DD' or it is named and the command ends with 1,
+so that no older release stands in for a newest one that is written wrongly. The text output is one line, 'version date', for
+--latest, and one line for each release for --releases. A changelog without a release heading is exit 1, a file that is not
+there is exit 2.
 
 A pod is frozen: the podspec stays at the last version published to the trunk, FROZEN\_POD\_VERSION of
 devkit.conf, whatever the release version is. A repository without a pod says so with
@@ -524,6 +544,34 @@ devkit check-release 1.2.0
 ```
 
 Exit codes: 0 ready, 1 not ready, 2 wrong usage or the comparison could not run.
+
+### check-tag
+
+Checks a release tag before a release is drafted: the commit under test is a state that main has been at, and the tag
+on origin still points at it.
+
+```text
+devkit check-tag --on-main <tag> --commit <rev> [--main <ref>]        history only, no network
+devkit check-tag --unmoved <tag> --commit <rev> [--remote <name>]     asks the remote
+devkit check-tag <tag> --commit <rev> [--main <ref>] [--remote <name>]   both, the first one first
+```
+
+--commit has no default. With HEAD as the default, a call from a checkout of main would always pass: the commit that was
+tested is named by the caller, which takes it from the tag that started the run. --main is origin/main and --remote is
+origin unless they are given.
+
+--on-main reads the first-parent line of main: a commit that main has been at. A commit inside a merged branch is an
+ancestor of main too, but main was never at it, and a release must not be cut there. The message tells the two cases
+apart: "inside a merged branch, main was never at it" and "not on main at all". It needs the whole history, so a shallow
+clone is exit 2. It reads no devkit.conf: that file is shell code, and the tag may be on a commit nobody reviewed.
+
+--unmoved asks the remote for the tag and its peeled line (the commit of an annotated tag, which wins over the tag
+object). The tag gone, or pointing at another commit, is exit 1. A remote that cannot be asked is exit 2, never a pass.
+
+Exit codes: 0 the check holds; 1 it does not (the finding is on standard error); 2 a check could not be made (git failed,
+a shallow clone, a missing commit, tag or ref) or the usage is wrong. With --json the result is
+{"check": "on-main", "tag", "commit", "main"} or {"check": "unmoved", "tag", "tested", "now"}; for both checks it is the
+result of the last one.
 
 ### check-wrappers
 
@@ -718,6 +766,7 @@ devkit ci-changes [--json] <event> <base> <ref>
 devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 devkit ci-changes --check-workflow [<file>]
 devkit ci-changes --check-retry-caller <file>
+devkit ci-changes --check-pins <file>
 devkit ci-changes --self-test
 ```
 

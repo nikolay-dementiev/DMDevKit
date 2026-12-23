@@ -5,12 +5,21 @@
 #
 #   devkit check-release <version>           check; exit 1 if not ready, 2 if it cannot compare
 #   devkit check-release --notes <version>   print the changelog section of that version
+#   devkit check-release --latest [<file>]   print the newest release heading of the changelog: version and date
+#   devkit check-release --releases [<file>] print every release heading of the changelog, newest first
 #   devkit check-release --self-test         run the decisions of this script in scratch repositories
 #
 # A release starts from a tag that is the version itself, such as 1.1.0. The newest heading of
 # CHANGELOG.md must be `## [1.1.0] - YYYY-MM-DD`, with the date of the release. The release notes
 # are the section under that heading. The release workflow runs this script on the tag; run it before
 # you push one.
+#
+# --latest and --releases read nothing but the changelog (CHANGELOG.md, or the file that is named), no devkit.conf and no git,
+# with one strict rule (lib/changelog-headings.sh): a heading with nothing after its bracket, such as '## [Unreleased]', is passed
+# over; any other heading that opens with '## [' must read '## [x.y.z] - YYYY-MM-DD' or it is named and the command ends with 1,
+# so that no older release stands in for a newest one that is written wrongly. The text output is one line, 'version date', for
+# --latest, and one line for each release for --releases. A changelog without a release heading is exit 1, a file that is not
+# there is exit 2.
 #
 # A pod is frozen: the podspec stays at the last version published to the trunk, FROZEN_POD_VERSION of
 # devkit.conf, whatever the release version is. A repository without a pod says so with
@@ -627,6 +636,45 @@ if [ "${1:-}" = "--self-test" ]; then
         exit 2
     fi
     self_test
+fi
+
+# The release headings of the changelog, for a caller that needs the newest version or every release (a CI step, a README check).
+if [ "${1:-}" = "--latest" ] || [ "${1:-}" = "--releases" ]; then
+    READ_MODE="${1#--}"
+    if [ "$#" -gt 2 ]; then
+        echo "usage: devkit check-release --latest|--releases [<changelog file>]" >&2
+        exit 2
+    fi
+    case "${2:-}" in
+        "") READ_FILE="$CHANGELOG" ;;
+        /*) READ_FILE="$2" ;;
+        *) READ_FILE="$ROOT/$2" ;;
+    esac
+    if [ ! -f "$READ_FILE" ]; then
+        echo "check-release: ${READ_FILE#"$ROOT"/} does not exist" >&2
+        exit 2
+    fi
+    # shellcheck source=SCRIPTDIR/lib/changelog-headings.sh
+    . "$DEVKIT_RESOURCES/Scripts/lib/changelog-headings.sh"
+    READ_ROWS="$(mktemp "${TMPDIR:-/tmp}/check-release-rows.XXXXXX")" || exit 2
+    READ_STATUS=0
+    if [ "$READ_MODE" = latest ]; then
+        changelog_read "$READ_FILE" 1 "$READ_ROWS" || READ_STATUS=$?
+    else
+        changelog_read "$READ_FILE" 0 "$READ_ROWS" || READ_STATUS=$?
+    fi
+    if [ "$READ_STATUS" -eq 0 ] || [ "$READ_MODE" = releases ]; then
+        tr '\t' ' ' < "$READ_ROWS"
+    fi
+    if [ "$READ_STATUS" -eq 0 ]; then
+        if [ "$READ_MODE" = latest ]; then
+            devkit_result_write --string version "$(cut -f1 "$READ_ROWS")" --string date "$(cut -f2 "$READ_ROWS")"
+        else
+            devkit_result_write --rows releases version:str,date:str "$READ_ROWS"
+        fi
+    fi
+    rm -f "$READ_ROWS"
+    exit "$READ_STATUS"
 fi
 
 NOTES=0

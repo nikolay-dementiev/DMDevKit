@@ -43,7 +43,8 @@ public struct CommandTable: Sendable, Equatable {
         Command(
             name: "prepare-simulator",
             scriptPath: "Scripts/prepare-simulator.sh",
-            summary: "Boot a simulator for a device type and OS version and print its UDID"
+            summary: "Boot a simulator for a device type and OS version and print its UDID; " +
+                "--start <folder> ... and --wait <folder> split it in two steps"
         ),
         Command(
             name: "launch-example",
@@ -81,7 +82,14 @@ public struct CommandTable: Sendable, Equatable {
             name: "check-release",
             scriptPath: "Scripts/check-release.sh",
             summary: "Check a release version against the changelog, the frozen podspec (if there is a pod) and the interface " +
-                "since the previous release; --notes <version>, --self-test"
+                "since the previous release; --notes <version>, --latest | --releases [<changelog>], --self-test"
+        ),
+        Command(
+            name: "check-tag",
+            scriptPath: "Scripts/check-tag.sh",
+            summary: "Check that a release tag sits on a commit main has been at and was not moved: " +
+                "--on-main | --unmoved <tag> " +
+                "--commit <rev>"
         ),
         Command(
             name: "check-wrappers",

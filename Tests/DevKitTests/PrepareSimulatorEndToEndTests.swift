@@ -9,12 +9,13 @@ final class PrepareSimulatorEndToEndTests: XCTestCase {
 
         XCTAssertEqual(
             try EndToEndFixture.gitBlobHash(of: script),
-            "51479ad2d58c18e625eecacce8b79ac01368b4d3",
+            "5b511314d391bd0db22eba6300cf95a1b9bdb996",
             "the blob of the library copy (41c44a0032dc7adc6c674c4089549f9b2a2cfbd6 in DMAction, DMVariableBlurView and "
                 + "DMUnLoader) with the usage lines of its header naming devkit instead of the path of the copy, "
                 + "an Example label above its two example lines, the status 70 of xcodebuild named in the header, "
                 + "the udid written as the result under devkit --json, the wait for the runtime that a test can shorten, "
-                + "and the status 2 of the environment failures where the library copy ends 1"
+                + "the status 2 of the environment failures where the library copy ends 1, "
+                + "and the forms --start and --wait, which the library copy does not have"
         )
     }
 
