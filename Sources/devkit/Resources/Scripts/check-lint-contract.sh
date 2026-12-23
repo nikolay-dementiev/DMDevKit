@@ -47,6 +47,10 @@ set -euo pipefail
 # only the functions it defines itself count.
 while IFS= read -r FUNCTION; do unset -f "$FUNCTION"; done < <(compgen -A function)
 
+# The character ranges of the patterns below mean the ASCII letters only in the C locale: in an English UTF-8 locale
+# bash 3.2 also takes the letters between the ends, and the capital ones among them.
+export LC_ALL=C
+
 if [ -z "${DEVKIT_REPO_ROOT:-}" ] || [ -z "${DEVKIT_RESOURCES:-}" ]; then
     echo "check-lint-contract: run it as 'devkit check-lint-contract'" >&2
     exit 2
