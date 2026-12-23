@@ -165,6 +165,37 @@ proof_api() {
                 ;;
         esac
     done <<< "$PROOF_JOBS"
+    proof_base
+}
+
+# proof_base: the run of a pull request names its base in one step of the job changes, `Base branch: <name>`, which the
+# answer for the jobs gives with the results of the jobs, so both belong to one attempt. Only main proves: a pull request
+# that was opened against another branch and moved to main later ran against that branch, and a run does not begin
+# again when the base changes. It does not see a main that was forced back, which the second point of the proof
+# does not either.
+proof_base() {
+    local kind="" job="" step="" count=0 name=""
+    while IFS=$'\t' read -r kind job step; do
+        [ "$kind" = S ] && [ "$job" = changes ] || continue
+        case "$step" in
+            "Base branch:"*)
+                count=$((count + 1))
+                name="$step"
+                ;;
+        esac
+    done <<< "$PROOF_JOBS"
+    if [ "$count" -eq 0 ]; then
+        PROOF_FAULT="base-step-missing"
+        return 1
+    fi
+    if [ "$count" -gt 1 ]; then
+        PROOF_FAULT="base-step-twice"
+        return 1
+    fi
+    if [ "$name" != "Base branch: main" ]; then
+        PROOF_FAULT="base-not-main"
+        return 1
+    fi
 }
 
 # proof_group <job>...: sets PROOF_GROUP to `proved` when every job of the group ran in the run and succeeded.
