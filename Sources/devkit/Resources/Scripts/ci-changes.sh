@@ -445,9 +445,80 @@ job_table_faults() {
     has_line "$block" "$want" || echo "the job 'changes' does not carry the line \"$want\""
 }
 
+# concurrency_faults <workflow>: one line for each way that the concurrency of the workflow can lose a run of main. GitHub
+# keeps one pending run for each group and drops the others, so a group that main shares loses a pending run even when
+# nothing is cancelled. The workflow has one key concurrency, at the top, whose group holds the test that gives a run that
+# is no pull request the number of the run, and that cancels a run in progress for a pull request only. Status 2 when the
+# file could not be read.
+concurrency_faults() {
+    local workflow="$1" keys="" count=0 key="" group="" cancel=""
+    local fault="the concurrency group of the workflow is not one that gives a run that is no pull request a group of its own"
+    local test_text="github.event_name == 'pull_request' && github.ref || github.run_id"
+    # shellcheck disable=SC2016 # the text is the text of a workflow
+    local cancel_text='cancel-in-progress: ${{ github.event_name == '"'pull_request'"' }}'
+    keys="$(LC_ALL=C awk '/^[ \t]*#/ { next } /^[ \t]*concurrency:/ { print FNR ":" $0 }' < "$workflow")" || return 2
+    [ -z "$keys" ] || count="$(grep -c '' <<< "$keys")"
+    if [ "$count" -gt 1 ]; then
+        echo "the workflow has $count concurrency keys, it needs one at the top"
+        return
+    fi
+    key="${keys#*:}"
+    if [ "$count" -eq 0 ] || [ "${key#concurrency:}" = "$key" ]; then
+        echo "$fault"
+        return
+    fi
+    group="$(LC_ALL=C awk '
+        /^[ \t]*#/ { next }
+        /^concurrency:/ { inside = 1; next }
+        /^[^ \t]/ { inside = 0 }
+        inside && /^  group:/ { print; exit }
+    ' < "$workflow")" || return 2
+    case "$group" in
+        *"$test_text"*) ;;
+        *) echo "$fault" ;;
+    esac
+    cancel="$(LC_ALL=C awk '
+        /^[ \t]*#/ { next }
+        /^concurrency:/ { inside = 1; next }
+        /^[^ \t]/ { inside = 0 }
+        inside && /^  cancel-in-progress:/ { print; exit }
+    ' < "$workflow")" || return 2
+    case "$cancel" in
+        "  $cancel_text") ;;
+        *) echo "the concurrency of the workflow does not carry the line \"  $cancel_text\"" ;;
+    esac
+}
+
+# skip_proved_faults <workflow>: for a workflow that runs `--skip-proved`, one line for each thing that the proof reads
+# and that the job changes does not give: the right to read the runs, the token, and the step that names the base of the
+# run. Status 2 when the file could not be read.
+skip_proved_faults() {
+    local workflow="$1" uses="" block="" want="" after=""
+    # shellcheck disable=SC2016 # the text is the text of a workflow
+    local base='      - name: "Base branch: ${{ github.base_ref }}"'
+    uses="$(LC_ALL=C awk '/^[ \t]*#/ { next } /--skip-proved/ { print "yes"; exit }' < "$workflow")" || return 2
+    [ -n "$uses" ] || return 0
+    if ! block="$(job_block "$workflow" changes)"; then
+        return 2
+    fi
+    [ -n "$block" ] || return 0
+    for want in "      contents: read" "      actions: read" "$base"; do
+        has_line "$block" "$want" || echo "the job 'changes' does not carry the line \"$want\" which --skip-proved needs"
+    done
+    if has_line "$block" "$base"; then
+        after="$(grep -xF -A1 -- "$base" <<< "$block" | sed -n 2p)" || return 2
+        [ "$after" = '        run: "true"' ] ||
+            echo "the job 'changes' does not carry the line \"        run: \"true\"\" right after its step that names the base"
+    fi
+    # shellcheck disable=SC2016 # the text is the text of a workflow
+    want='GH_TOKEN: ${{ github.token }}'
+    grep -qF -- "$want" <<< "$block" ||
+        echo "the job 'changes' does not carry the line \"$want\" which --skip-proved needs"
+}
+
 # check_workflow <file>
 check_workflow() {
-    local workflow="$1" faults="" fault=""
+    local workflow="$1" faults="" fault="" more="" proof_faults=""
     if [ "${#CI_LIGHT_JOBS[@]}" -eq 0 ] && [ "${#CI_HEAVY_JOBS[@]}" -eq 0 ]; then
         echo "ci-changes: devkit.conf sets no CI_LIGHT_JOBS and no CI_HEAVY_JOBS, so there is nothing to check" >&2
         exit 2
@@ -456,12 +527,14 @@ check_workflow() {
         echo "ci-changes: $workflow is not a file that can be read" >&2
         exit 2
     fi
-    if ! faults="$(job_table_faults "$workflow")"; then
+    if ! faults="$(job_table_faults "$workflow")" ||
+        ! more="$(concurrency_faults "$workflow")" || ! proof_faults="$(skip_proved_faults "$workflow")"; then
         echo "ci-changes: $workflow could not be checked" >&2
         exit 2
     fi
+    faults="$faults${more:+${faults:+$'\n'}$more}${proof_faults:+${faults:+$'\n'}$proof_faults}"
     if [ -z "$faults" ]; then
-        echo "ci-changes: every job of $workflow is in one group and asks for the answer of its group."
+        echo "ci-changes: every job of $workflow is in one group and asks for the answer of its group, and its concurrency keeps a run of main."
         return
     fi
     while IFS= read -r fault; do echo "ci-changes: $workflow: $fault" >&2; done <<< "$faults"
