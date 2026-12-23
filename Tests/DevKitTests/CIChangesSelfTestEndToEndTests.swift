@@ -165,8 +165,13 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
                 timeout: caseName == nil ? EndToEndFixture.fullSelfTestTimeout : 180)
         }
 
-        func rewrite(_ old: String, _ new: String, in name: String = "ci-changes.sh", file: StaticString = #filePath,
-            line: UInt = #line) throws {
+        func rewrite(
+            _ old: String,
+            _ new: String,
+            in name: String = "ci-changes.sh",
+            file: StaticString = #filePath,
+            line: UInt = #line
+        ) throws {
             let script = resources.appendingPathComponent("Scripts/\(name)")
             let original = try String(contentsOf: script, encoding: .utf8)
             XCTAssertEqual(original.components(separatedBy: old).count, 2, "'\(old)' is in the script once",

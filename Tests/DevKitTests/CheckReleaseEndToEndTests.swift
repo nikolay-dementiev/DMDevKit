@@ -505,8 +505,12 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         let devkit: URL
         let resources: URL
 
-        func run(_ arguments: [String], adding extra: [String: String] = [:], devkitArguments: Bool = false,
-            timeout: TimeInterval = 180) throws -> Captured {
+        func run(
+            _ arguments: [String],
+            adding extra: [String: String] = [:],
+            devkitArguments: Bool = false,
+            timeout: TimeInterval = 180
+        ) throws -> Captured {
             // With devkitArguments the first argument is an option of devkit, which goes before the command.
             let all = devkitArguments ? [arguments[0], "check-release"] + arguments.dropFirst() : ["check-release"] + arguments
             return try fixture.capture(devkit.path, all, in: repository, environment: fixture.shimmedEnvironment(adding: extra),
