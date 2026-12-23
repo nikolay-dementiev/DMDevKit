@@ -200,7 +200,11 @@ def short_timeout(resources, folder):
     return folder / "run.sh"
 
 
-def self_test(resources, scratch):
+class CaseNameError(Exception):
+    """A name that no case has, or that two cases have: status 2, said in plain words."""
+
+
+def self_test(resources, scratch, only=None):
     # The variables of a git hook would aim git init at the repository of the caller.
     local = subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True, text=True)
     environment = {key: value for key, value in os.environ.items() if key not in local.stdout.split()}
@@ -208,6 +212,14 @@ def self_test(resources, scratch):
     cases = [(resources / "run.sh",) + case for case in library_cases() + other_cases()]
     cases.append((short_timeout(resources, scratch / "resources"), "a marked line that does not end is named", slow, [],
         1, "did not finish in 2 seconds", 2))
+    names = [case[1] for case in cases]
+    for name in names:
+        if names.count(name) > 1:
+            raise CaseNameError(f"check-cli-docs: two cases are named '{name}'")
+    if only is not None:
+        cases = [case for case in cases if case[1] == only]
+        if not cases:
+            raise CaseNameError(f"check-cli-docs: no case named '{only}'")
     failed = 0
     for number, (command, name, files, arguments, status, text, calls) in enumerate(cases):
         done, called = run_case(scratch / str(number), command, files, arguments, environment)
@@ -229,7 +241,10 @@ if __name__ == "__main__":
     # Status 1 means a failed case, so whatever stops the self-test is 2.
     try:
         with tempfile.TemporaryDirectory(prefix="check-cli-docs-self-test.") as directory:
-            sys.exit(self_test(Path(sys.argv[1]), Path(directory)))
+            sys.exit(self_test(Path(sys.argv[1]), Path(directory), sys.argv[2] if len(sys.argv) > 2 else None))
+    except CaseNameError as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)
     except Exception as error:
         print(f"check-cli-docs: the self-test could not run to its end: {error!r}", file=sys.stderr)
         sys.exit(2)

@@ -11,7 +11,7 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
         try "BOGUS=1\n".write(to: sut.repository.appendingPathComponent("devkit.conf"), atomically: true, encoding: .utf8)
 
         let result = try sut.fixture.capture(sut.devkit.path, ["check-cli-docs", "--self-test"], in: sut.repository,
-            environment: sut.fixture.shimmedEnvironment(), timeout: 300)
+            environment: sut.fixture.shimmedEnvironment(), timeout: EndToEndFixture.fullSelfTestTimeout)
 
         XCTAssertEqual(result.status, 0, "every case passes: \(result.standardError.prefix(900))")
         let lines = result.standardOutput.split(separator: "\n")
@@ -194,7 +194,8 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
 
         func runSelfTest(caseName: String? = nil) throws -> Captured {
             try fixture.capture(runScript.path, ["check-cli-docs", "--self-test"] + (caseName.map { [$0] } ?? []),
-                in: repository, environment: fixture.shimmedEnvironment(), timeout: caseName == nil ? 300 : 180)
+                in: repository, environment: fixture.shimmedEnvironment(),
+                timeout: caseName == nil ? EndToEndFixture.fullSelfTestTimeout : 180)
         }
 
         func rewrite(_ old: String, _ new: String, in name: String = "check-cli-docs.py", file: StaticString = #filePath,
@@ -213,7 +214,7 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
         let sut = try makeSUT()
         try sut.rewrite(old, new, file: file, line: line)
 
-        let result = try sut.runSelfTest()
+        let result = try sut.runSelfTest(caseName: failingCase)
 
         XCTAssertEqual(result.status, 1, "the self-test fails: \(result.standardError.prefix(300))", file: file, line: line)
         XCTAssertTrue(result.standardError.contains("FAIL: \(failingCase)\n"),
