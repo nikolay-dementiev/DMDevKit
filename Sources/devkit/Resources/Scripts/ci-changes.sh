@@ -3,7 +3,7 @@
 # Tells a CI workflow which jobs a change needs, so that a change of documents only does not use the
 # runners of the jobs that build and test the code.
 #
-#   devkit ci-changes [--json] <event> <base> <ref>
+#   devkit ci-changes [--json] [--skip-proved <workflow>] <event> <base> <ref>
 #   devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 #   devkit ci-changes --check-workflow [<file>]
 #   devkit ci-changes --check-retry-caller <file>
@@ -112,8 +112,9 @@ fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
 usage() {
-    echo "usage: devkit ci-changes [--json] <event> <base> <ref> | [--json] --classify <event> <ref> < <changed" \
-        "paths> | --check-workflow [<file>] | --check-retry-caller <file> | --check-pins <file> | --self-test [<case name>]" >&2
+    echo "usage: devkit ci-changes [--json] [--skip-proved <workflow>] <event> <base> <ref> | [--json] --classify <event> <ref>" \
+        "< <changed paths> | --check-workflow [<file>] | --check-retry-caller <file> | --check-pins <file> |" \
+        "--self-test [<case name>]" >&2
     exit 2
 }
 
@@ -263,7 +264,11 @@ report() {
     job_entries heavy "$HEAVY" ${CI_HEAVY_JOBS[@]+"${CI_HEAVY_JOBS[@]}"}
     object="{\"schema\":1,\"command\":\"ci-changes\",\"event\":$event,\"ref\":$ref,\"reason\":$reason,"
     object="$object\"paths\":[$PATH_ENTRIES],\"groups\":{\"light\":\"$LIGHT\",\"heavy\":\"$HEAVY\"},"
-    object="$object\"jobs\":[$JOB_ENTRIES]}"
+    object="$object\"jobs\":[$JOB_ENTRIES]"
+    if [ -n "$SKIP_PROVED" ]; then
+        object="$object,\"proof\":{\"run\":${PROOF_RUN:-null},\"light\":\"$PROOF_LIGHT\",\"heavy\":\"$PROOF_HEAVY\"}"
+    fi
+    object="$object}"
     if ! is_utf8 "$object"; then
         echo "ci-changes: --json needs paths, an event and a ref in valid UTF-8, checked with iconv" >&2
         exit 2
@@ -333,6 +338,11 @@ run_diff() {
             ;;
     esac
     decide <<< "$paths"
+    if [ -n "$SKIP_PROVED" ]; then
+        # shellcheck source=SCRIPTDIR/lib/ci-changes-proof.sh
+        . "$DEVKIT_RESOURCES/Scripts/lib/ci-changes-proof.sh"
+        proof_apply "$SKIP_PROVED" "$event" "$ref" "$base"
+    fi
     report "$event" "$ref"
 }
 
@@ -526,7 +536,22 @@ if [ "${1:-}" = --json ]; then
     shift
     # Only a decision has an object; any other option here is wrong usage.
     case "${1:-}" in
-        --classify) ;;
+        --classify | --skip-proved) ;;
+        -*) usage ;;
+    esac
+fi
+# The option takes the name of the workflow file that ran the pull request, and goes with the three words of a diff.
+SKIP_PROVED=""
+if [ "${1:-}" = --skip-proved ]; then
+    [ "$#" -eq 5 ] || usage
+    case "$2" in
+        "" | -* | *[!A-Za-z0-9._-]*) usage ;;
+        *.yml | *.yaml) ;;
+        *) usage ;;
+    esac
+    SKIP_PROVED="$2"
+    shift 2
+    case "$1" in
         -*) usage ;;
     esac
 fi
