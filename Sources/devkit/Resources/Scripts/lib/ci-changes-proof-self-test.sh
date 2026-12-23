@@ -503,6 +503,91 @@ st_proof_names() {
         "0 "'"groups":{"light":"run","heavy":"skip"}'" $(st_proof_of 900 unproved-job-not-successful proved)" contained
 }
 
+# st_proof_text <case> <expected> <repository> [<summary file>]: a run with no --json, and what it said about the proof: the
+# answer, the lines of the log that begin with `ci-changes: proof: ` and the page of the step summary, with a slash for
+# each line break.
+st_proof_text() {
+    local name="$1" expected="$2" repository="$3" summary="${4-$ST_DIR/summary.md}" base="" log="" page="none"
+    [ "$ST_SKIP" -eq 0 ] || return 0
+    st_pr_use "$repository"
+    base="$(git -C "$ST_DIR/$repository" rev-parse HEAD^1)"
+    git -C "$ST_DIR/$repository" rev-parse --verify --quiet 'HEAD^2' > "$ST_GH_DIR/head" || echo none > "$ST_GH_DIR/head"
+    rm -f "$ST_DIR/summary.md"
+    GITHUB_STEP_SUMMARY="$summary" st_run "$repository" --skip-proved ci.yml push "$base" refs/heads/main
+    log="$(grep '^ci-changes: proof: ' "$ST_DIR/log" | sed 's/^ci-changes: proof: //' | tr '\n' '/')" || true
+    [ ! -e "$ST_DIR/summary.md" ] || page="$(tr '\n' '/' < "$ST_DIR/summary.md")"
+    st_verdict "$name" "$expected" "$(st_answer) log=$log summary=$page"
+}
+
+st_proof_report() {
+    local title='### ci-changes: what the pull request proved/' proved="" both="" docs=""
+    proved='light: skipped, run 900 of the pull request proved it/heavy: skipped, run 900 of the pull request proved it/'
+    both="${proved//\//\/- }"
+    st_case "the answer of a proof is two lines, and the log and the page of the step summary say why"
+    st_gh_standard
+    st_proof_text "the answer of a proof is two lines, and the log and the page of the step summary say why" \
+        "0 light=skip heavy=skip log=$proved summary=$title- light: skipped, run 900 of the pull request proved it/- heavy: skipped, run 900 of the pull request proved it/" \
+        contained
+    docs='light: skipped, run 900 of the pull request proved it/heavy: skipped by the paths of the change/'
+    st_case "a group that the paths skipped is said so"
+    st_gh_standard
+    st_proof_text "a group that the paths skipped is said so" \
+        "0 light=skip heavy=skip log=$docs summary=$title- light: skipped, run 900 of the pull request proved it/- heavy: skipped by the paths of the change/" \
+        document
+    st_case "a group that the proof did not hold says what was wrong"
+    st_gh_standard
+    st_good_with 'J|test (iOS 26.5)|completed|success' 'J|test (iOS 26.5)|completed|cancelled' |
+        st_tsv "$ST_GH_DIR/jobs-900.tsv"
+    st_proof_text "a group that the proof did not hold says what was wrong" \
+        "0 light=skip heavy=run log=light: skipped, run 900 of the pull request proved it/heavy: runs, not proved: job-not-successful/ summary=$title- light: skipped, run 900 of the pull request proved it/- heavy: runs, not proved: job-not-successful/" \
+        contained
+    st_case "a push that git does not prove says so for both groups"
+    st_gh_standard
+    st_proof_text "a push that git does not prove says so for both groups" \
+        "0 light=run heavy=run log=light: runs, not proved: no-merge-commit/heavy: runs, not proved: no-merge-commit/ summary=$title- light: runs, not proved: no-merge-commit/- heavy: runs, not proved: no-merge-commit/" \
+        linear
+    st_case "a page of the step summary that cannot be written is said, and the answer stands"
+    st_gh_standard
+    st_proof_text "a page of the step summary that cannot be written is said, and the answer stands" \
+        "0 light=skip heavy=skip log=${proved}the page of the step summary could not be written/ summary=none" \
+        contained "$ST_DIR/no/such/folder/summary.md"
+    st_case "the page of the step summary is added to and not written over"
+    st_gh_standard
+    both=""
+    if [ "$ST_SKIP" -eq 0 ]; then
+        st_pr_use contained
+        git -C "$ST_DIR/contained" rev-parse HEAD^2 > "$ST_GH_DIR/head"
+        printf 'earlier\n' > "$ST_DIR/summary.md"
+        GITHUB_STEP_SUMMARY="$ST_DIR/summary.md" st_run contained --skip-proved ci.yml push \
+            "$(git -C "$ST_DIR/contained" rev-parse HEAD^1)" refs/heads/main
+        both="$(head -1 "$ST_DIR/summary.md")"
+    fi
+    st_verdict "the page of the step summary is added to and not written over" earlier "$both"
+    st_case "a run without the option writes no page"
+    st_gh_standard
+    both=no
+    if [ "$ST_SKIP" -eq 0 ]; then
+        st_pr_use contained
+        rm -f "$ST_DIR/summary.md"
+        GITHUB_STEP_SUMMARY="$ST_DIR/summary.md" st_run contained push \
+            "$(git -C "$ST_DIR/contained" rev-parse HEAD^1)" refs/heads/main
+        [ ! -e "$ST_DIR/summary.md" ] || both=yes
+    fi
+    st_verdict "a run without the option writes no page" no "$both"
+    st_case "a pull request with the option writes no page and no line about the proof"
+    st_gh_standard
+    both=no
+    if [ "$ST_SKIP" -eq 0 ]; then
+        st_pr_use contained
+        rm -f "$ST_DIR/summary.md"
+        GITHUB_STEP_SUMMARY="$ST_DIR/summary.md" st_run contained --skip-proved ci.yml pull_request \
+            "$(git -C "$ST_DIR/contained" rev-parse HEAD^1)" refs/pull/1/merge
+        [ ! -e "$ST_DIR/summary.md" ] || both=yes
+        ! grep -q 'proof' "$ST_DIR/log" || both=yes
+    fi
+    st_verdict "a pull request with the option writes no page and no line about the proof" no "$both"
+}
+
 # st_proof_cases: the cases of the proof, with the `gh` of the self-test in front of the real one.
 st_proof_cases() {
     local before_path="$PATH"
@@ -516,6 +601,7 @@ st_proof_cases() {
     st_proof_failures
     st_proof_base
     st_proof_names
+    st_proof_report
     PATH="$before_path"
     unset GITHUB_REPOSITORY
 }
