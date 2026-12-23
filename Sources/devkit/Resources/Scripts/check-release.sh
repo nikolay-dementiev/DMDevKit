@@ -7,7 +7,8 @@
 #   devkit check-release --notes <version>   print the changelog section of that version
 #   devkit check-release --latest [<file>]   print the newest release heading of the changelog: version and date
 #   devkit check-release --releases [<file>] print every release heading of the changelog, newest first
-#   devkit check-release --self-test         run the decisions of this script in scratch repositories
+#   devkit check-release --self-test [<case name>]   run the decisions of this script in scratch repositories, or the one case
+#                                            of that exact name
 #
 # A release starts from a tag that is the version itself, such as 1.1.0. The newest heading of
 # CHANGELOG.md must be `## [1.1.0] - YYYY-MM-DD`, with the date of the release. The release notes
@@ -56,7 +57,8 @@
 #
 # --self-test builds a scratch repository for each decision and runs a copy of this script in it,
 # with the real check-api --since, a python3 that is missing or fails, and a digester
-# that finds a break or cannot run. It needs git and python3, and no compiler.
+# that finds a break or cannot run. It needs git and python3, and no compiler. With a case name only that case runs, with the
+# same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 #
 # Where Scripts/check-api-digester.sh exists, a release that keeps its major version is also
 # compared with the previous one by swift-api-digester, which classifies what lines cannot, such as
@@ -112,9 +114,10 @@ CHANGELOG="$ROOT/CHANGELOG.md"
 # git and python3 and no compiler; a stub takes its place only for a status that the real script
 # cannot be made to give.
 SELF_TEST_WORK=""
+SELF_TEST_CASE=""
 self_test() {
     local total=0 failures=0 number=0 variable absent_note tool tool_path no_python broken_python
-    local real_git no_merge_base old_git no_tag_list
+    local real_git no_merge_base old_git no_tag_list seen_names=""
     local git_local=()
     # The settings every scenario writes into its own devkit.conf: the repository under test is never read.
     FROZEN_POD_VERSION="1.1.0"
@@ -433,6 +436,15 @@ SHIM
         local name="$1" expected_status="$2" expected_text="$3" directory output status=0 run_path="$PATH"
         local arguments=() actions_env=()
         shift 3
+        # A name two cases have would let a named run stand for one of them, so the names are checked in every run.
+        if grep -q -x -F -- "$name" <<< "$seen_names"; then
+            echo "check-release: self-test: two cases are named '$name'" >&2
+            exit 2
+        fi
+        seen_names="$seen_names$name"$'\n'
+        if [ -n "$SELF_TEST_CASE" ] && [ "$name" != "$SELF_TEST_CASE" ]; then
+            return 0
+        fi
         number=$((number + 1))
         reset_case
         apply "$@"
@@ -619,7 +631,11 @@ SHIM
     run_case "silence about the pod is exit 2 even with no podspec" 2 "must set FROZEN_POD_VERSION" frozen=no nopodspec=yes
 
     if [ "$total" -eq 0 ]; then
-        echo "check-release: self-test: no case ran" >&2
+        if [ -n "$SELF_TEST_CASE" ]; then
+            echo "check-release: self-test: no case named '$SELF_TEST_CASE'" >&2
+        else
+            echo "check-release: self-test: no case ran" >&2
+        fi
         exit 2
     fi
     if [ "$failures" -gt 0 ]; then
@@ -631,10 +647,11 @@ SHIM
 }
 
 if [ "${1:-}" = "--self-test" ]; then
-    if [ "$#" -ne 1 ]; then
-        echo "usage: devkit check-release --self-test" >&2
+    if [ "$#" -gt 2 ]; then
+        echo "usage: devkit check-release --self-test [<case name>]" >&2
         exit 2
     fi
+    SELF_TEST_CASE="${2:-}"
     self_test
 fi
 
