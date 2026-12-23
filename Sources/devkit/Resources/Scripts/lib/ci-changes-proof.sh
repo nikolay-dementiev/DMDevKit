@@ -223,8 +223,41 @@ proof_group() {
     PROOF_GROUP=proved
 }
 
-# proof_apply <workflow> <event> <ref> <base>: for a push to main, lowers LIGHT and HEAVY to skip where the proof holds.
+# proof_text <group> <what became of it>: the line that says it, none for a run that is not a push to main.
+proof_text() {
+    case "$2" in
+        proved) printf '%s: skipped, run %s of the pull request proved it\n' "$1" "$PROOF_RUN" ;;
+        not-needed) printf '%s: skipped by the paths of the change\n' "$1" ;;
+        unproved-*) printf '%s: runs, not proved: %s\n' "$1" "${2#unproved-}" ;;
+    esac
+}
+
+# proof_report: says what became of each group in the log and, when the runner names a page, on the page of the step
+# summary, which the owner reads. The lines are fixed words and a run number, so no line is a workflow command. A page
+# that cannot be written is said, and the answer stands.
+proof_report() {
+    local lines="" line="" page=""
+    lines="$(proof_text light "$PROOF_LIGHT"; proof_text heavy "$PROOF_HEAVY")"
+    [ -n "$lines" ] || return 0
+    page="### ci-changes: what the pull request proved"$'\n'
+    while IFS= read -r line; do
+        echo "ci-changes: proof: $line" >&2
+        page="$page- $line"$'\n'
+    done <<< "$lines"
+    [ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
+    if ! { printf '%s' "$page" >> "$GITHUB_STEP_SUMMARY"; } 2> /dev/null; then
+        echo "ci-changes: proof: the page of the step summary could not be written" >&2
+    fi
+}
+
+# proof_apply <workflow> <event> <ref> <base>: decides, then says what it decided.
 proof_apply() {
+    proof_decide "$@"
+    proof_report
+}
+
+# proof_decide <workflow> <event> <ref> <base>: for a push to main, lowers LIGHT and HEAVY to skip where the proof holds.
+proof_decide() {
     local workflow="$1" event="$2" ref="$3" base="$4"
     # shellcheck disable=SC2034
     PROOF_RUN="" PROOF_LIGHT=not-applicable PROOF_HEAVY=not-applicable
