@@ -104,6 +104,25 @@ final class ConfLoaderTests: XCTestCase {
         }
     }
 
+    func test_coverageSettings_areTwoSingleValuesAndTwoArrays() throws {
+        let set = try makeSUT(conf: """
+        DEVKIT_CONF_VERSION=1
+        COVERAGE_TARGET="Lib"
+        COVERAGE_FLOOR=92.5
+        COVERAGE_EXCLUDE_FILES=("UI/P.swift|why it is out")
+        COVERAGE_EXCLUDE_TYPES=("Preview|why")
+        """)
+        let unset = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n")
+
+        let result = try set.run("printf '[%s]' \"$COVERAGE_TARGET\" \"$COVERAGE_FLOOR\" " +
+            "\"${COVERAGE_EXCLUDE_FILES[@]}\" \"${COVERAGE_EXCLUDE_TYPES[@]}\"")
+
+        XCTAssertEqual(result.standardOutput, "[Lib][92.5][UI/P.swift|why it is out][Preview|why]",
+            "the four settings of the coverage gate are names of schema version 1 and keep their text")
+        XCTAssertEqual(try unset.run("echo ${#COVERAGE_EXCLUDE_FILES[@]} ${#COVERAGE_EXCLUDE_TYPES[@]}").standardOutput,
+            "0 0\n", "the two exclusion lists are empty and safe under set -u when not given")
+    }
+
     func test_unknownName_isRejectedAndNamed() throws {
         let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\nMODULE=Foo\nLIBRARY_DIR=Sources/Foo\n")
 
