@@ -17,6 +17,8 @@ WARNING = re.compile(r"/Sources/Snippet\d+(Swift5)?/[^:]+:\d+:\d+: warning:")
 BLOCK_ERROR = re.compile(r"/Sources/Snippet\d+(Swift5)?/")
 BLOCK_NAME = re.compile(r"/Sources/(Snippet\d+)(?:Swift5)?/")
 CANARY_WARNING = re.compile(r"/Sources/SnippetCanary/[^:]+:\d+:\d+: warning:")
+# Xcode names the scheme of a package after the package, so the iOS one is named after the product it is built by.
+PACKAGE_NAMES = {"tool": "SnippetTools", "ios": "Snippets"}
 CANARY = "SnippetCanary"
 CANARY_CODE = "var neverChanged = 1\nprint(neverChanged)\n"
 MAP_NOTE = "Snippet numbers map to their files and lines in .build/check-snippets/lines.txt"
@@ -110,11 +112,11 @@ class Build:
                 file = "main.swift" if kind == "tool" else f"{target}.swift"
                 self.write(os.path.join(folder, "Sources", target), file, block.text)
                 targets.append((target, mode, block))
+        # The variable is in a function: a global of main.swift gives no warning.
+        canary = os.path.join(folder, "Sources", CANARY)
+        self.write(canary, f"{CANARY}.swift", "public func snippetCanary() {\n" + CANARY_CODE + "}\n")
         if kind == "tool":
-            self.write(os.path.join(folder, "Sources", CANARY), "main.swift", CANARY_CODE)
-        else:
-            body = "public func snippetCanary() {\n" + CANARY_CODE + "}\n"
-            self.write(os.path.join(folder, "Sources", CANARY), f"{CANARY}.swift", body)
+            self.write(canary, "main.swift", "snippetCanary()\n")
         self.write(folder, "Package.swift", self.manifest(kind, targets, platforms))
         return folder, targets
 
@@ -135,7 +137,7 @@ class Build:
             products = f"products: [.library(name: \"Snippets\", targets: [{names}])],\n"
         return (
             "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(\n"
-            f"name: \"Snippets{kind}\",\nplatforms: [{platform}],\n{products}"
+            f"name: \"{PACKAGE_NAMES[kind]}\",\nplatforms: [{platform}],\n{products}"
             f"dependencies: [.package(name: {quoted(self.module)}, path: {quoted(self.root)})],\n"
             "targets: [\n" + "\n".join(lines) + "\n])\n"
         )

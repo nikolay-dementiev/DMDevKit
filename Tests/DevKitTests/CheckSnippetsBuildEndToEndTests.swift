@@ -167,7 +167,7 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         if only and target != only:
             continue
         folder = package + "/Sources/" + target
-        source = folder + "/" + os.listdir(folder)[0]
+        source = folder + "/" + sorted(os.listdir(folder))[0]
         text = open(source).read()
         if not (os.environ.get("FAKE_NO_LINE") and target != "SnippetCanary"):
             if name == "swift":
