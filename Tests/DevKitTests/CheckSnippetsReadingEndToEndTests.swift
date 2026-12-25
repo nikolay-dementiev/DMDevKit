@@ -51,7 +51,8 @@ final class CheckSnippetsReadingEndToEndTests: XCTestCase {
     }
 
     func test_aDocCommentBlockThatIsOpenAtTheEndOfTheFile_isAFinding() throws {
-        let sut = try makeSUT(files: ["Sources/Lib/A.swift": "/// ```swift\n/// let x = 1\n"])
+        // No newline at the end: nothing comes after the last line of the block.
+        let sut = try makeSUT(files: ["Sources/Lib/A.swift": "/// ```swift\n/// let x = 1"])
 
         let result = try sut.run()
 
