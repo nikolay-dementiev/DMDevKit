@@ -136,7 +136,8 @@ final class CoverageGateEndToEndTests: XCTestCase {
             "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=50\n"] {
             let result = try makeSUT(report: Report.full.json, conf: conf).run(flags: ["--json"])
 
-            let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any])
+            let parsed = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+            let envelope = try XCTUnwrap(parsed as? [String: Any])
             XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
                 "the settings are what is wrong: \(result.standardOutput)")
         }

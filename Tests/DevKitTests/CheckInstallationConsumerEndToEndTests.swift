@@ -32,7 +32,8 @@ final class CheckInstallationConsumerEndToEndTests: XCTestCase {
         for conf in ["DEVKIT_CONF_VERSION=1\nMODULE=\"Lib\"\n", "DEVKIT_CONF_VERSION=1\nUNKNOWN_SETTING=1\n"] {
             let result = try InstallationRig(testCase: self, conf: conf).run(flags: ["--json"])
 
-            let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any])
+            let parsed = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+            let envelope = try XCTUnwrap(parsed as? [String: Any])
             XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
                 "the settings are what is wrong: \(result.standardOutput)")
         }
@@ -68,7 +69,8 @@ final class CheckInstallationConsumerEndToEndTests: XCTestCase {
             withDestinationPath: "Lib.swift")
         _ = try rig.fixture.capture("/usr/bin/env", ["git", "add", "-A"], in: rig.repository)
 
-        let result = try rig.run()
+        // Empty here, so that the value the build sees is the one the command set.
+        let result = try rig.run(environment: ["NO_COLOR": ""])
 
         XCTAssertEqual(result.status, 0, "every check holds: \(result.standardError)")
         let calls = try rig.calls()

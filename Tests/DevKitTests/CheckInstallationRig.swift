@@ -142,7 +142,8 @@ struct InstallationRig {
                     if os.path.islink(path):
                         log.write("link " + os.path.relpath(path, os.path.join(probe, "Lib")) + "\\n")
         for target in json.load(open(os.path.join(folder, "consumer.json")))["targets"]:
-            if target["type"] == "test" and not os.path.exists(os.path.join(where, "Tests", target["name"], target["name"] + ".swift")):
+            name = target["name"]
+            if target["type"] == "test" and not os.path.exists(os.path.join(where, "Tests", name, name + ".swift")):
                 print("error: a test target without a source"); sys.exit(1)
         if os.environ.get("FAKE_BUILD_FAIL"):
             print("Fetching\\n/x/App.swift:1:8: error: no such module 'Lib'"); sys.exit(1)

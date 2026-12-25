@@ -201,7 +201,8 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
 
             let result = try sut.run(["--json"])
 
-            let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any])
+            let parsed = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+            let envelope = try XCTUnwrap(parsed as? [String: Any])
             XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
                 "the settings are what is wrong: \(result.standardOutput)")
         }
