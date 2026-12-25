@@ -123,6 +123,32 @@ final class ConfLoaderTests: XCTestCase {
             "0 0\n", "the two exclusion lists are empty and safe under set -u when not given")
     }
 
+    func test_installationSettings_areOneStringAndOneArray() throws {
+        let sut = try makeSUT(conf: """
+        DEVKIT_CONF_VERSION=1
+        INSTALL_URL="https://example.com/Lib.git"
+        INSTALL_DEPENDENCIES=("dep|https://example.com/Dep.git|1.0.0|2.0.0|runtime")
+        """)
+
+        let result = try sut.run("printf '[%s]' \"$INSTALL_URL\" \"${INSTALL_DEPENDENCIES[@]}\"")
+
+        XCTAssertEqual(result.standardOutput, "[https://example.com/Lib.git][dep|https://example.com/Dep.git|1.0.0|2.0.0|runtime]",
+            "both are names of schema version 1 and keep their text")
+    }
+
+    func test_theChangelogReader_saysWhoAsked_whenItIsGivenAName_andCheckReleaseOtherwise() throws {
+        let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n")
+        let library = EndToEndFixture.resourceFolder(for: Self.self).appendingPathComponent("Scripts/lib/changelog-headings.sh")
+
+        let result = try sut.run(". '\(library.path)'; printf '## [Unreleased]\\n' > C.md; "
+            + "changelog_read C.md 1 rows check-installation || true; changelog_read C.md 1 rows || true")
+
+        XCTAssertEqual(result.standardError,
+            "check-installation: C.md has no release heading of the form '## [x.y.z] - YYYY-MM-DD'\n"
+                + "check-release: C.md has no release heading of the form '## [x.y.z] - YYYY-MM-DD'\n",
+            "the name is given by the caller, and the one of check-release stays byte for byte")
+    }
+
     func test_unknownName_isRejectedAndNamed() throws {
         let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\nMODULE=Foo\nLIBRARY_DIR=Sources/Foo\n")
 
