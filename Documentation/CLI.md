@@ -137,6 +137,7 @@ release: a key is never renamed or removed within a major version. A key that is
 | `prepare-simulator` | `udid` (string) | exit 0 |
 | `launch-example` | `udid`, `app` (absolute path), `bundleId`, `built` (bool), `pid` (int), `screenshot` (absolute path, or null), `settledAfterMs` (int, or null), `terminated` (bool) | exit 0 only |
 | `check-release` | `version`, `released` (`YYYY-MM-DD`), `pod` (the frozen pod version, not written when the library has no pod) | exit 0 only |
+| `check-installation` | `manifests` (strings, the manifest files read), `version` (the one the README asks for), `copy` (the name of the tagged copy), `build` (`host` or `ios-simulator`), `findings` (strings); a key whose check did not run holds the empty text, and the two lists are empty | exit 0 and exit 1 |
 
 A row of `lint.violations` has `file` (string), `line` (int), `column` (int, or null when SwiftLint gives none), `severity`
 (`error` or `warning`), `rule` (the identifier of the rule) and `message`. The rows follow SwiftLint's json reporter through
