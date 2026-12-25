@@ -60,13 +60,13 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
     }
 
     func test_aPathWithLettersOutsideASCII_isWrittenAsItIs() throws {
-        let sut = try makeSUT(blocks: ["README.md": [Self.tool]], name: "Проєкт")
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]], name: "Café")
 
         let result = try sut.run()
 
         XCTAssertEqual(result.status, 0, "the build runs: \(result.standardError)")
         let manifest = try sut.generated("tool/Package.swift")
-        XCTAssertTrue(manifest.contains("Проєкт"), "a Swift string has no \\u escape of four digits: \(manifest)")
+        XCTAssertTrue(manifest.contains("Café"), "a Swift string has no \\u escape of four digits: \(manifest)")
     }
 
     func test_anImportOfUIKit_inAPackageWithNoIOS_isAFinding() throws {
