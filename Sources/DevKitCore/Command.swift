@@ -128,6 +128,12 @@ public struct CommandTable: Sendable, Equatable {
                 + "--check-workflow, --check-retry-caller, --self-test"
         ),
         Command(
+            name: "check-installation",
+            scriptPath: "Scripts/check-installation.sh",
+            summary: "Prove that a consumer gets no unapproved dependency or code and that the README manifest builds: "
+                + "--self-test"
+        ),
+        Command(
             name: "check-snippets",
             scriptPath: "Scripts/check-snippets.sh",
             summary: "Build every Swift code block of the documents and doc comments, and fail on an error or a warning"

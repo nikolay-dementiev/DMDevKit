@@ -7,6 +7,9 @@ All notable changes to DMDevKit are written here. The format follows
 
 ### Added
 
+- `devkit check-installation`: fails on a dependency, plugin, downloaded binary, unsafe flag or environment read that
+  `devkit.conf` does not approve, and on a README installation manifest that does not build from a tagged copy of the sources.
+  A library that adopts it moves its pin in the same pull request.
 - `devkit check-snippets`: builds every Swift code block of the tracked Markdown files and of the doc comments under `Sources/`,
   and fails on an error or a warning. A library that adopts it moves its pin in the same pull request.
 - `devkit coverage-gate <result bundle>`: fails when the line coverage of the library target is under the floor of `devkit.conf`

@@ -935,6 +935,43 @@ has a fault or a case failed; 2 wrong usage, a devkit.conf that is refused or ha
 fails, a check or a self-test that cannot be made, text for --json that is not valid UTF-8 (nothing is
 printed), or run outside devkit.
 
+### check-installation
+
+Proves that what a consumer of the package gets is what the repository promises: no dependency, plugin, downloaded binary,
+unsafe flag or environment read that nobody approved, and a README manifest that resolves and builds from a tagged copy.
+
+```text
+devkit check-installation
+devkit check-installation --self-test [<case name>]
+```
+
+Every manifest file is read (Package.swift and Package@swift-\*.swift). The README has one Swift block with `Package(` that
+asks for this package with url: and from:, at the URL of INSTALL\_URL and the version of the newest release heading of
+CHANGELOG.md, and declares platforms no lower than the package's. That manifest, pointed at a tagged copy of the tracked
+sources, is built for the host when the package declares macOS, else for the iOS simulator at the package's floor, with
+caches of its own, and resolves this package and the approved runtime dependencies only.
+
+The settings of devkit.conf:
+
+```text
+MODULE                 the module the consumer imports
+INSTALL_URL            the URL that a consumer's manifest names, as the README writes it
+INSTALL_DEPENDENCIES   "identity|url|lower|upper|role" for each approved dependency; role runtime or test
+```
+
+--self-test runs the decisions on texts it carries, without a compiler or the network, or the one case of that name.
+
+Needs git, python3, swift and, for a simulator build, xcrun.
+
+Example:
+
+```text
+devkit check-installation
+```
+
+Exit codes: 0 every check holds; 1 a finding; 2 the check could not be made: wrong usage, a setting or a tool is missing,
+something could not be read or run, or run outside devkit.
+
 ### check-snippets
 
 Builds every Swift code block of the documents and of the doc comments, and fails when one does not compile cleanly.

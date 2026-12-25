@@ -232,6 +232,19 @@ Reads the tracked Markdown files and the `///` comments under `Sources/`. A bloc
 </details>
 
 <details>
+<summary><code>devkit check-installation</code>: proves what a consumer of the package gets</summary>
+
+```sh
+swift run --package-path Tools devkit check-installation
+```
+
+Reads every manifest file, holds the README's installation manifest against the changelog and the package, and builds it
+against a tagged copy of the sources. `devkit.conf` names `MODULE`, `INSTALL_URL` and the approved `INSTALL_DEPENDENCIES`. `--self-test` checks
+its decisions without a compiler.
+
+</details>
+
+<details>
 <summary><code>devkit check-wrappers</code>: proves that the wrapper scripts forward faithfully</summary>
 
 ```sh
@@ -328,7 +341,7 @@ The statuses of `devkit` itself, and that a script's own status is passed throug
 ## Status
 
 Release 1.3.0 has the commands `prepare-simulator`, `launch-example`, `ci-retry`, `check-tag`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
-`export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. The next release adds `coverage-gate` and `check-snippets`. It runs on
+`export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. The next release adds `coverage-gate`, `check-snippets` and `check-installation`. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).
 The CI installs `shellcheck` and `actionlint` from
 Homebrew at whatever version Homebrew has;
