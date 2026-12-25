@@ -16,6 +16,7 @@ IOS_IMPORT = re.compile(r"^\s*(@\w+(\([^)]*\))?\s+)*import\s+(UIKit|SwiftUI)\b",
 WARNING = re.compile(r"/Sources/Snippet\d+(Swift5)?/[^:]+:\d+:\d+: warning:")
 BLOCK_ERROR = re.compile(r"/Sources/Snippet\d+(Swift5)?/")
 BLOCK_NAME = re.compile(r"/Sources/(Snippet\d+)(?:Swift5)?/")
+PLACED_ERROR = re.compile(r"^(/[^:]+):\d+:\d+: (fatal )?error:")
 CANARY_WARNING = re.compile(r"/Sources/SnippetCanary/[^:]+:\d+:\d+: warning:")
 # Xcode names the scheme of a package after the package, so the iOS one is named after the product it is built by.
 PACKAGE_NAMES = {"tool": "SnippetTools", "ios": "Snippets"}
@@ -75,8 +76,7 @@ class Build:
         return "tool" if "macos" in platforms else "ios"
 
     def platforms(self):
-        # The two streams apart: a warning about the manifest must not get into the JSON.
-        result = self.run(["swift", "package", "dump-package", "--package-path", self.root], stderr=subprocess.PIPE)
+        result = self.run(["swift", "package", "dump-package", "--package-path", self.root])
         if result.returncode != 0:
             raise CouldNotCheck(f"the package of the repository does not evaluate: {result.stderr[-2000:]}")
         try:
@@ -87,17 +87,21 @@ class Build:
             raise CouldNotCheck("the package declares no iOS and no macOS platform, so there is nothing to build the blocks for")
         return found
 
-    def run(self, command, cwd=None, stderr=subprocess.STDOUT):
+    def run(self, command, cwd=None):
+        """Run with the two streams apart: in one pipe the lines of a compiler cut each other."""
         environment = dict(os.environ, NO_COLOR="1")
-        return subprocess.run(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=stderr, encoding="utf-8", errors="replace", check=False)
+        return subprocess.run(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL, capture_output=True,
+                              encoding="utf-8", errors="replace", check=False)
+
+    def log_of(self, result):
+        return f"{result.stdout}\n{result.stderr}\n"
 
     def evaluate(self, name, block):
         folder = os.path.join(self.work, "manifests", name)
         self.write(folder, "Package.swift", block.text)
         result = self.run(["swift", "package", "dump-package", "--package-path", folder])
         if result.returncode != 0:
-            lines = "\n".join(result.stdout.splitlines()[:20])
+            lines = "\n".join(self.log_of(result).strip().splitlines()[:20])
             self.findings.append(f"the manifest at {block.path}:{block.line} does not evaluate:\n{lines}")
 
     def write(self, folder, name, text):
@@ -158,20 +162,38 @@ class Build:
         folder, targets = self.generate(kind, blocks, platforms)
         command, cwd = self.command(kind, folder)
         result = self.run(command, cwd)
-        log = result.stdout
+        log = self.log_of(result)
         self.write(self.work, f"{kind}.log", log)
         if result.returncode == 0:
             self.prove(kind, targets, log)
             return
-        # `swift build` stops at the first target that fails, so each is built alone to name every broken block.
-        if kind == "tool":
-            log += "".join(self.run(self.command(kind, folder, target)[0]).stdout for target, _, _ in targets)
-        errors = sorted({line for line in log.splitlines() if "error:" in line and BLOCK_ERROR.search(line)})
-        if errors:
+        # `swift build` stops at the first target that fails, so each is built alone to name every broken block, but only
+        # when the first build named one: a dependency that cannot be reached is not tried once for each block.
+        if kind == "tool" and self.block_errors(log) and not self.outside_errors(log):
+            log += "".join(self.log_of(self.run(self.command(kind, folder, target)[0])) for target, _, _ in targets)
+            self.write(self.work, f"{kind}.log", log)
+        outside = self.outside_errors(log)
+        errors = self.block_errors(log)
+        if outside:
+            self.could_not.append("the package or a dependency does not build, so no block is judged:\n"
+                                  + "\n".join(outside[:20]))
+        elif errors:
             self.findings.append(f"{label} do not build:\n" + "\n".join(errors[:20]) + self.where(blocks, errors))
         else:
             tail = "\n".join(log.splitlines()[-15:])
             self.could_not.append(f"the build could not run:\n{tail}")
+
+    def block_errors(self, log):
+        return sorted({line for line in log.splitlines() if "error:" in line and BLOCK_ERROR.search(line)})
+
+    def outside_errors(self, log):
+        """Errors with a place outside the generated blocks: what failed is not a document."""
+        found = set()
+        for line in log.splitlines():
+            placed = PLACED_ERROR.match(line)
+            if placed and not BLOCK_ERROR.search(placed.group(1)):
+                found.add(line)
+        return sorted(found)
 
     def where(self, blocks, lines):
         """The file and line of each block that the lines name."""

@@ -1,7 +1,7 @@
 """The work of check-snippets.sh: read the blocks of the repository and judge them.
 
-Arguments: verdict file, repository root, module, the Swift language modes (as "5 6"). Status 0 when it judged, with
-'clean' or 'finding' written to the verdict file; 2 when it could not judge.
+Arguments: verdict file, repository root, module, the Swift language modes (as "5 6"), reason file. Status 0 when it judged, with
+'clean' or 'finding' written to the verdict file; 2 when it could not judge, with why in the reason file.
 """
 
 import os
@@ -48,15 +48,18 @@ def judge(root, module, modes):
 
 def main():
     try:
-        verdict_file, root, module, modes = sys.argv[1:5]
+        verdict_file, root, module, modes, reason_file = sys.argv[1:6]
         verdict = judge(root, module, modes.split())
         with open(verdict_file, "w", encoding="utf-8") as handle:
             handle.write(verdict)
         return 0
     except CouldNotCheck as error:
-        print(f"check-snippets: {error}", file=sys.stderr)
+        reason = str(error)
     except Exception as error:  # Whatever else: nothing was judged.
-        print(f"check-snippets: could not check: {error!r}", file=sys.stderr)
+        reason = f"could not check: {error!r}"
+    print(f"check-snippets: {reason}", file=sys.stderr)
+    with open(sys.argv[5], "w", encoding="utf-8") as handle:
+        handle.write(reason)
     return 2
 
 
