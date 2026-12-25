@@ -32,7 +32,8 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
     }
 
     func test_aPackageWithNoMacOS_buildsEveryBlockForIOS() throws {
-        let sut = try makeSUT(blocks: ["README.md": [Self.tool]], platforms: ["ios": "18.0"])
+        // A declaration: a file of a library target takes no top-level expression.
+        let sut = try makeSUT(blocks: ["README.md": ["import Lib\nfunc show() {}\n"]], platforms: ["ios": "18.0"])
 
         let result = try sut.run()
 
@@ -82,6 +83,27 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
 
         XCTAssertTrue(result.standardError.contains("Snippet01 README.md:2"), "the first: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("Snippet02 README.md:7"), "the second: \(result.standardError)")
+    }
+
+    func test_aBlockLeftFromAnEarlierRun_isNotBuilt_andAWarningOfTheLibraryIsNotAFinding() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]])
+        let stale = sut.repository.appendingPathComponent(".build/check-snippets/tool/Sources/Snippet99")
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
+        try "BREAKME\n".write(to: stale.appendingPathComponent("main.swift"), atomically: true, encoding: .utf8)
+
+        let result = try sut.run(environment: ["FAKE_LIBRARY_WARNING": "1"])
+
+        XCTAssertEqual(result.status, 0, "the folder is written anew, and only a block's warning counts: \(result.standardError)")
+    }
+
+    func test_theBuilds_skipThePluginQuestion_andGoOnAfterAnError() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.ios]])
+
+        _ = try sut.run()
+
+        let calls = try String(contentsOf: sut.fixture.directory.appendingPathComponent("calls"), encoding: .utf8)
+        XCTAssertTrue(calls.contains("-skipPackagePluginValidation"), "a build plugin must not stop the build: \(calls)")
+        XCTAssertTrue(calls.contains("-IDEBuildingContinueBuildingAfterErrors=YES"), "every broken block is named: \(calls)")
     }
 
     // MARK: - Findings
@@ -200,6 +222,7 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
     def option(flag):
         return args[args.index(flag) + 1] if flag in args else None
 
+    open(os.path.join(os.path.dirname(dump), "calls"), "a").write(name + " " + " ".join(args) + "\\n")
     if args[:2] == ["package", "dump-package"]:
         folder = option("--package-path")
         if "/manifests/" not in folder:
@@ -210,6 +233,8 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         print("{}"); sys.exit(0)
     if os.environ.get("FAKE_RESOLVE_FAIL"):
         print("error: could not resolve the package dependencies"); sys.exit(1)
+    if os.environ.get("FAKE_LIBRARY_WARNING"):
+        print("/x/Sources/Lib/Lib.swift:1:1: warning: the library's own")
     package = option("--package-path") or os.getcwd()
     only = option("--target")
     status = 0
