@@ -1,0 +1,242 @@
+import XCTest
+import Foundation
+
+/// `devkit coverage-gate` on synthetic `xccov` reports: a stand-in `xcrun` prints the report a test builds, so no Xcode
+/// is needed. A function is written `(name, executable, covered)`; the totals of a file are the sums of its functions.
+final class CoverageGateEndToEndTests: XCTestCase {
+    // MARK: - The exit contract
+
+    func test_theStatusOfEveryReport_is0At100Percent_1BelowTheFloor_and2WhenNothingWasMeasured() throws {
+        let rows: [(String, String, Int32)] = [
+            ("100 percent", Report.full.json, 0),
+            ("50 percent", Report.half.json, 1),
+            ("target absent", Report(target: "Other").json, 2),
+            ("zero lines", Report.zero.json, 2),
+            ("missing keys", #"{"targets":[{"name":"Lib","files":[{"name":"A.swift","path":"/w/A.swift"}]}]}"#, 2),
+            ("no JSON", "not json", 2),
+            ("framework", Report(target: "Lib.framework").json, 0),
+            ("two targets", Report.twoTargets, 2)
+        ]
+        for (name, json, status) in rows {
+            let result = try makeSUT(report: json).run()
+
+            XCTAssertEqual(result.status, status, "\(name): \(result.standardError)")
+            XCTAssertFalse(result.standardError.contains("Traceback"), "\(name): no traceback")
+        }
+    }
+
+    func test_aFailingXccov_isStatus2WithItsWordsAndTheXcodeHint() throws {
+        let sut = try makeSUT(report: "", xcrunBody: "echo 'Error: no coverage' >&2\nexit 1\n")
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 2, "no measurement")
+        XCTAssertTrue(result.standardError.contains("xccov could not read a coverage report from"),
+            "the message: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("-enableCodeCoverage YES"), "the hint: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("Error: no coverage"), "xccov's own words: \(result.standardError)")
+    }
+
+    func test_aSecondArgument_isAUsageError_notAFloor() throws {
+        let sut = try makeSUT(report: Report.half.json)
+
+        let result = try sut.run(["Fake.xcresult", "0"])
+
+        XCTAssertEqual(result.status, 2, "the floor comes from devkit.conf alone")
+        XCTAssertTrue(result.standardError.contains("usage: devkit coverage-gate <result bundle>"),
+            "the usage: \(result.standardError)")
+    }
+
+    func test_aMissingBundle_isStatus2BeforeXccovRuns() throws {
+        let sut = try makeSUT(report: Report.full.json, xcrunBody: "touch \"$0.called\"\n")
+
+        let result = try sut.run(["Gone.xcresult"])
+
+        XCTAssertEqual(result.status, 2, "no bundle")
+        XCTAssertTrue(result.standardError.contains("no result bundle at"), "the message: \(result.standardError)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sut.fixture.shimDirectory.path + "/xcrun.called"),
+            "xcrun is not called")
+    }
+
+    // MARK: - Settings
+
+    func test_aFloorBelow90OrNoNumber_andAMissingTarget_areStatus2NamingTheSetting() throws {
+        for line in ["COVERAGE_FLOOR=89", "COVERAGE_FLOOR=abc", "COVERAGE_FLOOR=", ""] {
+            let result = try makeSUT(report: Report.full.json, conf: "COVERAGE_TARGET=\"Lib\"\n\(line)\n").run()
+
+            XCTAssertEqual(result.status, 2, "'\(line)'")
+            XCTAssertTrue(result.standardError.contains("COVERAGE_FLOOR"), "'\(line)': \(result.standardError)")
+        }
+        let noTarget = try makeSUT(report: Report.full.json, conf: "COVERAGE_FLOOR=90\n").run()
+        XCTAssertEqual(noTarget.status, 2, "a target is required")
+        XCTAssertTrue(noTarget.standardError.contains("COVERAGE_TARGET"), "the setting is named: \(noTarget.standardError)")
+    }
+
+    // MARK: - Targets
+
+    func test_theNumberOfMatchingTargets_mustBeOne_andTheMessageNamesThem() throws {
+        let none = try makeSUT(report: Report(target: "Other").json).run()
+        let two = try makeSUT(report: Report.twoTargets).run()
+
+        XCTAssertTrue(none.standardError.contains("the report has 0 targets named Lib, not one. Targets: Other."),
+            "none: \(none.standardError)")
+        XCTAssertTrue(two.standardError.contains("the report has 2 targets named Lib, not one. Targets: Lib, Lib.framework."),
+            "two: \(two.standardError)")
+    }
+
+    // MARK: - Exclusions
+
+    func test_anExcludedFile_isLeftOutWithItsReason_andOnlyThatPath() throws {
+        let report = Report(files: [("A.swift", [("A.run()", 50, 50)]), ("UI/P.swift", [("P.render()", 20, 0)]),
+            ("Other/P.swift", [("Q.go()", 10, 10)])])
+
+        let result = try makeSUT(report: report.json, extra: "COVERAGE_EXCLUDE_FILES=(\"UI/P.swift|why\")\n").run()
+
+        XCTAssertEqual(result.status, 0, "the excluded file does not count: \(result.standardError)")
+        XCTAssertTrue(result.standardOutput.hasPrefix("coverage-gate: Lib 100.00 % of lines (60 of 60), floor 90 %.\n"),
+            "the other file of that name still counts: \(result.standardOutput)")
+        XCTAssertTrue(result.standardOutput.contains("  left out: UI/P.swift (20 lines): why\n"),
+            "the reason is printed: \(result.standardOutput)")
+    }
+
+    func test_anExclusionThatMatchesNothing_isStatus2() throws {
+        let file = try makeSUT(report: Report.full.json, extra: "COVERAGE_EXCLUDE_FILES=(\"UI/Gone.swift|why\")\n").run()
+        let type = try makeSUT(report: Report.full.json, extra: "COVERAGE_EXCLUDE_TYPES=(\"Gone|why\")\n").run()
+
+        XCTAssertEqual(file.status, 2, "a file exclusion cannot outlive its file")
+        XCTAssertTrue(file.standardError.contains("the excluded file UI/Gone.swift is not in the report. Remove its exclusion."),
+            "the file is named: \(file.standardError)")
+        XCTAssertEqual(type.status, 2, "a type exclusion cannot outlive its type")
+        XCTAssertTrue(type.standardError.contains("the excluded type Gone has no function in the report. Remove its exclusion."),
+            "the type is named: \(type.standardError)")
+    }
+
+    func test_anExcludedType_leavesOutItsFunctionsOnly_andItsNameIsNoPattern() throws {
+        let report = Report(files: [("A.swift", [("A.run()", 50, 50)]), ("V.swift", [("V.view()", 10, 10),
+            ("closure #1 in BlurPreview.body.getter", 20, 0), ("static BlurPreview.previews.getter", 20, 0),
+            ("NotBlurPreview.x()", 5, 0), ("BlurPreviewHelper.y()", 5, 0)])])
+
+        let excluded = try makeSUT(report: report.json, extra: "COVERAGE_EXCLUDE_TYPES=(\"BlurPreview|why\")\n").run()
+        let pattern = try makeSUT(report: report.json, extra: "COVERAGE_EXCLUDE_TYPES=(\"B.urPreview|why\")\n").run()
+
+        XCTAssertEqual(excluded.status, 1, "60 of 70 is under 90")
+        XCTAssertTrue(excluded.standardOutput.contains("(60 of 70)"), "the two other types stay: \(excluded.standardOutput)")
+        XCTAssertTrue(excluded.standardOutput.contains("  left out: 40 lines of the functions of BlurPreview: why\n"),
+            "the reason is printed: \(excluded.standardOutput)")
+        XCTAssertEqual(pattern.status, 2, "a dot in a type name has no meaning, so it matches nothing: \(pattern.standardError)")
+    }
+
+    // MARK: - Counting and verdict
+
+    func test_aFileWithLinesAndNoFunctionList_isStatus2() throws {
+        let json = #"{"targets":[{"name":"Lib","files":[{"name":"A.swift","path":"/w/A.swift","executableLines":10,"#
+            + #""coveredLines":10}]}]}"#
+
+        let result = try makeSUT(report: json).run()
+
+        XCTAssertEqual(result.status, 2, "no list to count from")
+        XCTAssertTrue(result.standardError.contains("the report lists no functions for A.swift."),
+            "the file is named: \(result.standardError)")
+    }
+
+    func test_theVerdictComparesExactly_notTheRoundedNumberThatIsPrinted() throws {
+        let edge = try makeSUT(report: Report(files: [("A.swift", [("a", 50, 50)]), ("B.swift", [("b", 50, 40)])]).json).run()
+        let rounded = try makeSUT(report: Report(files: [("R.swift", [("R.big()", 25000, 22499)])]).json).run()
+
+        XCTAssertEqual(edge.status, 0, "at the floor exactly: passes")
+        XCTAssertEqual(rounded.status, 1, "89.996 percent is under 90")
+        XCTAssertTrue(rounded.standardOutput.contains("90.00 %"), "the printed number is rounded: \(rounded.standardOutput)")
+        XCTAssertTrue(rounded.standardError.contains("coverage-gate: below the floor of 90 %."),
+            "the finding: \(rounded.standardError)")
+    }
+
+    // MARK: - Output
+
+    func test_belowTheFloor_theFilesWithMissingLinesAreListed_andOnlyThose() throws {
+        let result = try makeSUT(report: Report.half.json).run()
+
+        XCTAssertEqual(result.standardOutput,
+            "coverage-gate: Lib 50.00 % of lines (50 of 100), floor 90 %.\n  B.swift: 50 of 50 lines not covered\n",
+            "the verdict line, then the files with missing lines")
+        XCTAssertEqual(result.standardError, "coverage-gate: below the floor of 90 %.\n", "the finding on standard error")
+    }
+
+    func test_fileTotalsThatDifferFromTheFunctionSums_areShownInOneMoreLine() throws {
+        var report = Report.full
+        report.fileTotals = ["A.swift": (60, 55)]
+
+        let differs = try makeSUT(report: report.json).run()
+        let same = try makeSUT(report: Report.full.json).run()
+
+        XCTAssertTrue(differs.standardOutput.contains("\n  the files' own totals say 105 of 110\n"),
+            "the other basis: \(differs.standardOutput)")
+        XCTAssertFalse(same.standardOutput.contains("own totals"), "no line when the two agree: \(same.standardOutput)")
+    }
+
+    func test_noTemporaryFileStays() throws {
+        let sut = try makeSUT(report: Report.half.json)
+        let temporary = sut.fixture.directory.appendingPathComponent("tmp dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+
+        _ = try sut.run(environment: ["TMPDIR": temporary.path])
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporary.path), [], "the report is removed")
+    }
+
+    // MARK: - Helpers
+
+    struct Report {
+        var target = "Lib"
+        var files: [(String, [(String, Int, Int)])] = [("A.swift", [("A.run()", 50, 50)]), ("B.swift", [("B.go()", 50, 50)])]
+        var fileTotals: [String: (Int, Int)] = [:]
+
+        static let full = Report()
+        static let half = Report(files: [("A.swift", [("A.run()", 50, 50)]), ("B.swift", [("B.go()", 50, 0)])])
+        static let zero = Report(files: [("A.swift", [])])
+        static var twoTargets: String {
+            let one = Report().targetObject
+            let two = Report(target: "Lib.framework").targetObject
+            return "{\"targets\":[\(one),\(two)]}"
+        }
+
+        var targetObject: String {
+            let entries = files.map { name, functions -> String in
+                let summed = (functions.reduce(0) { $0 + $1.1 }, functions.reduce(0) { $0 + $1.2 })
+                let totals = fileTotals[name] ?? summed
+                let list = functions.map { "{\"name\":\"\($0.0)\",\"executableLines\":\($0.1),\"coveredLines\":\($0.2)}" }
+                let file = name.split(separator: "/").last.map(String.init) ?? name
+                return "{\"name\":\"\(file)\",\"path\":\"/w/Sources/Lib/\(name)\",\"executableLines\":\(totals.0),"
+                    + "\"coveredLines\":\(totals.1),\"functions\":[\(list.joined(separator: ","))]}"
+            }
+            return "{\"name\":\"\(target)\",\"files\":[\(entries.joined(separator: ","))]}"
+        }
+
+        var json: String { "{\"targets\":[\(targetObject)]}" }
+    }
+
+    struct SUT {
+        let fixture: EndToEndFixture
+        let repository: URL
+        let devkit: URL
+
+        func run(_ arguments: [String] = ["Fake.xcresult"], environment: [String: String] = [:]) throws -> Captured {
+            try fixture.capture(devkit.path, ["coverage-gate"] + arguments, in: repository,
+                environment: fixture.shimmedEnvironment(adding: environment))
+        }
+    }
+
+    private func makeSUT(report: String, conf: String = "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=90\n", extra: String = "",
+        xcrunBody: String? = nil) throws -> SUT {
+        let fixture = try EndToEndFixture()
+        let directory = fixture.directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let repository = try fixture.makeRepository()
+        try ("DEVKIT_CONF_VERSION=1\nSOURCE_DIR=\"Sources/Lib\"\n" + conf + extra)
+            .write(to: repository.appendingPathComponent("devkit.conf"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: repository.appendingPathComponent("Fake.xcresult"),
+            withIntermediateDirectories: true)
+        try report.write(to: directory.appendingPathComponent("report.json"), atomically: true, encoding: .utf8)
+        try fixture.writeShim(named: "xcrun", body: xcrunBody ?? "cat '\(directory.path)/report.json'\n")
+        return SUT(fixture: fixture, repository: repository, devkit: EndToEndFixture.devkitURL(for: Self.self))
+    }
+}
