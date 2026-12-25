@@ -66,7 +66,8 @@ final class CheckSnippetsReadingEndToEndTests: XCTestCase {
         let result = try makeSUT(files: ["README.md": "no code here\n", "Sources/Lib/A.swift": "/// text\nfunc a() {}\n"]).run()
 
         XCTAssertEqual(result.status, 2, "a check of nothing proves nothing: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("the documentation has no Swift block."), "the reason: \(result.standardError)")
+        let reason = "the documentation has no Swift block."
+        XCTAssertTrue(result.standardError.contains(reason), "the reason: \(result.standardError)")
     }
 
     func test_anArgument_isStatus2_andNothingIsChecked() throws {
