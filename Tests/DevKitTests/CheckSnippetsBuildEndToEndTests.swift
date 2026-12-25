@@ -208,6 +208,17 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         }
     }
 
+    func test_underJSON_aSwiftModeThatDoesNotExist_isAConfigurationError() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]], conf: "SNIPPET_SWIFT_MODES=(4)\n")
+
+        let result = try sut.run(["--json"])
+
+        let parsed = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let envelope = try XCTUnwrap(parsed as? [String: Any])
+        XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
+            "the value in devkit.conf is what is wrong: \(result.standardOutput)")
+    }
+
     // MARK: - Findings
 
     func test_aBrokenBlockOfEachKind_isNamedInOneRun_withItsFileAndLine() throws {

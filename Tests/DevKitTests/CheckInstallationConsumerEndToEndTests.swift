@@ -91,6 +91,18 @@ final class CheckInstallationConsumerEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 0, "the command uses its own modules: \(result.standardError)")
     }
 
+    func test_underJSON_anEntryOfTheDependenciesThatCannotBeRead_isAConfigurationError() throws {
+        let conf = "DEVKIT_CONF_VERSION=1\nMODULE=\"Lib\"\nINSTALL_URL=\"\(InstallationRig.url)\"\n"
+            + "INSTALL_DEPENDENCIES=(\"dep|only-two\")\n"
+
+        let result = try InstallationRig(testCase: self, conf: conf).run(flags: ["--json"])
+
+        let parsed = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let envelope = try XCTUnwrap(parsed as? [String: Any])
+        XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
+            "the value in devkit.conf is what is wrong: \(result.standardOutput)")
+    }
+
     // MARK: - The repository of the caller, and its machine
 
     func test_aCallerWithGitVariables_keepsItsRepositoryUntouched() throws {

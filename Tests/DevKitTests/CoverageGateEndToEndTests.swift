@@ -143,6 +143,17 @@ final class CoverageGateEndToEndTests: XCTestCase {
         }
     }
 
+    func test_underJSON_anExclusionThatCannotBeRead_isAConfigurationError() throws {
+        let sut = try makeSUT(report: Report.full.json, extra: "COVERAGE_EXCLUDE_TYPES=(\"NoReason\")\n")
+
+        let result = try sut.run(flags: ["--json"])
+
+        let parsed = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8))
+        let envelope = try XCTUnwrap(parsed as? [String: Any])
+        XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
+            "the value in devkit.conf is what is wrong: \(result.standardOutput)")
+    }
+
     // MARK: - Targets
 
     func test_theNumberOfMatchingTargets_mustBeOne_andTheMessageNamesThem() throws {
