@@ -5,19 +5,17 @@ import Foundation
 /// copy of the command and expects the self-test of that copy to fail in the case that names it. A control with a
 /// comment-only change shows that the copy runs like the original.
 final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
-    func test_theSelfTest_passes_andCountsItsCases() throws {
+    /// The full run of the set is the one of the control at the end.
+    func test_aCaseRunsUnderDevkit_whateverDevkitConfHolds() throws {
         let sut = try makeSUT()
         // A devkit.conf of the repository that would be refused: the self-test brings its own repositories.
         try "BOGUS=1\n".write(to: sut.repository.appendingPathComponent("devkit.conf"), atomically: true, encoding: .utf8)
 
-        let result = try sut.fixture.capture(sut.devkit.path, ["check-cli-docs", "--self-test"], in: sut.repository,
-            environment: sut.fixture.shimmedEnvironment(), timeout: EndToEndFixture.fullSelfTestTimeout)
+        let result = try sut.fixture.capture(sut.devkit.path, ["check-cli-docs", "--self-test", Self.caseName],
+            in: sut.repository, environment: sut.fixture.shimmedEnvironment())
 
-        XCTAssertEqual(result.status, 0, "every case passes: \(result.standardError.prefix(900))")
-        let lines = result.standardOutput.split(separator: "\n")
-        let passed = lines.filter { $0.hasPrefix("ok: ") }.count
-        XCTAssertEqual(lines.last.map(String.init), "check-cli-docs: all \(passed) cases passed.", "the last line")
-        XCTAssertEqual(passed, Self.cases, "no case is lost")
+        XCTAssertEqual(result.status, 0, "the case passes: \(result.standardError.prefix(900))")
+        XCTAssertEqual(result.standardOutput, "ok: \(Self.caseName)\ncheck-cli-docs: all 1 cases passed.\n", "the one case")
     }
 
     func test_selfTest_givenAnArgument_isRefused() throws {
@@ -169,14 +167,18 @@ final class CheckCliDocsSelfTestEndToEndTests: XCTestCase {
             "catalog = options.catalog_word", failingCase: "--expect reads no catalog and runs nothing")
     }
 
-    /// The control: a copy that differs only by a comment passes, so a mutant fails because of its mutation.
+    /// The control, and the one full run of this script in the test set.
     func test_aCopyChangedOnlyByAComment_stillPassesTheSelfTest() throws {
         let sut = try makeSUT()
         try sut.rewrite("import argparse\n", "# a comment that changes nothing\nimport argparse\n")
 
         let result = try sut.runSelfTest()
 
-        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(300))")
+        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(900))")
+        let lines = result.standardOutput.split(separator: "\n")
+        let passed = lines.filter { $0.hasPrefix("ok: ") }.count
+        XCTAssertEqual(lines.last.map(String.init), "check-cli-docs: all \(passed) cases passed.", "the last line")
+        XCTAssertEqual(passed, Self.cases, "no case is lost")
     }
 
     // MARK: - Helpers

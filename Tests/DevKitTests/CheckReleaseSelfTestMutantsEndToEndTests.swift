@@ -40,7 +40,7 @@ final class CheckReleaseSelfTestMutantsEndToEndTests: XCTestCase {
         )
     }
 
-    /// The control: a copy that differs from the script only by a comment passes, so a mutant fails because of its mutation.
+    /// The control, and the one full run of this script in the test set.
     func test_aCopyChangedOnlyByAComment_stillPassesTheSelfTest() throws {
         let sut = try makeSUT()
         let original = try String(contentsOf: sut.script, encoding: .utf8)
@@ -49,7 +49,13 @@ final class CheckReleaseSelfTestMutantsEndToEndTests: XCTestCase {
 
         let result = try sut.runSelfTest(timeout: EndToEndFixture.fullSelfTestTimeout)
 
-        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(300))")
+        let count = CheckReleaseEndToEndTests.selfTestCaseCount
+        let ok = result.standardOutput.split(separator: "\n").filter { $0.hasPrefix("check-release: self-test ok ") }.count
+        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(600))")
+        XCTAssertEqual(ok, count, "every case was reported: \(result.standardOutput.suffix(300))")
+        XCTAssertTrue(result.standardOutput.contains("self-test: \(count) cases of the decisions of this script, all ok."),
+            "the summary line counts the same cases: \(result.standardOutput.suffix(200))")
+        XCTAssertFalse(result.standardError.contains("FAIL"), "no case failed")
     }
 
     // MARK: - Helpers

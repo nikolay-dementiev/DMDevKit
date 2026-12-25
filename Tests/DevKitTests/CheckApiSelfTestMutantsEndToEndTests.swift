@@ -64,7 +64,7 @@ final class CheckApiSelfTestMutantsEndToEndTests: XCTestCase {
         )
     }
 
-    /// The control: a copy that differs from the script only by a comment passes, so a mutant fails because of its mutation.
+    /// The control, and the one full run of this script in the test set.
     func test_aCopyChangedOnlyByAComment_stillPassesTheSelfTest() throws {
         let sut = try makeSUT()
         let original = try String(contentsOf: sut.script, encoding: .utf8)
@@ -73,7 +73,11 @@ final class CheckApiSelfTestMutantsEndToEndTests: XCTestCase {
 
         let result = try sut.runSelfTest()
 
-        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(300))")
+        let ok = result.standardOutput.split(separator: "\n").filter { $0.hasPrefix("check-api: ok ") }.count
+        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(600))")
+        XCTAssertEqual(ok, CheckApiEndToEndTests.selfTestCaseCount,
+            "the normalizer cases and the scenarios of --since, all reported: \(result.standardOutput.suffix(300))")
+        XCTAssertFalse(result.standardError.contains("FAIL"), "no case failed")
     }
 
     // MARK: - Helpers

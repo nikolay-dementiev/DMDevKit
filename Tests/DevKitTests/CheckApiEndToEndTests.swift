@@ -7,17 +7,15 @@ final class CheckApiEndToEndTests: XCTestCase {
     /// The `ok` lines of `--self-test`: the cases of the normalizer folder and the scenarios of `--since`. Change it with a case.
     static let selfTestCaseCount = 107
 
-    func test_selfTest_runsTheNormalizerCasesOfTheResourcesInARepositoryWithoutFixtures() throws {
+    /// The full run of the set is the control of CheckApiSelfTestMutantsEndToEndTests; here one case of the resources runs.
+    func test_selfTest_runsANormalizerCaseOfTheResourcesInARepositoryWithoutFixtures() throws {
         let sut = try makeSUT(conf: nil, files: [:], requiresSdk: false)
 
-        let result = try sut.run(["--self-test"])
+        let result = try sut.run(["--self-test", "delta-type-added"])
 
-        let ok = result.standardOutput.split(separator: "\n").filter { $0.hasPrefix("check-api: ok ") }.count
-        XCTAssertEqual(result.status, 0, "every case holds: \(result.standardError)")
-        XCTAssertEqual(ok, Self.selfTestCaseCount,
-            "the normalizer cases and the scenarios of --since, all reported: \(result.standardOutput.suffix(300))")
-        XCTAssertFalse(result.standardOutput.contains("FAIL"), "no case failed")
-        XCTAssertFalse(result.standardError.contains("FAIL"), "no case failed")
+        XCTAssertEqual(result.status, 0, "the case holds: \(result.standardError)")
+        XCTAssertTrue(result.standardOutput.contains("delta-type-added"), "the case ran: \(result.standardOutput.suffix(300))")
+        XCTAssertFalse(result.standardOutput.contains("FAIL"), "it did not fail")
     }
 
     // MARK: - Compare, update, since on a package the test builds

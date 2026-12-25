@@ -7,20 +7,15 @@ final class CheckReleaseEndToEndTests: XCTestCase {
     /// The `ok` lines of `--self-test`: the decisions of the script in scratch repositories. Change it with a case.
     static let selfTestCaseCount = 130
 
-    func test_selfTest_runsEveryDecisionOfTheScriptInScratchRepositories() throws {
+    /// The full run of the set is the control of CheckReleaseSelfTestMutantsEndToEndTests; here one case shows the way in.
+    func test_selfTest_runsACaseInARepositoryWithoutDevkitConf() throws {
         let sut = try makeSUT(conf: nil, release: nil)
 
-        let result = try sut.run(["--self-test"], timeout: EndToEndFixture.fullSelfTestTimeout)
+        let result = try sut.run(["--self-test", "an additive release passes with the reminder"])
 
-        let ok = result.standardOutput.split(separator: "\n").filter { $0.hasPrefix("check-release: self-test ok ") }.count
-        XCTAssertEqual(result.status, 0, "every case holds: \(result.standardError.prefix(600))")
-        XCTAssertEqual(ok, Self.selfTestCaseCount, "every case was reported: \(result.standardOutput.suffix(300))")
-        XCTAssertTrue(
-            result.standardOutput.contains("check-release: self-test: \(Self.selfTestCaseCount) cases of the decisions of this " +
-                "script, all ok."),
-            "the summary line counts the same cases: \(result.standardOutput.suffix(200))"
-        )
-        XCTAssertFalse(result.standardError.contains("FAIL"), "no case failed")
+        XCTAssertEqual(result.status, 0, "the case holds: \(result.standardError.prefix(600))")
+        let line = "check-release: self-test ok   an additive release passes with the reminder"
+        XCTAssertTrue(result.standardOutput.contains(line), "the case ran: \(result.standardOutput.suffix(300))")
     }
 
     func test_selfTest_withTwoArguments_isStatusTwoWithTheUsageOfTheCommand() throws {
