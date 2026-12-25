@@ -26,6 +26,69 @@ final class CheckInstallationConsumerEndToEndTests: XCTestCase {
         XCTAssertEqual(try rig.probes(), [], "the probe is removed after a success")
     }
 
+    // MARK: - Settings, signals and the copy
+
+    func test_underJSON_aMissingOrARefusedSetting_isAConfigurationError() throws {
+        for conf in ["DEVKIT_CONF_VERSION=1\nMODULE=\"Lib\"\n", "DEVKIT_CONF_VERSION=1\nUNKNOWN_SETTING=1\n"] {
+            let result = try InstallationRig(testCase: self, conf: conf).run(flags: ["--json"])
+
+            let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any])
+            XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
+                "the settings are what is wrong: \(result.standardOutput)")
+        }
+    }
+
+    func test_aTermSignalDuringTheBuild_endsWith143_andLeavesNoProbe() throws {
+        let rig = try InstallationRig(testCase: self)
+        let marker = rig.fixture.directory.appendingPathComponent("building")
+        let process = Process()
+        process.executableURL = rig.devkit
+        process.arguments = ["check-installation"]
+        process.currentDirectoryURL = rig.repository
+        process.environment = rig.fixture.shimmedEnvironment(adding: ["FAKE_SLOW_BUILD": marker.path])
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        for _ in 0..<600 where !FileManager.default.fileExists(atPath: marker.path) { usleep(50_000) }
+
+        process.terminate()
+        process.waitUntilExit()
+
+        XCTAssertEqual(process.terminationStatus, 143, "128 + the number of the signal")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path + ".done"),
+            "the script ends after its build, so that nothing writes into the probe that it removes")
+        XCTAssertEqual(try rig.probes(), [], "the probe is removed after the build has ended")
+    }
+
+    func test_theCopy_isBuiltAtTheFloorOfThePackage_withItsLinks_andWithoutColour_andATestTargetHasASource() throws {
+        let rig = try InstallationRig(testCase: self,
+            dumps: ["Package.swift": InstallationRig.dump(platforms: ["ios": "17.4"]),
+                "consumer": InstallationRig.consumerDump(["App", "AppTests"])])
+        try FileManager.default.createSymbolicLink(atPath: rig.repository.appendingPathComponent("Sources/Lib/Link.swift").path,
+            withDestinationPath: "Lib.swift")
+        _ = try rig.fixture.capture("/usr/bin/env", ["git", "add", "-A"], in: rig.repository)
+
+        let result = try rig.run()
+
+        XCTAssertEqual(result.status, 0, "every check holds: \(result.standardError)")
+        let calls = try rig.calls()
+        XCTAssertTrue(calls.contains("--triple arm64-apple-ios17.4-simulator"), "the floor of the package: \(calls)")
+        XCTAssertTrue(calls.contains("link Sources/Lib/Link.swift"), "a link stays a link: \(calls)")
+        XCTAssertTrue(calls.contains("NO_COLOR=1"), "the log of the build has no colour codes: \(calls)")
+    }
+
+    func test_aModuleOfTheCallersPythonPath_isNotLoaded() throws {
+        let rig = try InstallationRig(testCase: self)
+        let modules = rig.fixture.directory.appendingPathComponent("modules", isDirectory: true)
+        try FileManager.default.createDirectory(at: modules, withIntermediateDirectories: true)
+        try "raise RuntimeError('broken')\n".write(to: modules.appendingPathComponent("dataclasses.py"), atomically: true,
+            encoding: .utf8)
+
+        let result = try rig.run(environment: ["PYTHONPATH": modules.path])
+
+        XCTAssertEqual(result.status, 0, "the command uses its own modules: \(result.standardError)")
+    }
+
     // MARK: - The repository of the caller, and its machine
 
     func test_aCallerWithGitVariables_keepsItsRepositoryUntouched() throws {
@@ -46,7 +109,8 @@ final class CheckInstallationConsumerEndToEndTests: XCTestCase {
         let config = rig.fixture.directory.appendingPathComponent("hostile.gitconfig")
         let excludes = rig.fixture.directory.appendingPathComponent("excludes")
         try "*.swift\n".write(to: excludes, atomically: true, encoding: .utf8)
-        try "[core]\nexcludesFile = \(excludes.path)\n[commit]\ngpgsign = true\n[gpg]\nprogram = /usr/bin/false\n"
+        try ("[core]\nexcludesFile = \(excludes.path)\n[commit]\ngpgsign = true\ncleanup = nonsense\n"
+            + "[gpg]\nprogram = /usr/bin/false\n")
             .write(to: config, atomically: true, encoding: .utf8)
 
         let result = try rig.run(environment: ["GIT_CONFIG_GLOBAL": config.path])

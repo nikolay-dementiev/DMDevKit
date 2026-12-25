@@ -131,6 +131,17 @@ final class CoverageGateEndToEndTests: XCTestCase {
             "the call was right: \(result.standardOutput)")
     }
 
+    func test_underJSON_aMissingOrARefusedSetting_isAConfigurationError() throws {
+        for conf in ["COVERAGE_FLOOR=90\n", "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=90\nUNKNOWN_SETTING=1\n",
+            "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=50\n"] {
+            let result = try makeSUT(report: Report.full.json, conf: conf).run(flags: ["--json"])
+
+            let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any])
+            XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "configuration",
+                "the settings are what is wrong: \(result.standardOutput)")
+        }
+    }
+
     // MARK: - Targets
 
     func test_theNumberOfMatchingTargets_mustBeOne_andTheMessageNamesThem() throws {
