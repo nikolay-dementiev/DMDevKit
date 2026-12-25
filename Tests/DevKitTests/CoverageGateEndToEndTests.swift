@@ -16,7 +16,8 @@ final class CoverageGateEndToEndTests: XCTestCase {
                 json: #"{"targets":[{"name":"Lib","files":[{"name":"A.swift","path":"/w/A.swift"}]}]}"#, status: 2),
             Row(name: "no JSON", json: "not json", status: 2),
             Row(name: "framework", json: Report(target: "Lib.framework").json, status: 0),
-            Row(name: "two targets", json: Report.twoTargets, status: 2)
+            Row(name: "two targets", json: Report.twoTargets, status: 2),
+            Row(name: "Lib with LibTests beside it", json: Report.withTests, status: 0)
         ]
         for row in rows {
             let result = try makeSUT(report: row.json).run()
@@ -104,6 +105,20 @@ final class CoverageGateEndToEndTests: XCTestCase {
         let result = try sut.run(environment: ["PYTHONPATH": modules.path])
 
         XCTAssertEqual(result.status, 0, "100 percent stays a pass: \(result.standardError)")
+    }
+
+    func test_aTargetWithNoExecutableLine_saysSo() throws {
+        let result = try makeSUT(report: Report.zero.json).run()
+
+        XCTAssertTrue(result.standardError.contains("has no executable lines in the report"),
+            "the reason is named, not only the status: \(result.standardError)")
+    }
+
+    func test_theTestTargetBesideTheLibrary_countsNothing() throws {
+        let result = try makeSUT(report: Report.withTests).run()
+
+        XCTAssertTrue(result.standardOutput.contains("(100 of 100)"),
+            "the numbers of Lib alone: \(result.standardOutput)")
     }
 
     // MARK: - Targets
@@ -256,6 +271,12 @@ final class CoverageGateEndToEndTests: XCTestCase {
         static let half = Report(files: [File("A.swift", [Function("A.run()", 50, 50)]),
             File("B.swift", [Function("B.go()", 50, 0)])])
         static let zero = Report(files: [File("A.swift", [])])
+        /// What a real report has: the tests are a target of their own, whose name begins like the library's.
+        static var withTests: String {
+            let tests = Report(target: "LibTests", files: [File("T.swift", [Function("T.run()", 100, 0)])]).targetObject
+            return "{\"targets\":[\(Report().targetObject),\(tests)]}"
+        }
+
         static var twoTargets: String {
             let one = Report().targetObject
             let two = Report(target: "Lib.framework").targetObject
