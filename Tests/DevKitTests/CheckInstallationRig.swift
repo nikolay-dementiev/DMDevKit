@@ -93,6 +93,15 @@ struct InstallationRig {
             environment: fixture.shimmedEnvironment(adding: environment))
     }
 
+    func probes() throws -> [String] {
+        let work = repository.appendingPathComponent(".build/devkit/check-installation")
+        return try FileManager.default.contentsOfDirectory(atPath: work.path).filter { $0.hasPrefix("probe.") }
+    }
+
+    func objectCount() throws -> String {
+        try fixture.capture("/usr/bin/env", ["git", "count-objects"], in: repository).standardOutput
+    }
+
     func calls() throws -> String {
         try String(contentsOf: fixture.directory.appendingPathComponent("calls"), encoding: .utf8)
     }
@@ -109,6 +118,8 @@ struct InstallationRig {
         print("Swift Package Manager - Swift 6.2.0"); sys.exit(0)
     where = option("--package-path")
     if "dump-package" in args:
+        if os.environ.get("FAKE_DUMP_FAILS"):
+            sys.stderr.write("error: unable to create a cache directory: No space left on device\\n"); sys.exit(1)
         name = os.path.basename(where)
         if "BROKEN" in open(where + "/Package.swift").read():
             sys.stderr.write("error: the manifest is wrong\\n"); sys.exit(1)

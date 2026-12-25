@@ -16,8 +16,91 @@ final class CheckInstallationConsumerEndToEndTests: XCTestCase {
         let calls = try rig.calls()
         XCTAssertTrue(calls.contains("--triple arm64-apple-ios18.0-simulator"), "the floor of the package: \(calls)")
         XCTAssertTrue(calls.contains("--sdk /SDK"), "the SDK of the simulator: \(calls)")
-        for flag in ["--cache-path", "--config-path", "--security-path"] {
-            XCTAssertTrue(calls.contains(flag), "\(flag): the state of the build stays in the probe: \(calls)")
+        let build = try XCTUnwrap(calls.split(separator: "\n").first { $0.hasPrefix("swift build") }, calls)
+            .split(separator: " ").map(String.init)
+        for flag in ["--cache-path", "--config-path", "--security-path", "--scratch-path"] {
+            let index = try XCTUnwrap(build.firstIndex(of: flag), "\(flag): \(calls)")
+            XCTAssertTrue(build[index + 1].contains("/.build/devkit/check-installation/probe."),
+                "\(flag): the state of the build stays in the probe: \(build[index + 1])")
+        }
+        XCTAssertEqual(try rig.probes(), [], "the probe is removed after a success")
+    }
+
+    // MARK: - The repository of the caller, and its machine
+
+    func test_aCallerWithGitVariables_keepsItsRepositoryUntouched() throws {
+        let rig = try InstallationRig(testCase: self)
+        let tags = try rig.fixture.capture("/usr/bin/env", ["git", "tag", "-l"], in: rig.repository).standardOutput
+        let objects = try rig.objectCount()
+
+        let result = try rig.run(environment: ["GIT_DIR": rig.repository.appendingPathComponent(".git").path])
+
+        XCTAssertEqual(result.status, 0, "the check runs on its copy: \(result.standardError)")
+        XCTAssertEqual(try rig.fixture.capture("/usr/bin/env", ["git", "tag", "-l"], in: rig.repository).standardOutput, tags,
+            "no tag of the probe lands in the repository of the caller")
+        XCTAssertEqual(try rig.objectCount(), objects, "and no commit")
+    }
+
+    func test_aHostileGitConfigurationOfTheMachine_doesNotReachTheCopy() throws {
+        let rig = try InstallationRig(testCase: self)
+        let config = rig.fixture.directory.appendingPathComponent("hostile.gitconfig")
+        let excludes = rig.fixture.directory.appendingPathComponent("excludes")
+        try "*.swift\n".write(to: excludes, atomically: true, encoding: .utf8)
+        try "[core]\nexcludesFile = \(excludes.path)\n[commit]\ngpgsign = true\n[gpg]\nprogram = /usr/bin/false\n"
+            .write(to: config, atomically: true, encoding: .utf8)
+
+        let result = try rig.run(environment: ["GIT_CONFIG_GLOBAL": config.path])
+
+        XCTAssertEqual(result.status, 0, "every tracked file is copied, committed and tagged: \(result.standardError)")
+    }
+
+    func test_aFindingStaysStatus1_whenALaterCheckCannotRun_andTheProbeIsRemoved() throws {
+        let dump = InstallationRig.dump(targets: [["name": "B", "type": "plugin", "settings": [Any]()]])
+        let rig = try InstallationRig(testCase: self, dumps: ["Package.swift": dump])
+
+        let result = try rig.run(environment: ["FAKE_NO_SDK": "1"])
+
+        XCTAssertEqual(result.status, 1, "a finding wins: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("not run:"), "the check that did not run is said: \(result.standardError)")
+        XCTAssertEqual(try rig.probes(), [], "the probe is removed after a finding")
+    }
+
+    func test_aToolThatFailsWithoutAWordAboutTheManifest_isStatus2() throws {
+        let result = try InstallationRig(testCase: self).run(environment: ["FAKE_DUMP_FAILS": "1"])
+
+        XCTAssertEqual(result.status, 2, "a full disk is not the repository's fault: \(result.standardError)")
+    }
+
+    func test_theSelfTest_runsItsCases_oneByName_andFailsWhenAReaderIsBroken() throws {
+        let rig = try InstallationRig(testCase: self)
+
+        let all = try rig.run(["--self-test"])
+        let one = try rig.run(["--self-test", "a branch is named"])
+        let none = try rig.run(["--self-test", "no such case"])
+
+        XCTAssertEqual(all.status, 0, "every case holds: \(all.standardError)")
+        XCTAssertTrue(all.standardOutput.hasSuffix("checks ok\n"), "the count: \(all.standardOutput)")
+        XCTAssertEqual(one.standardOutput, "check-installation: self-test: 1 checks ok\n", "one case")
+        XCTAssertEqual(none.status, 2, "no such case: \(none.standardError)")
+    }
+
+    func test_aReaderThatNoLongerCompares_failsTheSelfTest() throws {
+        let fixture = try EndToEndFixture()
+        let directory = fixture.directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let resources = directory.appendingPathComponent("moved", isDirectory: true)
+        try FileManager.default.copyItem(at: EndToEndFixture.resourceFolder(for: Self.self), to: resources)
+        let readers = resources.appendingPathComponent("Scripts/lib/installation_readers.py")
+        let original = try String(contentsOf: readers, encoding: .utf8)
+        for (old, new) in [("if url != expected:", "if False:"), ("if newest and version != newest:", "if False:"),
+            ("if held != wanted:", "if False:")] {
+            XCTAssertTrue(original.contains(old), "the comparison is in the readers: \(old)")
+            try original.replacingOccurrences(of: old, with: new).write(to: readers, atomically: true, encoding: .utf8)
+
+            let result = try fixture.capture(resources.appendingPathComponent("run.sh").path,
+                ["check-installation", "--self-test"], in: try fixture.makeRepository(named: "r\(new.count)\(old.count)"))
+
+            XCTAssertEqual(result.status, 1, "\(old): \(result.standardError)")
         }
     }
 
