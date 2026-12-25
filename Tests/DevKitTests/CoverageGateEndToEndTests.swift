@@ -73,6 +73,39 @@ final class CoverageGateEndToEndTests: XCTestCase {
         XCTAssertTrue(noTarget.standardError.contains("COVERAGE_TARGET"), "the setting is named: \(noTarget.standardError)")
     }
 
+    func test_aSettingsFileThatEndsTheShell_isStatus2_notAPass() throws {
+        let rows = [
+            "COVERAGE_TARGET=\"$MISSING_NAME\"\nCOVERAGE_FLOOR=90\n",
+            "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=90\nexit 0\n"
+        ]
+        for conf in rows {
+            let result = try makeSUT(report: Report.full.json, conf: conf).run()
+
+            XCTAssertEqual(result.status, 2, "nothing was measured: \(conf) \(result.standardError)")
+        }
+    }
+
+    func test_aFloorAbove100_isStatus2_notAFinding() throws {
+        for floor in ["990", "100.5", "99999999999999999999"] {
+            let result = try makeSUT(report: Report.full.json, conf: "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=\(floor)\n").run()
+
+            XCTAssertEqual(result.status, 2, "\(floor): \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("COVERAGE_FLOOR"), "\(floor): \(result.standardError)")
+        }
+    }
+
+    func test_aModuleOfTheCallersPythonPath_isNotLoaded_soItCannotTurnAPassIntoAFinding() throws {
+        let sut = try makeSUT(report: Report.full.json)
+        let modules = sut.fixture.directory.appendingPathComponent("modules", isDirectory: true)
+        try FileManager.default.createDirectory(at: modules, withIntermediateDirectories: true)
+        try "raise RuntimeError('broken')\n".write(to: modules.appendingPathComponent("fractions.py"), atomically: true,
+            encoding: .utf8)
+
+        let result = try sut.run(environment: ["PYTHONPATH": modules.path])
+
+        XCTAssertEqual(result.status, 0, "100 percent stays a pass: \(result.standardError)")
+    }
+
     // MARK: - Targets
 
     func test_theNumberOfMatchingTargets_mustBeOne_andTheMessageNamesThem() throws {
@@ -181,8 +214,9 @@ final class CoverageGateEndToEndTests: XCTestCase {
         let temporary = sut.fixture.directory.appendingPathComponent("tmp dir", isDirectory: true)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
 
-        _ = try sut.run(environment: ["TMPDIR": temporary.path])
+        let result = try sut.run(environment: ["TMPDIR": temporary.path])
 
+        XCTAssertEqual(result.status, 1, "the run got as far as the verdict, so it made its temporary files")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporary.path), [], "the report is removed")
     }
 
