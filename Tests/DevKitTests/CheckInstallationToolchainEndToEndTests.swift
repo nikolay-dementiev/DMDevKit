@@ -3,7 +3,7 @@ import Foundation
 
 /// `devkit check-installation` with the real `swift` and `git` on a tiny package for the Mac, with no dependency and no
 /// network: the real forms of the dump and of Package.resolved, which the stand-in toolchain only imitates.
-final class CheckInstallationRealToolchainEndToEndTests: XCTestCase {
+final class CheckInstallationToolchainEndToEndTests: XCTestCase {
     func test_theRealToolchain_buildsTheReadmeManifestFromATaggedCopy_andFindsASourceThatDoesNotCompile() throws {
         let sut = try makeSUT()
 
