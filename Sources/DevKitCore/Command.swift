@@ -73,6 +73,11 @@ public struct CommandTable: Sendable, Equatable {
                 "<output>"
         ),
         Command(
+            name: "coverage-gate",
+            scriptPath: "Scripts/coverage-gate.sh",
+            summary: "Fail when the line coverage of the library target is under the floor of devkit.conf: <xcresult>"
+        ),
+        Command(
             name: "count-tests",
             scriptPath: "Scripts/count-tests.sh",
             summary: "Check that every test method of some test files ran and passed in a result bundle: [--label <text>] " +
