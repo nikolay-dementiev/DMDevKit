@@ -105,6 +105,28 @@ def readme_manifest(text):
     return (blocks[0],) + found[0], None
 
 
+def requirement_problems(url, version, expected, newest):
+    """The URL and the version the README asks for, against INSTALL_URL and the newest release (may be empty)."""
+    problems = []
+    if url != expected:
+        problems.append(f"README.md installs from {url}, the repository of the package is {expected}")
+    if newest and version != newest:
+        problems.append(f"README.md asks for version {version}, the newest release heading of CHANGELOG.md is {newest}")
+    return problems
+
+
+def recount_problems(held, wanted):
+    """The files the tag of the copy holds against the tracked files that were to be in it."""
+    if held != wanted:
+        return [f"the tagged copy holds {held} of the {wanted} tracked files of the package"]
+    return []
+
+
+def about_the_manifest(output):
+    """Whether an error of `dump-package` is about the manifest, and not about the machine."""
+    return any("error:" in line and ("Package" in line or "manifest" in line.lower()) for line in output.splitlines())
+
+
 def platform_problems(block, platforms):
     """The platforms of the README against those of the package (name in lower case -> version)."""
     declared = PLATFORM.findall(block)

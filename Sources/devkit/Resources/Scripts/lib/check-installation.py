@@ -86,9 +86,9 @@ class Check:
                 return None
         log = os.path.join(folder, "dump.log")
         write(log, result.stdout + result.stderr)
-        errors = [line for line in (result.stdout + result.stderr).splitlines() if "error:" in line]
-        if not errors:
+        if not readers.about_the_manifest(result.stdout + result.stderr):
             raise CouldNotCheck(f"{file} could not be evaluated: {result.stderr.strip()[-600:]}")
+        errors = [line for line in (result.stdout + result.stderr).splitlines() if "error:" in line]
         self.finding(f"{file} does not evaluate, see {log}:\n" + "\n".join(errors[:5]))
         return None
 
@@ -105,7 +105,11 @@ class Check:
                 continue
             folder = os.path.join(self.work, "manifests", f"{file}.d")
             write(os.path.join(folder, "Package.swift"), text)
-            dump = self.dump(folder, file)
+            try:
+                dump = self.dump(folder, file)
+            except CouldNotCheck as error:
+                self.skip(file, str(error))
+                continue
             if dump is None:
                 continue
             self.finding(*readers.manifest_problems(file, dump, text, self.approved))
@@ -124,10 +128,7 @@ class Check:
             self.finding(problem)
             return None
         block, url, version = manifest
-        if url != self.url:
-            self.finding(f"README.md installs from {url}, the repository of the package is {self.url}")
-        if self.version and version != self.version:
-            self.finding(f"README.md asks for version {version}, the newest release heading of CHANGELOG.md is {self.version}")
+        self.finding(*readers.requirement_problems(url, version, self.url, self.version))
         if platforms is None:
             self.skip("the platforms of the README", "Package.swift was not evaluated")
         else:
@@ -158,8 +159,7 @@ class Check:
             must(git + step, quiet)
         held = must(git + ["ls-tree", "-r", "--name-only", "-z", "HEAD"], quiet).stdout.split("\0")
         held = [item for item in held if item]
-        if len(held) != len(files):
-            self.finding(f"the tagged copy holds {len(held)} of the {len(files)} tracked files of the package")
+        self.finding(*readers.recount_problems(len(held), len(files)))
         return folder
 
     def consumer(self, block, url, copy):
@@ -168,6 +168,8 @@ class Check:
         write(os.path.join(folder, "Package.swift"), block.replace(f'url: "{url}"', f'url: "file://{copy}"'))
         result = run(["swift", "package", "--package-path", folder, "dump-package"])
         if result.returncode != 0:
+            if not readers.about_the_manifest(result.stdout + result.stderr):
+                raise CouldNotCheck(f"the manifest of README.md could not be evaluated: {result.stderr.strip()[-600:]}")
             lines = "\n".join((result.stdout + result.stderr).splitlines()[:10])
             self.finding(f"the manifest of README.md does not evaluate:\n{lines}")
             return None
@@ -266,7 +268,11 @@ def judge(arguments):
                 check.finding(line[len(prefix):] if line.startswith(prefix) else line)
         elif changelog == "unreadable":
             check.skip("the version of the README", said.strip())
-        check.consume(check.readme(platforms), platforms)
+        manifest = check.readme(platforms)
+        try:
+            check.consume(manifest, platforms)
+        except CouldNotCheck as error:
+            check.skip("the build of the README's manifest", str(error))
     finally:
         report = os.environ.get("DEVKIT_RESULT")
         if report:

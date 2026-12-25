@@ -34,6 +34,9 @@ export LC_ALL=C
 # Functions imported from the caller's environment could replace a tool this script trusts (git, python3, swift, xcrun):
 # only the functions it defines itself count.
 while IFS= read -r FUNCTION; do unset -f "$FUNCTION"; done < <(compgen -A function)
+# The git variables of a caller (a hook exports them) would aim every git command, also those on the probe, at its repository.
+# shellcheck disable=SC2046 # one name on each line
+unset $(git rev-parse --local-env-vars)
 
 if [ -z "${DEVKIT_REPO_ROOT:-}" ] || [ -z "${DEVKIT_RESOURCES:-}" ] || [ -z "${DEVKIT_WORK:-}" ]; then
     echo "check-installation: run it as 'devkit check-installation'" >&2

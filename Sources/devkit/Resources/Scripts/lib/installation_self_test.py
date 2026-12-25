@@ -67,6 +67,13 @@ CASES = {
     "a readme with two manifests is a finding": lambda: "has 2" in readers.readme_manifest(readme() + readme())[1],
     "a requirement that is not from is a finding": lambda: "url: and from:" in readers.readme_manifest(
         readme('.package(url: "u", exact: "1.0.0")'))[1],
+    "an address that is not the repository's is a finding": lambda: says(
+        readers.requirement_problems("a", "1.0.0", "b", "1.0.0"), "installs from"),
+    "a version that is not the newest is a finding": lambda: says(
+        readers.requirement_problems("a", "1.0.0", "a", "1.1.0"), "asks for version"),
+    "a copy that holds fewer files is a finding": lambda: says(readers.recount_problems(1, 2), "holds 1 of the 2"),
+    "a full disk is not the manifest's fault": lambda: not readers.about_the_manifest("error: no space left on device"),
+    "an error of a manifest is about it": lambda: readers.about_the_manifest("/x/Package.swift:1:1: error: expected ','"),
     "a floor below the package's is a finding": lambda: says(
         readers.platform_problems(".iOS(.v17)", {"ios": "18.0"}), "the package needs"),
     "versions are compared as numbers": lambda: readers.platform_problems(".iOS(.v18)", {"ios": "9.0"}) == [],
