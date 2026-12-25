@@ -23,6 +23,10 @@ class CouldNotCheck(Exception):
     """Nothing more can be said."""
 
 
+class Misconfigured(CouldNotCheck):
+    """A value of devkit.conf is wrong."""
+
+
 def run(command, environment=None):
     return subprocess.run(command, env=dict(os.environ, NO_COLOR="1", **(environment or {})), stdin=subprocess.DEVNULL,
                           capture_output=True, encoding="utf-8", errors="replace", check=False)
@@ -249,7 +253,11 @@ class Check:
 
 def judge(arguments):
     root, work, probe, module, url, version, changelog, messages = arguments[:8]
-    check = Check(root, work, probe, module, url, version, readers.approvals(arguments[8:]))
+    try:
+        approved = readers.approvals(arguments[8:])
+    except ValueError as error:
+        raise Misconfigured(str(error)) from error
+    check = Check(root, work, probe, module, url, version, approved)
     try:
         files = tracked(root, ":(glob)Package.swift", ":(glob)Package@swift-*.swift")
         if "Package.swift" not in files:
@@ -291,6 +299,10 @@ def main():
         with open(verdict_file, "w", encoding="utf-8") as handle:
             handle.write(verdict)
         return 0
+    except Misconfigured as error:
+        reason = str(error)
+        with open(f"{reason_file}.kind", "w", encoding="utf-8") as handle:
+            handle.write("configuration")
     except (CouldNotCheck, ValueError) as error:
         reason = str(error)
     except Exception as error:  # Whatever else: nothing was judged.

@@ -29,6 +29,10 @@ class CouldNotCheck(Exception):
     """Nothing can be said about the checkout."""
 
 
+class Misconfigured(CouldNotCheck):
+    """A value of devkit.conf is wrong."""
+
+
 def quoted(text):
     """A Swift string literal: letters outside ASCII stay as they are, because Swift has no \\uXXXX escape."""
     return json.dumps(text, ensure_ascii=False)
@@ -40,7 +44,7 @@ class Build:
     def __init__(self, root, module, modes):
         unknown = [mode for mode in modes if mode not in ("5", "6")]
         if unknown:
-            raise CouldNotCheck(f"SNIPPET_SWIFT_MODES holds '{unknown[0]}', and the modes are 5 and 6")
+            raise Misconfigured(f"SNIPPET_SWIFT_MODES holds '{unknown[0]}', and the modes are 5 and 6")
         self.root, self.module, self.modes = root, module, modes
         self.work = os.path.join(root, ".build", "check-snippets")
         self.findings = []

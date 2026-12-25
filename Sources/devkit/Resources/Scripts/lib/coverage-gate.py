@@ -15,6 +15,10 @@ class NoMeasurement(Exception):
     """The report or the settings do not allow a verdict."""
 
 
+class Misconfigured(NoMeasurement):
+    """A value of devkit.conf is wrong."""
+
+
 def whole(entry, key):
     value = entry[key]
     if type(value) is not int:
@@ -25,7 +29,7 @@ def whole(entry, key):
 def split_exclusion(text):
     name, separator, why = text.partition("|")
     if not separator or not name or not why:
-        raise NoMeasurement(f"an exclusion reads '<name>|<why>', not '{text}'")
+        raise Misconfigured(f"an exclusion reads '<name>|<why>', not '{text}'")
     return name, why
 
 
@@ -132,6 +136,10 @@ def main():
         with open(sys.argv[1], "w", encoding="utf-8") as handle:
             handle.write(verdict)
         return 0
+    except Misconfigured as error:
+        print(f"coverage-gate: {error}", file=sys.stderr)
+        with open(f"{sys.argv[1]}.kind", "w", encoding="utf-8") as handle:
+            handle.write("configuration")
     except NoMeasurement as error:
         print(f"coverage-gate: {error}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

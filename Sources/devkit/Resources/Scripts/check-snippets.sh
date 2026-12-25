@@ -82,7 +82,8 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/check-snippets.XXXXXX")"
 python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/check-snippets.py" "$WORK/verdict" "$DEVKIT_REPO_ROOT" "$MODULE" \
     "${MODES[*]}" "$WORK/reason" || {
     # The call was right: what failed is the machine or the checkout.
-    devkit_result_error environment "$(cat "$WORK/reason" 2> /dev/null)" || true
+    KIND="$(cat "$WORK/reason.kind" 2> /dev/null || echo environment)"
+    devkit_result_error "$KIND" "$(cat "$WORK/reason" 2> /dev/null)" || true
     exit 2
 }
 VERDICT="$(cat "$WORK/verdict")"

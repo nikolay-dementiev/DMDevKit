@@ -99,7 +99,8 @@ python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/coverage-gate.py" "$WORK/verdict" "
     "$COVERAGE_FLOOR" "${SOURCE_DIR:-}" "${#FILES[@]}" ${FILES[@]+"${FILES[@]}"} ${TYPES[@]+"${TYPES[@]}"} 2> "$WORK/reason" || {
     cat "$WORK/reason" >&2
     # The call was right: what failed is the report or a setting.
-    devkit_result_error environment "$(sed 's/^coverage-gate: //' "$WORK/reason")" || true
+    KIND="$(cat "$WORK/verdict.kind" 2> /dev/null || echo environment)"
+    devkit_result_error "$KIND" "$(sed 's/^coverage-gate: //' "$WORK/reason")" || true
     exit 2
 }
 cat "$WORK/reason" >&2

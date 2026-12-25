@@ -114,7 +114,8 @@ python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/check-installation.py" "$WORK/verdi
     "$WORK" "$PROBE" "$MODULE" "$INSTALL_URL" "$NEWEST" "$CHANGELOG" "$WORK/changelog.log" \
     ${INSTALL_DEPENDENCIES[@]+"${INSTALL_DEPENDENCIES[@]}"} || {
     # The call was right: what failed is the machine or the checkout.
-    devkit_result_error environment "$(cat "$WORK/reason" 2> /dev/null)" || true
+    KIND="$(cat "$WORK/reason.kind" 2> /dev/null || echo environment)"
+    devkit_result_error "$KIND" "$(cat "$WORK/reason" 2> /dev/null)" || true
     exit 2
 }
 VERDICT="$(cat "$WORK/verdict")"

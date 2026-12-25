@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from snippet_build import Build, CouldNotCheck  # noqa: E402
+from snippet_build import Build, CouldNotCheck, Misconfigured  # noqa: E402
 from swift_blocks import Reader  # noqa: E402
 
 
@@ -53,6 +53,10 @@ def main():
         with open(verdict_file, "w", encoding="utf-8") as handle:
             handle.write(verdict)
         return 0
+    except Misconfigured as error:
+        reason = str(error)
+        with open(f"{sys.argv[5]}.kind", "w", encoding="utf-8") as handle:
+            handle.write("configuration")
     except CouldNotCheck as error:
         reason = str(error)
     except Exception as error:  # Whatever else: nothing was judged.
