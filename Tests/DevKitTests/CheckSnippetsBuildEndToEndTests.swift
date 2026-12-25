@@ -40,6 +40,50 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         XCTAssertTrue(result.standardOutput.contains("0 for a command-line tool, 1 for iOS"), "counts: \(result.standardOutput)")
     }
 
+    // MARK: - The generated packages
+
+    func test_theGeneratedPackages_takeTheFloorsOfTheCheckout_andBuildTheSecondModeAsATargetOfItsOwn() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool, Self.ios]], conf: "SNIPPET_SWIFT_MODES=(5 6)\n",
+            platforms: ["ios": "17.4", "macos": "12.3"])
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 0, "both kinds build: \(result.standardError)")
+        let tool = try sut.generated("tool/Package.swift")
+        let ios = try sut.generated("ios/Package.swift")
+        XCTAssertTrue(tool.contains(".macOS(\"12.3\")"), "the floor of the checkout: \(tool)")
+        XCTAssertTrue(ios.contains(".iOS(\"17.4\")"), "the floor of the checkout: \(ios)")
+        XCTAssertTrue(tool.contains("name: \"Snippet01Swift5\", dependencies: [.product(name: \"Lib\", package: \"Lib\")], "
+            + "swiftSettings: [.swiftLanguageMode(.v5)])"), "a target in Swift 5 mode: \(tool)")
+        XCTAssertTrue(ios.contains("\"Snippet02Swift5\""), "the iOS block twice too: \(ios)")
+    }
+
+    func test_aPathWithLettersOutsideASCII_isWrittenAsItIs() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]], name: "Проєкт")
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 0, "the build runs: \(result.standardError)")
+        let manifest = try sut.generated("tool/Package.swift")
+        XCTAssertTrue(manifest.contains("Проєкт"), "a Swift string has no \\u escape of four digits: \(manifest)")
+    }
+
+    func test_anImportOfUIKit_inAPackageWithNoIOS_isAFinding() throws {
+        let result = try makeSUT(blocks: ["README.md": [Self.ios]], platforms: ["macos": "13.0"]).run()
+
+        XCTAssertEqual(result.status, 1, "a block the package cannot run: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the package declares no iOS"), "why: \(result.standardError)")
+    }
+
+    func test_everyBrokenToolBlock_isNamed_althoughTheBuildStopsAtTheFirst() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool + "BREAKME\n", Self.tool + "BREAKME\n"]])
+
+        let result = try sut.run()
+
+        XCTAssertTrue(result.standardError.contains("Snippet01 README.md:2"), "the first: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("Snippet02 README.md:7"), "the second: \(result.standardError)")
+    }
+
     // MARK: - Findings
 
     func test_aBrokenBlockOfEachKind_isNamedInOneRun_withItsFileAndLine() throws {
@@ -110,6 +154,10 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         let repository: URL
         let devkit: URL
 
+        func generated(_ path: String) throws -> String {
+            try String(contentsOf: repository.appendingPathComponent(".build/check-snippets/" + path), encoding: .utf8)
+        }
+
         func run(environment: [String: String] = [:]) throws -> Captured {
             try fixture.capture(devkit.path, ["check-snippets"], in: repository,
                 environment: fixture.shimmedEnvironment(adding: environment))
@@ -119,12 +167,13 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
     private func makeSUT(
         blocks: [String: [String]],
         conf: String = "",
-        platforms: [String: String] = ["ios": "18.0", "macos": "13.0"]
+        platforms: [String: String] = ["ios": "18.0", "macos": "13.0"],
+        name: String = "repo"
     ) throws -> SUT {
         let fixture = try EndToEndFixture()
         let directory = fixture.directory
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        let repository = try fixture.makeRepository()
+        let repository = try fixture.makeRepository(named: name)
         for (path, texts) in blocks {
             let url = repository.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -153,7 +202,8 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
 
     if args[:2] == ["package", "dump-package"]:
         folder = option("--package-path")
-        if folder.endswith("/repo"):
+        if "/manifests/" not in folder:
+            sys.stderr.write("warning: something in a manifest\\n")
             print(open(dump).read()); sys.exit(0)
         if "BREAKME" in open(folder + "/Package.swift").read():
             print("error: the manifest is wrong"); sys.exit(1)
@@ -181,6 +231,8 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         if "BREAKME" in text:
             print(source + ":2:1: error: cannot find it in scope")
             status = 1
+            if name == "swift" and not only:
+                break
     sys.exit(status)
 
     """
