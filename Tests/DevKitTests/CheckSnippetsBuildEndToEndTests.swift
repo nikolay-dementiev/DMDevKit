@@ -1,0 +1,186 @@
+import XCTest
+import Foundation
+
+/// How `devkit check-snippets` builds the blocks and reads the logs. A stand-in `swift` and `xcodebuild` compile what the
+/// generated packages hold: a block that holds BREAKME is an error, one that holds WARNME a warning.
+final class CheckSnippetsBuildEndToEndTests: XCTestCase {
+    private static let tool = "import Lib\nprint(1)\n"
+    private static let ios = "@preconcurrency import UIKit\nimport Lib\nlet v = UIView()\n"
+    private static let manifest = "// swift-tools-version: 6.0\nlet p = Package(name: \"x\")\n"
+
+    // MARK: - A clean run
+
+    func test_aCleanRun_countsTheKinds_andNamesTheFiles() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.manifest, Self.tool], "docs/i.md": [Self.ios]])
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 0, "every block builds: \(result.standardError)")
+        XCTAssertEqual(result.standardOutput,
+            "check-snippets: 3 Swift blocks build without a warning, 1 manifest, 1 for a command-line tool, 1 for iOS, "
+                + "from README.md, docs/i.md.\n", "the summary")
+    }
+
+    func test_aSecondSwiftMode_buildsEveryBlockTwice_andSaysSo() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]], conf: "SNIPPET_SWIFT_MODES=(5 6)\n")
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 0, "both modes build: \(result.standardError)")
+        XCTAssertTrue(result.standardOutput.contains("1 for a command-line tool, 0 for iOS, in Swift 6 and Swift 5 mode, from"),
+            "the modes: \(result.standardOutput)")
+    }
+
+    func test_aPackageWithNoMacOS_buildsEveryBlockForIOS() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]], platforms: ["ios": "18.0"])
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 0, "a tool block built for iOS: \(result.standardError)")
+        XCTAssertTrue(result.standardOutput.contains("0 for a command-line tool, 1 for iOS"), "counts: \(result.standardOutput)")
+    }
+
+    // MARK: - Findings
+
+    func test_aBrokenBlockOfEachKind_isNamedInOneRun_withItsFileAndLine() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool + "BREAKME\n", Self.ios + "BREAKME\n"]])
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 1, "a finding: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the blocks for a command-line tool do not build"),
+            "the tool build: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the blocks for iOS do not build"), "the other build ran: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("Snippet01 README.md:2"), "the map: \(result.standardError)")
+    }
+
+    func test_aWarningInABlock_isAFinding() throws {
+        let result = try makeSUT(blocks: ["README.md": [Self.tool + "WARNME\n"]]).run()
+
+        XCTAssertEqual(result.status, 1, "a warning: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("a block has a warning:"), "the message: \(result.standardError)")
+    }
+
+    func test_aManifestThatDoesNotEvaluate_isAFinding() throws {
+        let result = try makeSUT(blocks: ["README.md": [Self.manifest + "BREAKME\n"]]).run()
+
+        XCTAssertEqual(result.status, 1, "a broken manifest: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the manifest at README.md:2 does not evaluate:"),
+            "the block is named: \(result.standardError)")
+    }
+
+    // MARK: - A run that proves nothing
+
+    func test_aLogWithoutTheCanaryOrACompileLine_isStatus2() throws {
+        let rows = [("FAKE_NO_CANARY", "the canary's warning is not in"), ("FAKE_NO_LINE", "was not compiled in this run")]
+        for (knob, message) in rows {
+            let sut = try makeSUT(blocks: ["README.md": [Self.tool, Self.ios]])
+
+            let result = try sut.run(environment: [knob: "1"])
+
+            XCTAssertEqual(result.status, 2, "\(knob): \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains(message), "\(knob): \(result.standardError)")
+        }
+    }
+
+    func test_aBuildThatCouldNotRun_isStatus2_notAFindingOfTheBlocks() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]])
+
+        let result = try sut.run(environment: ["FAKE_RESOLVE_FAIL": "1"])
+
+        XCTAssertEqual(result.status, 2, "dependencies did not resolve: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the build could not run:"), "the reason: \(result.standardError)")
+    }
+
+    func test_aPackageWithNoPlatform_andAModeThatDoesNotExist_areStatus2() throws {
+        let none = try makeSUT(blocks: ["README.md": [Self.tool]], platforms: [:]).run()
+        let mode = try makeSUT(blocks: ["README.md": [Self.tool]], conf: "SNIPPET_SWIFT_MODES=(4)\n").run()
+
+        XCTAssertEqual(none.status, 2, "nothing to build for: \(none.standardError)")
+        XCTAssertTrue(none.standardError.contains("declares no iOS and no macOS platform"), "why: \(none.standardError)")
+        XCTAssertEqual(mode.status, 2, "no such mode: \(mode.standardError)")
+        XCTAssertTrue(mode.standardError.contains("SNIPPET_SWIFT_MODES"), "the setting: \(mode.standardError)")
+    }
+
+    // MARK: - Helpers
+
+    private struct SUT {
+        let fixture: EndToEndFixture
+        let repository: URL
+        let devkit: URL
+
+        func run(environment: [String: String] = [:]) throws -> Captured {
+            try fixture.capture(devkit.path, ["check-snippets"], in: repository,
+                environment: fixture.shimmedEnvironment(adding: environment))
+        }
+    }
+
+    private func makeSUT(
+        blocks: [String: [String]],
+        conf: String = "",
+        platforms: [String: String] = ["ios": "18.0", "macos": "13.0"]
+    ) throws -> SUT {
+        let fixture = try EndToEndFixture()
+        let directory = fixture.directory
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let repository = try fixture.makeRepository()
+        for (path, texts) in blocks {
+            let url = repository.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try texts.map { "```swift\n\($0)```\n" }.joined().write(to: url, atomically: true, encoding: .utf8)
+        }
+        try ("DEVKIT_CONF_VERSION=1\nMODULE=\"Lib\"\n" + conf)
+            .write(to: repository.appendingPathComponent("devkit.conf"), atomically: true, encoding: .utf8)
+        _ = try fixture.capture("/usr/bin/env", ["git", "add", "-A"], in: repository)
+        let dump = platforms.map { "{\"platformName\":\"\($0.key)\",\"version\":\"\($0.value)\"}" }.joined(separator: ",")
+        try "{\"platforms\":[\(dump)]}".write(to: directory.appendingPathComponent("dump.json"), atomically: true,
+            encoding: .utf8)
+        let fake = directory.appendingPathComponent("fake.py")
+        try Self.fake.write(to: fake, atomically: true, encoding: .utf8)
+        for name in ["swift", "xcodebuild"] {
+            try fixture.writeShim(named: name, body: "exec python3 '\(fake.path)' \(name) '\(directory.path)/dump.json' \"$@\"\n")
+        }
+        return SUT(fixture: fixture, repository: repository, devkit: EndToEndFixture.devkitURL(for: Self.self))
+    }
+
+    private static let fake = """
+    import os, sys
+    name, dump, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+
+    def option(flag):
+        return args[args.index(flag) + 1] if flag in args else None
+
+    if args[:2] == ["package", "dump-package"]:
+        folder = option("--package-path")
+        if folder.endswith("/repo"):
+            print(open(dump).read()); sys.exit(0)
+        if "BREAKME" in open(folder + "/Package.swift").read():
+            print("error: the manifest is wrong"); sys.exit(1)
+        print("{}"); sys.exit(0)
+    if os.environ.get("FAKE_RESOLVE_FAIL"):
+        print("error: could not resolve the package dependencies"); sys.exit(1)
+    package = option("--package-path") or os.getcwd()
+    only = option("--target")
+    status = 0
+    for target in sorted(os.listdir(package + "/Sources")):
+        if only and target != only:
+            continue
+        folder = package + "/Sources/" + target
+        source = folder + "/" + os.listdir(folder)[0]
+        text = open(source).read()
+        if not (os.environ.get("FAKE_NO_LINE") and target != "SnippetCanary"):
+            if name == "swift":
+                print("swiftc -module-name " + target + " -emit-module")
+            else:
+                print("SwiftCompile normal arm64 " + source + " (in target '" + target + "')")
+        if target == "SnippetCanary" and not os.environ.get("FAKE_NO_CANARY"):
+            print(source + ":1:5: warning: variable was never mutated")
+        if "WARNME" in text:
+            print(source + ":2:1: warning: something")
+        if "BREAKME" in text:
+            print(source + ":2:1: error: cannot find it in scope")
+            status = 1
+    sys.exit(status)
+
+    """
+}
