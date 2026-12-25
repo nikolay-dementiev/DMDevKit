@@ -340,8 +340,9 @@ The statuses of `devkit` itself, and that a script's own status is passed throug
 
 ## Status
 
-Release 1.3.0 has the commands `prepare-simulator`, `launch-example`, `ci-retry`, `check-tag`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
-`export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. The next release adds `coverage-gate`, `check-snippets` and `check-installation`. It runs on
+Release 1.4.0 has the commands `prepare-simulator`, `launch-example`, `ci-retry`, `check-tag`, `lint`, `check-lint-contract`,
+`check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`, `coverage-gate`, `export-coverage`, `count-tests`,
+`check-wrappers`, `ci-changes`, `check-cli-docs`, `check-warnings`, `check-snippets` and `check-installation`. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).
 The CI installs `shellcheck` and `actionlint` from
 Homebrew at whatever version Homebrew has;
