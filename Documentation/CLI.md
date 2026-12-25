@@ -415,6 +415,45 @@ devkit export-coverage tests.xcresult MyLibrary coverage.lcov
 Exit codes: 0 written, 1 the export failed (no executable file, a bad count, xccov failed), 2 wrong usage or not run
 through devkit.
 
+### coverage-gate
+
+Fails when the line coverage of the library target is under its floor.
+
+```text
+devkit coverage-gate <result bundle>
+```
+
+The report comes from `xcrun xccov view --report --json`, so the tests must have run with -enableCodeCoverage YES. A bundle
+of Xcode 27.1 or later holds no coverage archive for xccov, so this check needs an Xcode 26.
+
+The settings of devkit.conf:
+
+```text
+COVERAGE_TARGET          the target of the report: its name up to the first dot, so Lib and Lib.framework both match
+COVERAGE_FLOOR           the floor in percent, a number, never under 90; only devkit.conf sets it
+COVERAGE_EXCLUDE_FILES   "<path under SOURCE_DIR>|<why>" for each file left out of the measure
+COVERAGE_EXCLUDE_TYPES   "<Type>|<why>" for each type whose functions are left out
+```
+
+An exclusion that matches nothing is an error, so that it cannot outlive what it excluded.
+
+The lines are summed over the functions of the files that count. The gate compares exactly: a run of 89.996 percent prints
+90.00 and is under a floor of 90. When the files' own totals disagree with the sum of their functions, one line says what
+they are.
+
+Output is one line with the verdict, one line for each exclusion, and one line for each file with lines not covered.
+
+Needs python3 and xcrun.
+
+Example:
+
+```text
+devkit coverage-gate tests.xcresult
+```
+
+Exit codes: 0 at or above the floor; 1 below the floor, and only that; 2 no measurement: wrong usage, a missing bundle,
+settings that are wrong, xccov failed, a report that cannot be read, or run outside devkit.
+
 ### count-tests
 
 Checks that every test method of some test files ran, and passed, in a result bundle.
