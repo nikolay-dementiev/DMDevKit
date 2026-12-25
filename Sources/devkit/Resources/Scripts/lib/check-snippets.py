@@ -1,7 +1,7 @@
 """The work of check-snippets.sh: read the blocks of the repository and judge them.
 
-Arguments: verdict file, repository root, module. Status 0 when it judged, with 'clean' or 'finding' written to the verdict
-file; 2 when it could not judge.
+Arguments: verdict file, repository root, module, the Swift language modes (as "5 6"). Status 0 when it judged, with
+'clean' or 'finding' written to the verdict file; 2 when it could not judge.
 """
 
 import os
@@ -10,11 +10,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from snippet_build import Build, CouldNotCheck  # noqa: E402
 from swift_blocks import Reader  # noqa: E402
-
-
-class CouldNotCheck(Exception):
-    """Nothing can be said about the checkout."""
 
 
 def tracked_files(root):
@@ -37,7 +34,7 @@ def read_blocks(root):
     return reader
 
 
-def judge(root, module):
+def judge(root, module, modes):
     """Return 'clean' or 'finding'."""
     reader = read_blocks(root)
     for finding in reader.findings:
@@ -46,13 +43,13 @@ def judge(root, module):
         return "finding"
     if not reader.blocks:
         raise CouldNotCheck("the documentation has no Swift block.")
-    raise CouldNotCheck(f"building the blocks of {module} is not there yet")
+    return Build(root, module, modes).judge(reader.blocks)
 
 
 def main():
     try:
-        verdict_file, root, module = sys.argv[1:4]
-        verdict = judge(root, module)
+        verdict_file, root, module, modes = sys.argv[1:5]
+        verdict = judge(root, module, modes.split())
         with open(verdict_file, "w", encoding="utf-8") as handle:
             handle.write(verdict)
         return 0

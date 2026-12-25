@@ -66,7 +66,10 @@ trap on_exit EXIT
 [ "$#" -eq 0 ] || fail usage "takes no argument"
 devkit_conf_load || exit 2
 [ -n "${MODULE:-}" ] || fail environment "devkit.conf sets no MODULE"
+MODES=(${SNIPPET_SWIFT_MODES[@]+"${SNIPPET_SWIFT_MODES[@]}"})
+[ "${#MODES[@]}" -gt 0 ] || MODES=(6)
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/check-snippets.XXXXXX")"
-python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/check-snippets.py" "$WORK/verdict" "$DEVKIT_REPO_ROOT" "$MODULE" || exit 2
+python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/check-snippets.py" "$WORK/verdict" "$DEVKIT_REPO_ROOT" "$MODULE" \
+    "${MODES[*]}" || exit 2
 VERDICT="$(cat "$WORK/verdict")"
