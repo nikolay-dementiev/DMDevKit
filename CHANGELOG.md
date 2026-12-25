@@ -7,6 +7,8 @@ All notable changes to DMDevKit are written here. The format follows
 
 ### Added
 
+- `devkit check-snippets`: builds every Swift code block of the tracked Markdown files and of the doc comments under `Sources/`,
+  and fails on an error or a warning. A library that adopts it moves its pin in the same pull request.
 - `devkit coverage-gate <result bundle>`: fails when the line coverage of the library target is under the floor of `devkit.conf`
   (`COVERAGE_TARGET`, `COVERAGE_FLOOR` from 90 to 100, `COVERAGE_EXCLUDE_FILES`, `COVERAGE_EXCLUDE_TYPES`). Status 1 is under
   the floor and nothing else; a report that cannot be read is status 2. A library that adopts it moves its pin in the same pull request.

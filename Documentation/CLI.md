@@ -935,6 +935,40 @@ has a fault or a case failed; 2 wrong usage, a devkit.conf that is refused or ha
 fails, a check or a self-test that cannot be made, text for --json that is not valid UTF-8 (nothing is
 printed), or run outside devkit.
 
+### check-snippets
+
+Builds every Swift code block of the documents and of the doc comments, and fails when one does not compile cleanly.
+
+```text
+devkit check-snippets
+```
+
+Read: the tracked Markdown files of the repository and the /// comments of the tracked files under Sources/. A block is
+fenced \`\`\`swift on a line of its own; a Swift fence written another way, or in another kind of comment, is a finding.
+
+The settings of devkit.conf:
+
+```text
+MODULE               the product of the package that every block can use
+SNIPPET_SWIFT_MODES  the Swift language modes every block that is no manifest is built in, from 5 and 6; default (6)
+```
+
+A block with `Package(` is a manifest and is evaluated; a block with `import UIKit` or `import SwiftUI` is built for iOS;
+every other block is the main file of a command-line tool. The platforms are those of the package: a package with no
+macOS platform has every block built for iOS.
+
+Needs git, python3, swift and, for iOS blocks, xcodebuild.
+
+Example:
+
+```text
+devkit check-snippets
+```
+
+Exit codes: 0 every block builds without a warning; 1 a block or a fence is wrong; 2 the check could not be made: wrong
+usage, no block at all, settings that are wrong, a build that could not run or whose log proves nothing, or run outside
+devkit.
+
 ### check-cli-docs
 
 Checks that the "command line" section of README.md lists every command that the repository runs,

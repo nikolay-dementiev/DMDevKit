@@ -128,6 +128,11 @@ public struct CommandTable: Sendable, Equatable {
                 + "--check-workflow, --check-retry-caller, --self-test"
         ),
         Command(
+            name: "check-snippets",
+            scriptPath: "Scripts/check-snippets.sh",
+            summary: "Build every Swift code block of the documents and doc comments, and fail on an error or a warning"
+        ),
+        Command(
             name: "check-cli-docs",
             scriptPath: "Scripts/check-cli-docs.sh",
             summary: "Check that the command line section of README.md lists every command: [--expect <name>...], "

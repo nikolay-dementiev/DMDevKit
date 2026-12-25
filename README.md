@@ -220,6 +220,18 @@ The target, the floor and the exclusions come from `devkit.conf` (`COVERAGE_TARG
 </details>
 
 <details>
+<summary><code>devkit check-snippets</code>: builds every Swift code block of the documentation</summary>
+
+```sh
+swift run --package-path Tools devkit check-snippets
+```
+
+Reads the tracked Markdown files and the `///` comments under `Sources/`. A block is fenced ```` ```swift ```` on a line of its own.
+`devkit.conf` names the product with `MODULE` and, if it wants both, the language modes with `SNIPPET_SWIFT_MODES=(5 6)`.
+
+</details>
+
+<details>
 <summary><code>devkit check-wrappers</code>: proves that the wrapper scripts forward faithfully</summary>
 
 ```sh
@@ -316,7 +328,7 @@ The statuses of `devkit` itself, and that a script's own status is passed throug
 ## Status
 
 Release 1.3.0 has the commands `prepare-simulator`, `launch-example`, `ci-retry`, `check-tag`, `lint`, `check-lint-contract`, `check-lint-tool`, `swiftlint-fetch`, `check-api`, `check-release`,
-`export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. The next release adds `coverage-gate`. It runs on
+`export-coverage`, `count-tests`, `check-wrappers`, `ci-changes`, `check-cli-docs` and `check-warnings`. The next release adds `coverage-gate` and `check-snippets`. It runs on
 Swift 6.4 (0.1.0 did not: it could not find its scripts there; since 0.2.0 it does, and since 0.3.0 `check-api` reads the module selectors that Swift 6.4 prints).
 The CI installs `shellcheck` and `actionlint` from
 Homebrew at whatever version Homebrew has;
