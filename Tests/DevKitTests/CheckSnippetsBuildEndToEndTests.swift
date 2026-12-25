@@ -50,7 +50,8 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         XCTAssertEqual(result.status, 1, "a finding: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("the blocks for a command-line tool do not build"),
             "the tool build: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("the blocks for iOS do not build"), "the other build ran: \(result.standardError)")
+        let other = "the blocks for iOS do not build"
+        XCTAssertTrue(result.standardError.contains(other), "the other build ran: \(result.standardError)")
         XCTAssertTrue(result.standardError.contains("Snippet01 README.md:2"), "the map: \(result.standardError)")
     }
 
