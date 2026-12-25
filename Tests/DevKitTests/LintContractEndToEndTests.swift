@@ -108,6 +108,18 @@ final class LintContractEndToEndTests: XCTestCase {
             "the file is named: \(result.standardError)")
     }
 
+    func test_aFixtureNameWithASharpS_isStatusTwo_underAnEnglishUtf8Locale() throws {
+        var files = Self.files
+        files["Fixtures/Lint/Stra\u{DF}e.txt"] = "let value = 1\n"
+        let sut = try makeSUT(files: files)
+
+        let result = try sut.run(locale: "en_US.UTF-8")
+
+        XCTAssertEqual(result.status, 2, "a letter outside the ASCII letters is refused whatever the locale of the caller")
+        XCTAssertTrue(result.standardError.contains("has a character in its name"),
+            "the name is refused, not accepted by a range that the locale widened: \(result.standardError)")
+    }
+
     func test_anOutsideFixtureThatExpectsADiagnostic_isStatusTwo() throws {
         var files = Self.files
         files["Fixtures/Lint/Outside/Sources/Other/Thing.txt"] = "fatalError(\"x\") // expect: no_process_termination\n"
@@ -247,8 +259,10 @@ final class LintContractEndToEndTests: XCTestCase {
         let devkit: URL
         let resources: URL
 
-        func run() throws -> Captured {
-            try fixture.capture(devkit.path, ["check-lint-contract"], in: repository, environment: fixture.shimmedEnvironment())
+        func run(locale: String? = nil) throws -> Captured {
+            var environment = fixture.shimmedEnvironment()
+            if let locale { environment["LC_ALL"] = locale }
+            return try fixture.capture(devkit.path, ["check-lint-contract"], in: repository, environment: environment)
         }
     }
 

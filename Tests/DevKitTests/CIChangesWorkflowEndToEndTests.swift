@@ -18,6 +18,9 @@ final class CIChangesWorkflowEndToEndTests: XCTestCase {
           pull_request:
           push:
             branches: [main]
+        concurrency:
+          group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+          cancel-in-progress: ${{ github.event_name == 'pull_request' }}
         defaults:
           run:
             shell: bash

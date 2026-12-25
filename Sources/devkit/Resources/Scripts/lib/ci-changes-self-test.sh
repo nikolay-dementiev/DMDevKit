@@ -8,7 +8,13 @@
 # Output: one `ok: <case>` or `FAIL: <case>` line for each case, then the count. Status 0 all passed,
 # 1 a case failed, 2 the self-test could not run to its end.
 
+# shellcheck source=SCRIPTDIR/ci-changes-proof-self-test.sh
+. "$DEVKIT_RESOURCES/Scripts/lib/ci-changes-proof-self-test.sh"
+
 ST_DIR="" ST_DONE=0 ST_TOTAL=0 ST_FAILED=0 ST_OUT="" ST_LOG="" ST_STATUS=0 ST_BASE=""
+# The case of one named run, whether one was asked for, the case that is now being made (and whether it is skipped), and
+# the names seen so far, one on each line.
+ST_ONLY="" ST_FILTER=0 ST_CUR="" ST_SKIP=0 ST_NAMES=""
 
 # What a decision answers, after its status.
 ST_BOTH="0 light=run heavy=run"
@@ -24,8 +30,32 @@ st_end() {
     fi
 }
 
+# st_fail <message>: the self-test cannot go on, which is status 2 and not a failed case.
+st_fail() {
+    echo "ci-changes: self-test: $1" >&2
+    ST_DONE=1
+    exit 2
+}
+
+# st_case <case>: every case begins here. A name that two cases have would let a named run stand for either of them,
+# so the names are checked in every run. A case that is not the one asked for is skipped: its run and its verdict do
+# nothing, while the setup between cases still happens, as the next case may stand on it.
+st_case() {
+    if grep -q -x -F -- "$1" <<< "$ST_NAMES"; then
+        st_fail "two cases are named '$1'"
+    fi
+    ST_NAMES="$ST_NAMES$1"$'\n'
+    ST_CUR="$1"
+    ST_SKIP=0
+    if [ "$ST_FILTER" -eq 1 ] && [ "$1" != "$ST_ONLY" ]; then
+        ST_SKIP=1
+    fi
+}
+
 # st_verdict <case> <expected> <actual>
 st_verdict() {
+    [ "$1" = "$ST_CUR" ] || st_fail "a verdict for '$1' while the case is '$ST_CUR'"
+    [ "$ST_SKIP" -eq 0 ] || return 0
     ST_TOTAL=$((ST_TOTAL + 1))
     if [ "$2" = "$3" ]; then
         echo "ok: $1"
@@ -52,6 +82,7 @@ st_repository() {
 st_run() {
     local repository="$1"
     shift
+    [ "$ST_SKIP" -eq 0 ] || return 0
     ST_STATUS=0
     (cd -- "$ST_DIR/$repository" && "$DEVKIT_RESOURCES/run.sh" ci-changes "$@") \
         < "$ST_DIR/input" > "$ST_DIR/out" 2> "$ST_DIR/log" || ST_STATUS=$?
@@ -70,6 +101,7 @@ st_answer() {
 st_classify() {
     local name="$1" expected="$2" repository="$3" event="$4" ref="$5"
     shift 5
+    st_case "$name"
     printf '%s\n' "$@" > "$ST_DIR/input"
     st_run "$repository" --classify "$event" "$ref"
     st_verdict "$name" "$expected" "$(st_answer)"
@@ -111,6 +143,7 @@ st_classes() {
     for path in .coderabbit.yml .coderabbit.yaml.bak docs/.coderabbit.yaml; do
         st_paths "$path is not the inert file, so it runs both groups" "$ST_BOTH" "$path"
     done
+    st_case "a last path with no line break after it is read"
     printf 'README.md' > "$ST_DIR/input"
     st_run plain --classify pull_request refs/pull/1/merge
     st_verdict "a last path with no line break after it is read" "$ST_DOCS" "$(st_answer)"
@@ -169,6 +202,7 @@ st_added_paths() {
 st_usage() {
     local arguments=""
     for arguments in "" "push abc" "a b c d" "--bogus" "--classify push"; do
+        st_case "'ci-changes $arguments' is wrong usage"
         # shellcheck disable=SC2086 # the words of the case are the arguments
         st_run plain $arguments
         st_verdict "'ci-changes $arguments' is wrong usage" "2 " "$(st_answer)"
@@ -191,13 +225,17 @@ st_change() {
 
 # st_diff <case> <expected> <event> <base> <ref> [<repository>]
 st_diff() {
+    st_case "$1"
     st_run "${6:-work}" "$3" "$4" "$5"
     st_verdict "$1" "$2" "$(st_answer)"
 }
 
-# st_logged <case> <yes|no> <text>: whether the log of the last run holds the text.
+# st_logged <case> <yes|no> <text> <event> <base> <ref> [<repository>]: whether the log of a run of its own, with the
+# arguments of a diff, holds the text. A case never reads what an earlier one left, so a named run can ask for it alone.
 st_logged() {
     local found=no
+    st_case "$1"
+    st_run "${7:-work}" "$4" "$5" "$6"
     case "$ST_LOG" in
         *"$3"*) found=yes ;;
     esac
@@ -218,14 +256,15 @@ st_real_diff() {
     head="$(git -C "$ST_DIR/work" rev-parse HEAD)"
     st_diff "a pull request that changes a document skips the heavy group" "$ST_DOCS" pull_request \
         "$ST_BASE" refs/pull/1/merge
-    st_logged "a decision from a usable base is no warning" no "::warning"
+    st_logged "a decision from a usable base is no warning" no "::warning" pull_request "$ST_BASE" refs/pull/1/merge
     st_diff "a push to main that changes a document skips the heavy group" "$ST_DOCS" push "$ST_BASE" "$main"
     st_diff "a push to another branch with a base runs both groups" "$ST_BOTH" push "$ST_BASE" refs/heads/x
     st_diff "a push of a tag with a base runs both groups" "$ST_BOTH" push "$ST_BASE" refs/tags/v1.0.0
     st_diff "a scheduled run on main with a base runs both groups" "$ST_BOTH" schedule "$ST_BASE" "$main"
     st_diff "a base that is not in the clone runs both groups" "$ST_BOTH" push \
         1111111111111111111111111111111111111111 "$main"
-    st_logged "a base that is not usable is a warning" yes "::warning"
+    st_logged "a base that is not usable is a warning" yes "::warning" push \
+        1111111111111111111111111111111111111111 "$main"
     st_diff "a base of zeros, a new branch, runs both groups" "$ST_BOTH" push \
         0000000000000000000000000000000000000000 "$main"
     st_diff "a base that is a tree and not a commit runs both groups" "$ST_BOTH" push "$tree" "$main"
@@ -233,11 +272,13 @@ st_real_diff() {
     st_diff "a base that is a short commit name runs both groups" "$ST_BOTH" push "${ST_BASE%??????????}" "$main"
     st_diff "an empty base runs both groups" "$ST_BOTH" push "" "$main"
     st_diff "a base that is an option runs both groups" "$ST_BOTH" push "--output=$ST_DIR/written" "$main"
+    st_case "a base that is an option writes no file"
+    st_run work push "--output=$ST_DIR/written" "$main"
     name=no
     [ ! -e "$ST_DIR/written" ] && [ ! -e "$ST_DIR/written..HEAD" ] || name=yes
     st_verdict "a base that is an option writes no file" no "$name"
     st_diff "a change that lists no path runs both groups" "$ST_BOTH" push "$head" "$main"
-    st_logged "a change that lists no path is a warning" yes "::warning"
+    st_logged "a change that lists no path is a warning" yes "::warning" push "$head" "$main"
     st_change .coderabbit.yaml changed
     st_diff "a push to main that changes the inert file alone skips both groups" "$ST_NONE" push "$ST_BASE" "$main"
     st_change Sources/A.swift "let a = 2"
@@ -256,14 +297,16 @@ st_real_diff() {
     # The runner reads a workflow command after the blanks at the start of a line.
     st_change "::notice::x.md" text
     st_diff "a document whose name starts with :: skips the heavy group" "$ST_DOCS" push "$ST_BASE" "$main"
-    st_logged "the log lists a name that starts with :: after a bar" yes "  | ::notice::x.md"
+    st_logged "the log lists a name that starts with :: after a bar" yes "  | ::notice::x.md" push "$ST_BASE" "$main"
+    st_case "no line of that log is a workflow command"
+    st_run work push "$ST_BASE" "$main"
     name=no
     ! grep -qE '^[[:space:]]*::' "$ST_DIR/log" || name=yes
     st_verdict "no line of that log is a workflow command" no "$name"
     st_change "docs/##[error]x.md" text
     st_diff "a document with the mark of a command in its name skips the heavy group" "$ST_DOCS" push \
         "$ST_BASE" "$main"
-    st_logged "the log parts the two marks of such a name" no "##["
+    st_logged "the log parts the two marks of such a name" no "##[" push "$ST_BASE" "$main"
 }
 
 # A repository can ask git to leave submodules out of a diff; a moved submodule is a change of code.
@@ -293,7 +336,7 @@ st_failing_diff() {
     chmod +x "$ST_DIR/shim/git"
     PATH="$ST_DIR/shim:$PATH"
     st_diff "a diff that fails runs both groups" "$ST_BOTH" push "$head" refs/heads/main
-    st_logged "a diff that fails is a warning" yes "::warning"
+    st_logged "a diff that fails is a warning" yes "::warning" push "$head" refs/heads/main
     st_object "the object names a diff that failed" diff-failed push "$head" refs/heads/main
     PATH="$before"
 }
@@ -302,6 +345,7 @@ st_failing_diff() {
 # job list, that runs every job.
 st_object() {
     local want=""
+    st_case "$1"
     printf -v want '0 {"schema":1,"command":"ci-changes","event":"%s","ref":"%s","reason":"%s",%s' \
         "$3" "$5" "$2" '"paths":[],"groups":{"light":"run","heavy":"run"},"jobs":[]}'
     st_run work --json "$3" "$4" "$5"
@@ -321,15 +365,19 @@ st_json() {
     want="$want"'"groups":{"light":"run","heavy":"skip"},"jobs":[{"name":"lint","group":"light","decision":"run"},'
     want="$want"'{"name":"test","group":"heavy","decision":"skip"}]}'
     printf '%s\n' "$(printf 'say "hi"\\\t.md')" .coderabbit.yaml > "$ST_DIR/input"
+    st_case "the object escapes text and lists each path and job"
     st_run jobs --json --classify pull_request 'a"b'
     st_verdict "the object escapes text and lists each path and job" "$want" "$(st_answer)"
     printf 'a\377.md\n' > "$ST_DIR/input"
+    st_case "a path that is not UTF-8 gives no object"
     st_run jobs --json --classify pull_request ref
     st_verdict "a path that is not UTF-8 gives no object" "2 " "$(st_answer)"
     printf 'a\364\220\200\200.md\n' > "$ST_DIR/input"
+    st_case "a code point past the last one gives no object"
     st_run jobs --json --classify pull_request ref
     st_verdict "a code point past the last one gives no object" "2 " "$(st_answer)"
     printf 'a\357\273\277.md\n' > "$ST_DIR/input"
+    st_case "a path with a byte order mark gives an object"
     st_run jobs --json --classify pull_request ref
     st_verdict "a path with a byte order mark gives an object" 0 "$ST_STATUS"
     : > "$ST_DIR/input"
@@ -347,6 +395,7 @@ st_check() {
 
 # st_edit <case> <sed script> <fault>: a copy of the good workflow with one change has the fault.
 st_edit() {
+    st_case "$1"
     sed -e "$2" "$ST_DIR/jobs/good.yml" > "$ST_DIR/jobs/faulty.yml"
     if cmp -s "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/faulty.yml"; then
         st_verdict "$1" "a changed workflow" "the change did not apply"
@@ -359,9 +408,41 @@ st_edit() {
 st_append() {
     local name="$1" status="$2" text="$3"
     shift 3
+    st_case "$name"
     cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/faulty.yml"
     printf '%s\n' "$@" >> "$ST_DIR/jobs/faulty.yml"
     st_check "$name" "$status" "$text"
+}
+
+# st_variant <case> <status> <text> <sed script> [<workflow>]: a copy of the good workflow (or of another one that is
+# in the folder) with the change that the script makes is checked, and the check ends with the status and says the text.
+st_variant() {
+    st_case "$1"
+    sed -e "$4" "$ST_DIR/jobs/${5:-good.yml}" > "$ST_DIR/jobs/faulty.yml"
+    st_check "$1" "$2" "$3"
+}
+
+# A run that is no pull request has a concurrency group of its own: GitHub keeps one pending run for each group and
+# drops the others, so a group that main shares would lose a pending run of main even when nothing is cancelled.
+# The group may begin with the name of the workflow.
+st_concurrency() {
+    local fault="the concurrency group of the workflow is not one that gives a run that is no pull request a group of its own"
+    local group="  group: ci-\${{ github.event_name == 'pull_request' \&\& github.ref || github.run_id }}"
+    # shellcheck disable=SC2016 # the scripts of sed hold the text of a workflow
+    {
+        st_variant "a group that begins with the name of the workflow passes" 0 "$1" \
+            's#^  group: ci-#  group: ci-${{ github.workflow }}-#'
+        st_variant "a group of the ref alone is found" 1 "$fault" 's#^  group: .*#  group: ci-${{ github.ref }}#'
+        st_variant "a group of the workflow and the ref is found" 1 "$fault" \
+            's#^  group: .*#  group: ci-${{ github.workflow }}-${{ github.ref }}#'
+        st_variant "a workflow with no concurrency is found" 1 "$fault" '/^concurrency:$/,/^  cancel-in-progress/ d'
+        st_variant "a second concurrency key, in a job, is found" 1 "has 2 concurrency keys" \
+            's#^  lint:$#  lint:\
+    concurrency: other#'
+        st_variant "the accepted group in a comment is no group" 1 "$fault" \
+            "s#^  group: .*#  \# $group\\
+  group: other#"
+    }
 }
 
 st_workflow() {
@@ -370,6 +451,9 @@ st_workflow() {
     cat > "$ST_DIR/jobs/good.yml" << 'YAML'
 name: CI
 on: [push, pull_request]
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
     runs-on: ubuntu-24.04
@@ -416,9 +500,13 @@ YAML
     st_edit "answers that are not outputs are found" "s/^    outputs:\$/    env:/" \
         "the job 'changes' does not carry the line \"      light: "
     sed -e 's/^    outputs:$/    outputs:  # both answers/' "$ST_DIR/jobs/good.yml" > "$ST_DIR/jobs/faulty.yml"
+    st_case "outputs with a comment hold"
     st_check "outputs with a comment hold" 0 "$passes"
     st_append "the end of the document is no fault" 0 "$passes" "..."
+    st_concurrency "$passes"
+    st_proof_workflow
     cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/a=b.yml"
+    st_case "a file name with an equals sign is read as a file"
     st_run jobs --check-workflow a=b.yml
     st_verdict "a file name with an equals sign is read as a file" 0 "$ST_STATUS"
     printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint test)" "CI_HEAVY_JOBS=(test)" > "$ST_DIR/jobs/devkit.conf"
@@ -429,16 +517,24 @@ YAML
     mkdir -p "$ST_DIR/jobs/.github/workflows"
     cp "$ST_DIR/jobs/good.yml" "$ST_DIR/jobs/.github/workflows/ci.yml"
     printf '%s\n' DEVKIT_CONF_VERSION=1 "CI_LIGHT_JOBS=(lint)" "CI_HEAVY_JOBS=(test)" > "$ST_DIR/jobs/devkit.conf"
+    st_case "with no file named, ci.yml of the repository is checked"
     st_run jobs --check-workflow
     st_verdict "with no file named, ci.yml of the repository is checked" 0 "$ST_STATUS"
+    st_case "a workflow that is not there is status 2"
     st_run jobs --check-workflow missing.yml
     st_verdict "a workflow that is not there is status 2" "2 " "$(st_answer)"
+    st_case "a check with no job list is status 2"
     st_run plain --check-workflow "$ST_DIR/jobs/good.yml"
     st_verdict "a check with no job list is status 2" "2 " "$(st_answer)"
 }
 
+# self_test [<case name>]: every case, or the one case of that exact name.
 self_test() {
     trap st_end EXIT
+    if [ "$#" -gt 0 ]; then
+        ST_ONLY="$1"
+        ST_FILTER=1
+    fi
     # The git settings of the caller must not decide what a case proves.
     unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -454,6 +550,10 @@ self_test() {
     st_failing_diff
     st_json
     st_workflow
+    st_proof_cases
+    if [ "$ST_FILTER" -eq 1 ] && [ "$ST_TOTAL" -eq 0 ]; then
+        st_fail "no case named '$ST_ONLY'"
+    fi
     ST_DONE=1
     if [ "$ST_FAILED" -ne 0 ]; then
         echo "ci-changes: $ST_FAILED of $ST_TOTAL cases failed." >&2

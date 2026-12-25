@@ -13,8 +13,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # A new push to a pull request supersedes its older run. Runs on main are never cancelled.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # A new push to a pull request supersedes its older run, so only pull requests share a group by ref. Every other run has a group
+  # of its own: GitHub cancels a run of a group that is still pending when a newer one comes, even with cancel-in-progress off,
+  # and a merge commit that a tag waits on must keep its run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -4,7 +4,8 @@
 # each with a copy-paste example.
 #
 #   devkit check-cli-docs [--expect <name>...]
-#   devkit check-cli-docs --self-test          prove the findings in repositories that it makes
+#   devkit check-cli-docs --self-test [<case name>]   prove the findings in repositories that it makes, or the one case of that
+#                                              exact name
 #
 # The section stands between the lines `<!-- cli:begin -->` and `<!-- cli:end -->`. Each command has
 # one entry there, a <details> element with:
@@ -62,7 +63,8 @@
 # prints no catalog, a file that cannot be read, no python3 that runs, or run outside devkit. --expect
 # runs no catalog command and no line of the README.
 #
-# --self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count.
+# --self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count. A case name runs that case
+# alone with the same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 # Exit codes: 0 all passed; 1 a case failed; 2 the self-test could not run to its end.
 
 set -euo pipefail
@@ -76,7 +78,7 @@ if [ -z "${DEVKIT_REPO_ROOT:-}" ] || [ -z "${DEVKIT_RESOURCES:-}" ] || [ -z "${D
 fi
 
 usage() {
-    echo "usage: devkit check-cli-docs [--expect <name>...] | --self-test" >&2
+    echo "usage: devkit check-cli-docs [--expect <name>...] | --self-test [<case name>]" >&2
     exit 2
 }
 
@@ -89,9 +91,9 @@ need_python() {
 }
 
 if [ "${1:-}" = --self-test ]; then
-    [ "$#" -eq 1 ] || usage
+    [ "$#" -le 2 ] || usage
     need_python
-    exec python3 -B "$DEVKIT_RESOURCES/Scripts/lib/check-cli-docs-self-test.py" "$DEVKIT_RESOURCES"
+    exec python3 -B "$DEVKIT_RESOURCES/Scripts/lib/check-cli-docs-self-test.py" "$DEVKIT_RESOURCES" "${@:2}"
 fi
 
 ARGUMENTS=(--root "$DEVKIT_REPO_ROOT" --scripts "$DEVKIT_RESOURCES/Scripts")

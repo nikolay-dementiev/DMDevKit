@@ -10,7 +10,7 @@ final class CheckReleaseEndToEndTests: XCTestCase {
     func test_selfTest_runsEveryDecisionOfTheScriptInScratchRepositories() throws {
         let sut = try makeSUT(conf: nil, release: nil)
 
-        let result = try sut.run(["--self-test"])
+        let result = try sut.run(["--self-test"], timeout: EndToEndFixture.fullSelfTestTimeout)
 
         let ok = result.standardOutput.split(separator: "\n").filter { $0.hasPrefix("check-release: self-test ok ") }.count
         XCTAssertEqual(result.status, 0, "every case holds: \(result.standardError.prefix(600))")
@@ -23,13 +23,13 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         XCTAssertFalse(result.standardError.contains("FAIL"), "no case failed")
     }
 
-    func test_selfTest_withAnArgument_isStatusTwoWithTheUsageOfTheCommand() throws {
+    func test_selfTest_withTwoArguments_isStatusTwoWithTheUsageOfTheCommand() throws {
         let sut = try makeSUT(conf: nil, release: nil)
 
-        let result = try sut.run(["--self-test", "1.1.0"])
+        let result = try sut.run(["--self-test", "1.1.0", "more"])
 
         XCTAssertEqual(result.status, 2, "a caller mistake")
-        XCTAssertTrue(result.standardError.contains("usage: devkit check-release --self-test"),
+        XCTAssertTrue(result.standardError.contains("usage: devkit check-release --self-test [<case name>]"),
             "the message names the command: \(result.standardError)")
     }
 
@@ -505,10 +505,16 @@ final class CheckReleaseEndToEndTests: XCTestCase {
         let devkit: URL
         let resources: URL
 
-        func run(_ arguments: [String], adding extra: [String: String] = [:], devkitArguments: Bool = false) throws -> Captured {
+        func run(
+            _ arguments: [String],
+            adding extra: [String: String] = [:],
+            devkitArguments: Bool = false,
+            timeout: TimeInterval = 180
+        ) throws -> Captured {
             // With devkitArguments the first argument is an option of devkit, which goes before the command.
             let all = devkitArguments ? [arguments[0], "check-release"] + arguments.dropFirst() : ["check-release"] + arguments
-            return try fixture.capture(devkit.path, all, in: repository, environment: fixture.shimmedEnvironment(adding: extra))
+            return try fixture.capture(devkit.path, all, in: repository, environment: fixture.shimmedEnvironment(adding: extra),
+                timeout: timeout)
         }
 
         func write(_ path: String, _ text: String) throws {

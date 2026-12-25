@@ -346,8 +346,9 @@ devkit check-api --since <ref> print the lines the baseline lost, changed or gai
                                a git ref, such as a release tag, without a compiler
 devkit check-api --since <ref> --summary
                                the same as Markdown for a job summary; exit 0 for any delta
-devkit check-api --self-test   run the normalisation on the cases in the Fixtures/API/normalizer
-                               folder of DMDevKit, no compiler needed
+devkit check-api --self-test [<case name>]
+                               run the normalisation on the cases in the Fixtures/API/normalizer
+                               folder of DMDevKit, no compiler needed; with a case name, that case alone
 ```
 
 Any difference fails. A removed or changed line breaks the public contract: it needs a new major
@@ -461,7 +462,8 @@ devkit check-release <version>           check; exit 1 if not ready, 2 if it can
 devkit check-release --notes <version>   print the changelog section of that version
 devkit check-release --latest [<file>]   print the newest release heading of the changelog: version and date
 devkit check-release --releases [<file>] print every release heading of the changelog, newest first
-devkit check-release --self-test         run the decisions of this script in scratch repositories
+devkit check-release --self-test [<case name>]   run the decisions of this script in scratch repositories, or the one case
+                                         of that exact name
 ```
 
 A release starts from a tag that is the version itself, such as 1.1.0. The newest heading of
@@ -511,7 +513,8 @@ ambiguous as breaking; it cannot see which of them an added line is.
 
 --self-test builds a scratch repository for each decision and runs a copy of this script in it,
 with the real check-api --since, a python3 that is missing or fails, and a digester
-that finds a break or cannot run. It needs git and python3, and no compiler.
+that finds a break or cannot run. It needs git and python3, and no compiler. With a case name only that case runs, with the
+same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 
 Where Scripts/check-api-digester.sh exists, a release that keeps its major version is also
 compared with the previous one by swift-api-digester, which classifies what lines cannot, such as
@@ -762,12 +765,12 @@ Tells a CI workflow which jobs a change needs, so that a change of documents onl
 runners of the jobs that build and test the code.
 
 ```text
-devkit ci-changes [--json] <event> <base> <ref>
+devkit ci-changes [--json] [--skip-proved <workflow>] <event> <base> <ref>
 devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 devkit ci-changes --check-workflow [<file>]
 devkit ci-changes --check-retry-caller <file>
 devkit ci-changes --check-pins <file>
-devkit ci-changes --self-test
+devkit ci-changes --self-test [<case name>]
 ```
 
 It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB\_OUTPUT takes:
@@ -809,6 +812,24 @@ a diff writes the paths it decided on, or a warning for a fallback, to standard 
 what is printed, and the runner reads ##\[ there as a command: the listed paths have a blank in it, and
 the object of --json spells the bracket as an escape, which leaves the value as it was.
 
+--skip-proved \<workflow\> (only for a push to refs/heads/main, after the decision of the paths) lets that push skip a group
+that the pull request it merges has already proved: the merge commit has two parents, the first is \<base\>, its tree is the
+tree of the second parent H (the head of the pull request), no commit of main that H lacks would change that tree if merged
+with H (the walk stops at the first commit that H holds, and gives up after 50 merges), and the newest finished run of
+\<workflow\> for the event pull\_request with H as its head, made in this repository and not in a fork, has every job of the
+group succeeded in its latest attempt (a matrix job is named `<job> (<cell>)`). Each group is proved alone, and the proof
+only lowers run to skip: any doubt, a failed call of the API included, leaves the answer as the paths gave it. The run of the
+pull request names its base in a step of the job `changes`, `- name: "Base branch: ${{ github.base_ref }}"` with
+`run: "true"`, which the proof reads from the jobs of that run: only exactly one such step that says `Base branch: main`
+proves, so a pull request that was opened against another branch and moved to main later proves nothing. The job needs
+`permissions: contents: read, actions: read` and `GH_TOKEN: ${{ github.token }}`. It does not see a main that was forced
+back to an older commit, and the first merge after a repository adopts the option proves nothing (its run has no such
+step). With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
+code is `proved`, `not-needed` (the paths skipped it), `not-applicable` (not a push to main) or `unproved-<kind>`. The log
+and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. A job that a push
+to main skips also skips its steps that run only on main (saving the tools cache, for example): a repository that adopts the
+option lists such steps and decides what happens to them. Without the option nothing changes.
+
 --check-workflow proves that a workflow (default: .github/workflows/ci.yml of the repository) asks
 the answer in every job. CI\_LIGHT\_JOBS and CI\_HEAVY\_JOBS of devkit.conf name the jobs of the two
 groups. Every job but `changes` is in exactly one of them and carries these two lines:
@@ -824,6 +845,11 @@ a job, so a comment, the condition of a step or another shape of the same YAML d
 under `jobs:` at two spaces that is not a plain key, or at column 0 that is not a plain top-level key,
 is a fault, because the check could not see the jobs behind it. The line `outputs:` alone may end in
 blanks or a comment, and `...`, which ends the document, ends the jobs.
+It also proves that the workflow has one key `concurrency:`, at the top, whose group holds
+`github.event_name == 'pull_request' && github.ref || github.run_id` (a run that is no pull request has a group of its own,
+because GitHub keeps one pending run for each group and drops the others) and whose `cancel-in-progress` is the test of a
+pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token, the step
+that names the base, as above, and a checkout with `fetch-depth: 0` (a shallow clone proves nothing, and nothing would show it).
 
 --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
 of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
@@ -834,7 +860,8 @@ secrets, no permissions of a job, no flow mapping, no quoted key. A job with `dr
 `github.event_name == 'workflow_run' &&` and has no `||`, and no run-id. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
 
 --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
-case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
+case. It reads no devkit.conf of the repository, and runs wherever run.sh does. A case name runs that case
+alone with the same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 
 --classify reads the paths from standard input: set pipefail when a command pipes them in, because a list that
 was cut short looks like a whole one. The errexit of the shell sees a command of devkit.conf that fails, but not
@@ -874,7 +901,8 @@ each with a copy-paste example.
 
 ```text
 devkit check-cli-docs [--expect <name>...]
-devkit check-cli-docs --self-test          prove the findings in repositories that it makes
+devkit check-cli-docs --self-test [<case name>]   prove the findings in repositories that it makes, or the one case of that
+                                           exact name
 ```
 
 The section stands between the lines `<!-- cli:begin -->` and `<!-- cli:end -->`. Each command has
@@ -943,7 +971,8 @@ WRAPPERS (without --expect) or a wrong entry of it, a catalog command that fails
 prints no catalog, a file that cannot be read, no python3 that runs, or run outside devkit. --expect
 runs no catalog command and no line of the README.
 
---self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count.
+--self-test never reads the repository: one `ok:` or `FAIL:` line for each case, then the count. A case name runs that case
+alone with the same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 Exit codes: 0 all passed; 1 a case failed; 2 the self-test could not run to its end.
 
 ### check-warnings

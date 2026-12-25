@@ -3,12 +3,12 @@
 # Tells a CI workflow which jobs a change needs, so that a change of documents only does not use the
 # runners of the jobs that build and test the code.
 #
-#   devkit ci-changes [--json] <event> <base> <ref>
+#   devkit ci-changes [--json] [--skip-proved <workflow>] <event> <base> <ref>
 #   devkit ci-changes [--json] --classify <event> <ref> < <changed paths, one per line>
 #   devkit ci-changes --check-workflow [<file>]
 #   devkit ci-changes --check-retry-caller <file>
 #   devkit ci-changes --check-pins <file>
-#   devkit ci-changes --self-test
+#   devkit ci-changes --self-test [<case name>]
 #
 # It prints two lines, `light=run|skip` and `heavy=run|skip`, in the form that $GITHUB_OUTPUT takes:
 # the light jobs of a workflow read the sources and the documents, the heavy ones build and test.
@@ -45,6 +45,24 @@
 # what is printed, and the runner reads ##[ there as a command: the listed paths have a blank in it, and
 # the object of --json spells the bracket as an escape, which leaves the value as it was.
 #
+# --skip-proved <workflow> (only for a push to refs/heads/main, after the decision of the paths) lets that push skip a group
+# that the pull request it merges has already proved: the merge commit has two parents, the first is <base>, its tree is the
+# tree of the second parent H (the head of the pull request), no commit of main that H lacks would change that tree if merged
+# with H (the walk stops at the first commit that H holds, and gives up after 50 merges), and the newest finished run of
+# <workflow> for the event pull_request with H as its head, made in this repository and not in a fork, has every job of the
+# group succeeded in its latest attempt (a matrix job is named `<job> (<cell>)`). Each group is proved alone, and the proof
+# only lowers run to skip: any doubt, a failed call of the API included, leaves the answer as the paths gave it. The run of the
+# pull request names its base in a step of the job `changes`, `- name: "Base branch: ${{ github.base_ref }}"` with
+# `run: "true"`, which the proof reads from the jobs of that run: only exactly one such step that says `Base branch: main`
+# proves, so a pull request that was opened against another branch and moved to main later proves nothing. The job needs
+# `permissions: contents: read, actions: read` and `GH_TOKEN: ${{ github.token }}`. It does not see a main that was forced
+# back to an older commit, and the first merge after a repository adopts the option proves nothing (its run has no such
+# step). With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
+# code is `proved`, `not-needed` (the paths skipped it), `not-applicable` (not a push to main) or `unproved-<kind>`. The log
+# and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. A job that a push
+# to main skips also skips its steps that run only on main (saving the tools cache, for example): a repository that adopts the
+# option lists such steps and decides what happens to them. Without the option nothing changes.
+#
 # --check-workflow proves that a workflow (default: .github/workflows/ci.yml of the repository) asks
 # the answer in every job. CI_LIGHT_JOBS and CI_HEAVY_JOBS of devkit.conf name the jobs of the two
 # groups. Every job but `changes` is in exactly one of them and carries these two lines:
@@ -56,6 +74,11 @@
 # under `jobs:` at two spaces that is not a plain key, or at column 0 that is not a plain top-level key,
 # is a fault, because the check could not see the jobs behind it. The line `outputs:` alone may end in
 # blanks or a comment, and `...`, which ends the document, ends the jobs.
+# It also proves that the workflow has one key `concurrency:`, at the top, whose group holds
+# `github.event_name == 'pull_request' && github.ref || github.run_id` (a run that is no pull request has a group of its own,
+# because GitHub keeps one pending run for each group and drops the others) and whose `cancel-in-progress` is the test of a
+# pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token, the step
+# that names the base, as above, and a checkout with `fetch-depth: 0` (a shallow clone proves nothing, and nothing would show it).
 #
 # --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
 # of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
@@ -66,7 +89,8 @@
 # `github.event_name == 'workflow_run' &&` and has no `||`, and no run-id. Exit 0 it holds, 1 a fault, 2 the file cannot be read.
 #
 # --self-test proves these decisions in repositories that it makes, one `ok:` or `FAIL:` line for each
-# case. It reads no devkit.conf of the repository, and runs wherever run.sh does.
+# case. It reads no devkit.conf of the repository, and runs wherever run.sh does. A case name runs that case
+# alone with the same line and status as in the full run; a name that no case has, or that two cases have, is status 2.
 #
 # --classify reads the paths from standard input: set pipefail when a command pipes them in, because a list that
 # was cut short looks like a whole one. The errexit of the shell sees a command of devkit.conf that fails, but not
@@ -111,8 +135,9 @@ fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
 usage() {
-    echo "usage: devkit ci-changes [--json] <event> <base> <ref> | [--json] --classify <event> <ref> < <changed" \
-        "paths> | --check-workflow [<file>] | --check-retry-caller <file> | --check-pins <file> | --self-test" >&2
+    echo "usage: devkit ci-changes [--json] [--skip-proved <workflow>] <event> <base> <ref> | [--json] --classify <event> <ref>" \
+        "< <changed paths> | --check-workflow [<file>] | --check-retry-caller <file> | --check-pins <file> |" \
+        "--self-test [<case name>]" >&2
     exit 2
 }
 
@@ -262,7 +287,11 @@ report() {
     job_entries heavy "$HEAVY" ${CI_HEAVY_JOBS[@]+"${CI_HEAVY_JOBS[@]}"}
     object="{\"schema\":1,\"command\":\"ci-changes\",\"event\":$event,\"ref\":$ref,\"reason\":$reason,"
     object="$object\"paths\":[$PATH_ENTRIES],\"groups\":{\"light\":\"$LIGHT\",\"heavy\":\"$HEAVY\"},"
-    object="$object\"jobs\":[$JOB_ENTRIES]}"
+    object="$object\"jobs\":[$JOB_ENTRIES]"
+    if [ -n "$SKIP_PROVED" ]; then
+        object="$object,\"proof\":{\"run\":${PROOF_RUN:-null},\"light\":\"$PROOF_LIGHT\",\"heavy\":\"$PROOF_HEAVY\"}"
+    fi
+    object="$object}"
     if ! is_utf8 "$object"; then
         echo "ci-changes: --json needs paths, an event and a ref in valid UTF-8, checked with iconv" >&2
         exit 2
@@ -332,6 +361,11 @@ run_diff() {
             ;;
     esac
     decide <<< "$paths"
+    if [ -n "$SKIP_PROVED" ]; then
+        # shellcheck source=SCRIPTDIR/lib/ci-changes-proof.sh
+        . "$DEVKIT_RESOURCES/Scripts/lib/ci-changes-proof.sh"
+        proof_apply "$SKIP_PROVED" "$event" "$ref" "$base"
+    fi
     report "$event" "$ref"
 }
 
@@ -434,9 +468,83 @@ job_table_faults() {
     has_line "$block" "$want" || echo "the job 'changes' does not carry the line \"$want\""
 }
 
+# concurrency_faults <workflow>: one line for each way that the concurrency of the workflow can lose a run of main. GitHub
+# keeps one pending run for each group and drops the others, so a group that main shares loses a pending run even when
+# nothing is cancelled. The workflow has one key concurrency, at the top, whose group holds the test that gives a run that
+# is no pull request the number of the run, and that cancels a run in progress for a pull request only. Status 2 when the
+# file could not be read.
+concurrency_faults() {
+    local workflow="$1" keys="" count=0 key="" group="" cancel=""
+    local fault="the concurrency group of the workflow is not one that gives a run that is no pull request a group of its own"
+    local test_text="github.event_name == 'pull_request' && github.ref || github.run_id"
+    # shellcheck disable=SC2016 # the text is the text of a workflow
+    local cancel_text='cancel-in-progress: ${{ github.event_name == '"'pull_request'"' }}'
+    keys="$(LC_ALL=C awk '/^[ \t]*#/ { next } /^[ \t]*concurrency:/ { print FNR ":" $0 }' < "$workflow")" || return 2
+    [ -z "$keys" ] || count="$(grep -c '' <<< "$keys")"
+    if [ "$count" -gt 1 ]; then
+        echo "the workflow has $count concurrency keys, it needs one at the top"
+        return
+    fi
+    key="${keys#*:}"
+    if [ "$count" -eq 0 ] || [ "${key#concurrency:}" = "$key" ]; then
+        echo "$fault"
+        return
+    fi
+    group="$(LC_ALL=C awk '
+        /^[ \t]*#/ { next }
+        /^concurrency:/ { inside = 1; next }
+        /^[^ \t]/ { inside = 0 }
+        inside && /^  group:/ { print; exit }
+    ' < "$workflow")" || return 2
+    case "$group" in
+        *"$test_text"*) ;;
+        *) echo "$fault" ;;
+    esac
+    cancel="$(LC_ALL=C awk '
+        /^[ \t]*#/ { next }
+        /^concurrency:/ { inside = 1; next }
+        /^[^ \t]/ { inside = 0 }
+        inside && /^  cancel-in-progress:/ { print; exit }
+    ' < "$workflow")" || return 2
+    case "$cancel" in
+        "  $cancel_text") ;;
+        *) echo "the concurrency of the workflow does not carry the line \"  $cancel_text\"" ;;
+    esac
+}
+
+# skip_proved_faults <workflow>: for a workflow that runs `--skip-proved`, one line for each thing that the proof reads
+# and that the job changes does not give: the right to read the runs, the token, and the step that names the base of the
+# run. Status 2 when the file could not be read.
+skip_proved_faults() {
+    local workflow="$1" uses="" block="" want="" after=""
+    # shellcheck disable=SC2016 # the text is the text of a workflow
+    local base='      - name: "Base branch: ${{ github.base_ref }}"'
+    uses="$(LC_ALL=C awk '/^[ \t]*#/ { next } /--skip-proved/ { print "yes"; exit }' < "$workflow")" || return 2
+    [ -n "$uses" ] || return 0
+    if ! block="$(job_block "$workflow" changes)"; then
+        return 2
+    fi
+    [ -n "$block" ] || return 0
+    for want in "      contents: read" "      actions: read" "$base"; do
+        has_line "$block" "$want" || echo "the job 'changes' does not carry the line \"$want\" which --skip-proved needs"
+    done
+    if has_line "$block" "$base"; then
+        after="$(grep -xF -A1 -- "$base" <<< "$block" | sed -n 2p)" || return 2
+        [ "$after" = '        run: "true"' ] ||
+            echo "the job 'changes' does not carry the line \"        run: \"true\"\" right after its step that names the base"
+    fi
+    # A shallow clone shows no parents, so the proof would never hold.
+    has_line "$block" "          fetch-depth: 0" ||
+        echo "the job 'changes' does not carry the line \"          fetch-depth: 0\" which --skip-proved needs"
+    # shellcheck disable=SC2016 # the text is the text of a workflow
+    want='GH_TOKEN: ${{ github.token }}'
+    grep -qF -- "$want" <<< "$block" ||
+        echo "the job 'changes' does not carry the line \"$want\" which --skip-proved needs"
+}
+
 # check_workflow <file>
 check_workflow() {
-    local workflow="$1" faults="" fault=""
+    local workflow="$1" faults="" fault="" more="" proof_faults=""
     if [ "${#CI_LIGHT_JOBS[@]}" -eq 0 ] && [ "${#CI_HEAVY_JOBS[@]}" -eq 0 ]; then
         echo "ci-changes: devkit.conf sets no CI_LIGHT_JOBS and no CI_HEAVY_JOBS, so there is nothing to check" >&2
         exit 2
@@ -445,12 +553,14 @@ check_workflow() {
         echo "ci-changes: $workflow is not a file that can be read" >&2
         exit 2
     fi
-    if ! faults="$(job_table_faults "$workflow")"; then
+    if ! faults="$(job_table_faults "$workflow")" ||
+        ! more="$(concurrency_faults "$workflow")" || ! proof_faults="$(skip_proved_faults "$workflow")"; then
         echo "ci-changes: $workflow could not be checked" >&2
         exit 2
     fi
+    faults="$faults${more:+${faults:+$'\n'}$more}${proof_faults:+${faults:+$'\n'}$proof_faults}"
     if [ -z "$faults" ]; then
-        echo "ci-changes: every job of $workflow is in one group and asks for the answer of its group."
+        echo "ci-changes: every job of $workflow is in one group and asks for the answer of its group, and its concurrency keeps a run of main."
         return
     fi
     while IFS= read -r fault; do echo "ci-changes: $workflow: $fault" >&2; done <<< "$faults"
@@ -525,7 +635,22 @@ if [ "${1:-}" = --json ]; then
     shift
     # Only a decision has an object; any other option here is wrong usage.
     case "${1:-}" in
-        --classify) ;;
+        --classify | --skip-proved) ;;
+        -*) usage ;;
+    esac
+fi
+# The option takes the name of the workflow file that ran the pull request, and goes with the three words of a diff.
+SKIP_PROVED=""
+if [ "${1:-}" = --skip-proved ]; then
+    [ "$#" -eq 5 ] || usage
+    case "$2" in
+        "" | -* | *[!A-Za-z0-9._-]*) usage ;;
+        *.yml | *.yaml) ;;
+        *) usage ;;
+    esac
+    SKIP_PROVED="$2"
+    shift 2
+    case "$1" in
         -*) usage ;;
     esac
 fi
@@ -562,10 +687,10 @@ case "${1:-}" in
         report "$2" "$3"
         ;;
     --self-test)
-        [ "$#" -eq 1 ] || usage
+        [ "$#" -le 2 ] || usage
         # shellcheck source=SCRIPTDIR/lib/ci-changes-self-test.sh
         . "$DEVKIT_RESOURCES/Scripts/lib/ci-changes-self-test.sh"
-        self_test
+        self_test "${@:2}"
         ;;
     "" | -*) usage ;;
     *)

@@ -26,6 +26,11 @@ final class EndToEndFixture {
         Bundle(for: testCase).bundleURL.deletingLastPathComponent().appendingPathComponent("devkit")
     }
 
+    /// The limit of a test that runs the WHOLE self-test of a script on purpose (the full run, and the control copy). Under a
+    /// loaded machine such a run takes minutes, and a hang is still found, only later. A test that asks for one case keeps
+    /// the default.
+    static let fullSelfTestTimeout: TimeInterval = 600
+
     /// The copy of the scripts the binary runs.
     static func resourceFolder(for testCase: AnyClass) -> URL {
         ResourceFolderLocator(directoryInspector: FileManagerDirectoryInspector())
