@@ -132,7 +132,8 @@ final class ConfLoaderTests: XCTestCase {
 
         let result = try sut.run("printf '[%s]' \"$INSTALL_URL\" \"${INSTALL_DEPENDENCIES[@]}\"")
 
-        XCTAssertEqual(result.standardOutput, "[https://example.com/Lib.git][dep|https://example.com/Dep.git|1.0.0|2.0.0|runtime]",
+        let both = "[https://example.com/Lib.git][dep|https://example.com/Dep.git|1.0.0|2.0.0|runtime]"
+        XCTAssertEqual(result.standardOutput, both,
             "both are names of schema version 1 and keep their text")
     }
 
