@@ -7,21 +7,22 @@ final class CoverageGateEndToEndTests: XCTestCase {
     // MARK: - The exit contract
 
     func test_theStatusOfEveryReport_is0At100Percent_1BelowTheFloor_and2WhenNothingWasMeasured() throws {
-        let rows: [(String, String, Int32)] = [
-            ("100 percent", Report.full.json, 0),
-            ("50 percent", Report.half.json, 1),
-            ("target absent", Report(target: "Other").json, 2),
-            ("zero lines", Report.zero.json, 2),
-            ("missing keys", #"{"targets":[{"name":"Lib","files":[{"name":"A.swift","path":"/w/A.swift"}]}]}"#, 2),
-            ("no JSON", "not json", 2),
-            ("framework", Report(target: "Lib.framework").json, 0),
-            ("two targets", Report.twoTargets, 2)
+        let rows: [Row] = [
+            Row(name: "100 percent", json: Report.full.json, status: 0),
+            Row(name: "50 percent", json: Report.half.json, status: 1),
+            Row(name: "target absent", json: Report(target: "Other").json, status: 2),
+            Row(name: "zero lines", json: Report.zero.json, status: 2),
+            Row(name: "missing keys",
+                json: #"{"targets":[{"name":"Lib","files":[{"name":"A.swift","path":"/w/A.swift"}]}]}"#, status: 2),
+            Row(name: "no JSON", json: "not json", status: 2),
+            Row(name: "framework", json: Report(target: "Lib.framework").json, status: 0),
+            Row(name: "two targets", json: Report.twoTargets, status: 2)
         ]
-        for (name, json, status) in rows {
-            let result = try makeSUT(report: json).run()
+        for row in rows {
+            let result = try makeSUT(report: row.json).run()
 
-            XCTAssertEqual(result.status, status, "\(name): \(result.standardError)")
-            XCTAssertFalse(result.standardError.contains("Traceback"), "\(name): no traceback")
+            XCTAssertEqual(result.status, row.status, "\(row.name): \(result.standardError)")
+            XCTAssertFalse(result.standardError.contains("Traceback"), "\(row.name): no traceback")
         }
     }
 
@@ -87,8 +88,9 @@ final class CoverageGateEndToEndTests: XCTestCase {
     // MARK: - Exclusions
 
     func test_anExcludedFile_isLeftOutWithItsReason_andOnlyThatPath() throws {
-        let report = Report(files: [("A.swift", [("A.run()", 50, 50)]), ("UI/P.swift", [("P.render()", 20, 0)]),
-            ("Other/P.swift", [("Q.go()", 10, 10)])])
+        let report = Report(files: [File("A.swift", [Function("A.run()", 50, 50)]),
+            File("UI/P.swift", [Function("P.render()", 20, 0)]),
+            File("Other/P.swift", [Function("Q.go()", 10, 10)])])
 
         let result = try makeSUT(report: report.json, extra: "COVERAGE_EXCLUDE_FILES=(\"UI/P.swift|why\")\n").run()
 
@@ -112,9 +114,9 @@ final class CoverageGateEndToEndTests: XCTestCase {
     }
 
     func test_anExcludedType_leavesOutItsFunctionsOnly_andItsNameIsNoPattern() throws {
-        let report = Report(files: [("A.swift", [("A.run()", 50, 50)]), ("V.swift", [("V.view()", 10, 10),
-            ("closure #1 in BlurPreview.body.getter", 20, 0), ("static BlurPreview.previews.getter", 20, 0),
-            ("NotBlurPreview.x()", 5, 0), ("BlurPreviewHelper.y()", 5, 0)])])
+        let report = Report(files: [File("A.swift", [Function("A.run()", 50, 50)]), File("V.swift", [Function("V.view()", 10, 10),
+            Function("closure #1 in BlurPreview.body.getter", 20, 0), Function("static BlurPreview.previews.getter", 20, 0),
+            Function("NotBlurPreview.x()", 5, 0), Function("BlurPreviewHelper.y()", 5, 0)])])
 
         let excluded = try makeSUT(report: report.json, extra: "COVERAGE_EXCLUDE_TYPES=(\"BlurPreview|why\")\n").run()
         let pattern = try makeSUT(report: report.json, extra: "COVERAGE_EXCLUDE_TYPES=(\"B.urPreview|why\")\n").run()
@@ -140,8 +142,9 @@ final class CoverageGateEndToEndTests: XCTestCase {
     }
 
     func test_theVerdictComparesExactly_notTheRoundedNumberThatIsPrinted() throws {
-        let edge = try makeSUT(report: Report(files: [("A.swift", [("a", 50, 50)]), ("B.swift", [("b", 50, 40)])]).json).run()
-        let rounded = try makeSUT(report: Report(files: [("R.swift", [("R.big()", 25000, 22499)])]).json).run()
+        let halves = [File("A.swift", [Function("a", 50, 50)]), File("B.swift", [Function("b", 50, 40)])]
+        let edge = try makeSUT(report: Report(files: halves).json).run()
+        let rounded = try makeSUT(report: Report(files: [File("R.swift", [Function("R.big()", 25000, 22499)])]).json).run()
 
         XCTAssertEqual(edge.status, 0, "at the floor exactly: passes")
         XCTAssertEqual(rounded.status, 1, "89.996 percent is under 90")
@@ -185,14 +188,40 @@ final class CoverageGateEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
+    struct Row {
+        let name: String
+        let json: String
+        let status: Int32
+    }
+
+    struct Function {
+        let name: String
+        let executable: Int
+        let covered: Int
+
+        init(_ name: String, _ executable: Int, _ covered: Int) {
+            (self.name, self.executable, self.covered) = (name, executable, covered)
+        }
+    }
+
+    struct File {
+        let name: String
+        let functions: [Function]
+
+        init(_ name: String, _ functions: [Function]) {
+            (self.name, self.functions) = (name, functions)
+        }
+    }
+
     struct Report {
         var target = "Lib"
-        var files: [(String, [(String, Int, Int)])] = [("A.swift", [("A.run()", 50, 50)]), ("B.swift", [("B.go()", 50, 50)])]
+        var files = [File("A.swift", [Function("A.run()", 50, 50)]), File("B.swift", [Function("B.go()", 50, 50)])]
         var fileTotals: [String: (Int, Int)] = [:]
 
         static let full = Report()
-        static let half = Report(files: [("A.swift", [("A.run()", 50, 50)]), ("B.swift", [("B.go()", 50, 0)])])
-        static let zero = Report(files: [("A.swift", [])])
+        static let half = Report(files: [File("A.swift", [Function("A.run()", 50, 50)]),
+            File("B.swift", [Function("B.go()", 50, 0)])])
+        static let zero = Report(files: [File("A.swift", [])])
         static var twoTargets: String {
             let one = Report().targetObject
             let two = Report(target: "Lib.framework").targetObject
@@ -200,10 +229,13 @@ final class CoverageGateEndToEndTests: XCTestCase {
         }
 
         var targetObject: String {
-            let entries = files.map { name, functions -> String in
-                let summed = (functions.reduce(0) { $0 + $1.1 }, functions.reduce(0) { $0 + $1.2 })
+            let entries = files.map { entry -> String in
+                let name = entry.name
+                let summed = (entry.functions.reduce(0) { $0 + $1.executable }, entry.functions.reduce(0) { $0 + $1.covered })
                 let totals = fileTotals[name] ?? summed
-                let list = functions.map { "{\"name\":\"\($0.0)\",\"executableLines\":\($0.1),\"coveredLines\":\($0.2)}" }
+                let list = entry.functions.map {
+                    "{\"name\":\"\($0.name)\",\"executableLines\":\($0.executable),\"coveredLines\":\($0.covered)}"
+                }
                 let file = name.split(separator: "/").last.map(String.init) ?? name
                 return "{\"name\":\"\(file)\",\"path\":\"/w/Sources/Lib/\(name)\",\"executableLines\":\(totals.0),"
                     + "\"coveredLines\":\(totals.1),\"functions\":[\(list.joined(separator: ","))]}"
@@ -225,8 +257,12 @@ final class CoverageGateEndToEndTests: XCTestCase {
         }
     }
 
-    private func makeSUT(report: String, conf: String = "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=90\n", extra: String = "",
-        xcrunBody: String? = nil) throws -> SUT {
+    private func makeSUT(
+        report: String,
+        conf: String = "COVERAGE_TARGET=\"Lib\"\nCOVERAGE_FLOOR=90\n",
+        extra: String = "",
+        xcrunBody: String? = nil
+    ) throws -> SUT {
         let fixture = try EndToEndFixture()
         let directory = fixture.directory
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
