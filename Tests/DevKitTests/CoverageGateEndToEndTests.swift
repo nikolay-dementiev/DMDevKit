@@ -121,6 +121,16 @@ final class CoverageGateEndToEndTests: XCTestCase {
             "the numbers of Lib alone: \(result.standardOutput)")
     }
 
+    func test_underJSON_aReportThatCannotBeJudged_isAnEnvironmentError() throws {
+        let sut = try makeSUT(report: "not json")
+
+        let result = try sut.run(["Fake.xcresult"], flags: ["--json"])
+
+        let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any])
+        XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "environment",
+            "the call was right: \(result.standardOutput)")
+    }
+
     // MARK: - Targets
 
     func test_theNumberOfMatchingTargets_mustBeOne_andTheMessageNamesThem() throws {
@@ -306,8 +316,12 @@ final class CoverageGateEndToEndTests: XCTestCase {
         let repository: URL
         let devkit: URL
 
-        func run(_ arguments: [String] = ["Fake.xcresult"], environment: [String: String] = [:]) throws -> Captured {
-            try fixture.capture(devkit.path, ["coverage-gate"] + arguments, in: repository,
+        func run(
+            _ arguments: [String] = ["Fake.xcresult"],
+            flags: [String] = [],
+            environment: [String: String] = [:]
+        ) throws -> Captured {
+            try fixture.capture(devkit.path, flags + ["coverage-gate"] + arguments, in: repository,
                 environment: fixture.shimmedEnvironment(adding: environment))
         }
     }

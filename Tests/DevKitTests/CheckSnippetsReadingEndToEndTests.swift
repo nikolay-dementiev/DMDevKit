@@ -50,6 +50,16 @@ final class CheckSnippetsReadingEndToEndTests: XCTestCase {
             "the fence is named: \(result.standardError)")
     }
 
+    func test_aDocCommentBlockThatIsOpenAtTheEndOfTheFile_isAFinding() throws {
+        let sut = try makeSUT(files: ["Sources/Lib/A.swift": "/// ```swift\n/// let x = 1\n"])
+
+        let result = try sut.run()
+
+        XCTAssertEqual(result.status, 1, "a finding: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("Sources/Lib/A.swift:1: the Swift block of this doc comment is not closed"),
+            "the fence is named: \(result.standardError)")
+    }
+
     func test_aBlockInABlockComment_isRefused_notSkipped() throws {
         let sut = try makeSUT(files: ["Sources/Lib/A.swift": "/**\n```swift\nlet x = 1\n```\n*/\nfunc a() {}\n"])
 

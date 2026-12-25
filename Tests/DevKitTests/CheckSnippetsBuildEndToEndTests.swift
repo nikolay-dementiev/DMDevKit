@@ -106,6 +106,95 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         XCTAssertTrue(calls.contains("-IDEBuildingContinueBuildingAfterErrors=YES"), "every broken block is named: \(calls)")
     }
 
+    func test_aWarningThatCutsIntoACompileLine_isReadOnItsOwnLine_andTheModuleIsSeen() throws {
+        let result = try makeSUT(blocks: ["README.md": [Self.tool]]).run(environment: ["FAKE_SPLIT": "1"])
+
+        XCTAssertEqual(result.status, 1, "a warning of a block, not a block that was not compiled: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("\nprivate") || result.standardError.contains("\n/"),
+            "the warning starts a line: \(result.standardError)")
+        XCTAssertFalse(result.standardError.contains("was not compiled"), "both streams are whole: \(result.standardError)")
+    }
+
+    func test_aLibraryThatDoesNotBuild_isStatus2_andNoBlockIsNamed() throws {
+        let result = try makeSUT(blocks: ["README.md": [Self.tool]]).run(environment: ["FAKE_LIBRARY_ERROR": "1"])
+
+        XCTAssertEqual(result.status, 2, "the documents are not at fault: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("the library does not build"), "the words: \(result.standardError)")
+        XCTAssertFalse(result.standardError.contains("do not build:"), "no block is blamed: \(result.standardError)")
+    }
+
+    func test_aBuildThatNamesNoBlock_isNotRepeatedForEachBlock() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool, Self.tool]])
+
+        _ = try sut.run(environment: ["FAKE_RESOLVE_FAIL": "1"])
+
+        let calls = try String(contentsOf: sut.fixture.directory.appendingPathComponent("calls"), encoding: .utf8)
+        XCTAssertEqual(calls.components(separatedBy: "swift build").count - 1, 1, "one build: \(calls)")
+    }
+
+    func test_theBuildsOfTheSingleBlocks_areInTheLogFile() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool + "BREAKME\n", Self.tool]])
+
+        _ = try sut.run()
+
+        let log = try sut.generated("tool.log")
+        XCTAssertTrue(log.contains("Snippet02"), "the block after the failing one was built alone, and the file says so: \(log)")
+    }
+
+    func test_aWarningOrAnErrorOnlyInTheSecondMode_isAFindingWithItsPlace() throws {
+        for marker in ["WARN5", "BREAK5"] {
+            let sut = try makeSUT(blocks: ["README.md": [Self.tool + marker + "\n"]], conf: "SNIPPET_SWIFT_MODES=(5 6)\n")
+
+            let result = try sut.run()
+
+            XCTAssertEqual(result.status, 1, "\(marker): \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("Snippet01 README.md:2"), "\(marker): \(result.standardError)")
+        }
+    }
+
+    func test_eachMissingCompileLine_isSeen_onItsOwn() throws {
+        for target in ["Snippet01", "Snippet02", "SnippetCanary"] {
+            let sut = try makeSUT(blocks: ["README.md": [Self.tool, Self.ios]])
+
+            let result = try sut.run(environment: ["FAKE_NO_LINE": target])
+
+            XCTAssertEqual(result.status, 2, "\(target): \(result.standardError)")
+            XCTAssertTrue(result.standardError.contains("\(target)"), "\(target): \(result.standardError)")
+        }
+    }
+
+    func test_aFindingInOneBuild_andAnUnprovedOne_giveStatus1_withBothMessages() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool + "BREAKME\n", Self.ios]])
+
+        let result = try sut.run(environment: ["FAKE_NO_LINE": "Snippet02"])
+
+        XCTAssertEqual(result.status, 1, "a finding wins: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("do not build"), "the finding: \(result.standardError)")
+        XCTAssertTrue(result.standardError.contains("was not compiled"), "the other: \(result.standardError)")
+    }
+
+    func test_aModuleOfTheCallersPythonPath_isNotLoaded() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]])
+        let modules = sut.fixture.directory.appendingPathComponent("modules", isDirectory: true)
+        try FileManager.default.createDirectory(at: modules, withIntermediateDirectories: true)
+        try "raise RuntimeError('broken')\n".write(to: modules.appendingPathComponent("shutil.py"), atomically: true,
+            encoding: .utf8)
+
+        let result = try sut.run(environment: ["PYTHONPATH": modules.path])
+
+        XCTAssertEqual(result.status, 0, "the command uses its own modules: \(result.standardError)")
+    }
+
+    func test_underJSON_aCheckThatCouldNotBeMade_isAnEnvironmentError() throws {
+        let sut = try makeSUT(blocks: ["README.md": [Self.tool]])
+
+        let result = try sut.run(["--json"], environment: ["FAKE_NO_CANARY": "1"])
+
+        let envelope = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any])
+        XCTAssertEqual((envelope["error"] as? [String: Any])?["kind"] as? String, "environment",
+            "the call was right: \(result.standardOutput)")
+    }
+
     // MARK: - Findings
 
     func test_aBrokenBlockOfEachKind_isNamedInOneRun_withItsFileAndLine() throws {
@@ -180,8 +269,8 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
             try String(contentsOf: repository.appendingPathComponent(".build/check-snippets/" + path), encoding: .utf8)
         }
 
-        func run(environment: [String: String] = [:]) throws -> Captured {
-            try fixture.capture(devkit.path, ["check-snippets"], in: repository,
+        func run(_ flags: [String] = [], environment: [String: String] = [:]) throws -> Captured {
+            try fixture.capture(devkit.path, flags + ["check-snippets"], in: repository,
                 environment: fixture.shimmedEnvironment(adding: environment))
         }
     }
@@ -233,6 +322,10 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         print("{}"); sys.exit(0)
     if os.environ.get("FAKE_RESOLVE_FAIL"):
         print("error: could not resolve the package dependencies"); sys.exit(1)
+    if os.environ.get("FAKE_LIBRARY_ERROR"):
+        print("/x/Sources/Lib/Lib.swift:1:1: error: the library does not build")
+        print(os.getcwd() + "/Sources/Snippet01/main.swift:1:8: error: unable to resolve module dependency: 'Lib'")
+        sys.exit(1)
     if os.environ.get("FAKE_LIBRARY_WARNING"):
         print("/x/Sources/Lib/Lib.swift:1:1: warning: the library's own")
     package = option("--package-path") or os.getcwd()
@@ -244,13 +337,25 @@ final class CheckSnippetsBuildEndToEndTests: XCTestCase {
         folder = package + "/Sources/" + target
         source = folder + "/" + sorted(os.listdir(folder))[0]
         text = open(source).read()
-        if not (os.environ.get("FAKE_NO_LINE") and target != "SnippetCanary"):
-            if name == "swift":
+        missing = os.environ.get("FAKE_NO_LINE")
+        if not (missing == target or (missing == "1" and target != "SnippetCanary")):
+            if name == "swift" and os.environ.get("FAKE_SPLIT"):
+                sys.stdout.write("swiftc -module-na")
+                sys.stdout.flush()
+                sys.stderr.write(source + ":2:1: warning: in the other stream\\n")
+                sys.stderr.flush()
+                sys.stdout.write("me " + target + " -emit-module\\n")
+            elif name == "swift":
                 print("swiftc -module-name " + target + " -emit-module")
             else:
                 print("SwiftCompile normal arm64 " + source + " (in target '" + target + "')")
         if target == "SnippetCanary" and not os.environ.get("FAKE_NO_CANARY"):
             print(source + ":1:5: warning: variable was never mutated")
+        if "WARN5" in text and target.endswith("Swift5"):
+            print(source + ":2:1: warning: only in the old mode")
+        if "BREAK5" in text and target.endswith("Swift5"):
+            print(source + ":2:1: error: only in the old mode")
+            status = 1
         if "WARNME" in text:
             print(source + ":2:1: warning: something")
         if "BREAKME" in text:
