@@ -862,8 +862,8 @@ pull request names its base in a step of the job `changes`, `- name: "Base branc
 `run: "true"`, which the proof reads from the jobs of that run: only exactly one such step that says `Base branch: main`
 proves, so a pull request that was opened against another branch and moved to main later proves nothing. The job needs
 `permissions: contents: read, actions: read` and `GH_TOKEN: ${{ github.token }}`. It does not see a main that was forced
-back to an older commit, and the first merge after a repository adopts the option proves nothing (its run has no such
-step). With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
+back to an older commit. The pull request that adopts the option can already be proved, because its run takes the workflow
+of the merge; a pull request whose last run is older than the adoption has no such step in it and proves nothing. With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
 code is `proved`, `not-needed` (the paths skipped it), `not-applicable` (not a push to main) or `unproved-<kind>`. The log
 and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. A job that a push
 to main skips also skips its steps that run only on main (saving the tools cache, for example): a repository that adopts the
@@ -889,6 +889,9 @@ It also proves that the workflow has one key `concurrency:`, at the top, whose g
 because GitHub keeps one pending run for each group and drops the others) and whose `cancel-in-progress` is the test of a
 pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token, the step
 that names the base, as above, and a checkout with `fetch-depth: 0` (a shallow clone proves nothing, and nothing would show it).
+It then reads the other workflows of the same folder too: every job that calls this one with `uses: ./.github/workflows/`
+gives `contents: read` and `actions: read`, on the job or, when the job has no `permissions:`, at the top of its file,
+because a called workflow cannot hold more rights than its caller.
 
 --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
 of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level

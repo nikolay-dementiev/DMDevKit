@@ -203,6 +203,8 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
             "has_line \"$block\" \"          fetch-depth: 0\" ||",
             "has_line \"$block\" \"          fetch-depth: 0\" || true ||",
             failingCase: "a checkout of the job changes that is shallow is found")
+        try assertSelfTestFails("    caller_faults \"$workflow\" || return 2", "    :",
+            failingCase: "a caller that does not give the right to read the runs is found")
     }
 
     /// The control: a copy that differs from the script only by a comment passes, so a mutant fails because of its mutation.
@@ -217,7 +219,7 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static let cases = 225
+    private static let cases = 233
     private static let caseName = "a push to main with a document skips the heavy group"
 
     private struct SUT {
