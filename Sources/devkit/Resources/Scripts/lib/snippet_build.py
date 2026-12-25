@@ -29,7 +29,8 @@ class CouldNotCheck(Exception):
 
 
 def quoted(text):
-    return json.dumps(text)
+    """A Swift string literal: letters outside ASCII stay as they are, because Swift has no \\uXXXX escape."""
+    return json.dumps(text, ensure_ascii=False)
 
 
 class Build:
@@ -74,9 +75,10 @@ class Build:
         return "tool" if "macos" in platforms else "ios"
 
     def platforms(self):
-        result = self.run(["swift", "package", "dump-package", "--package-path", self.root])
+        # The two streams apart: a warning about the manifest must not get into the JSON.
+        result = self.run(["swift", "package", "dump-package", "--package-path", self.root], stderr=subprocess.PIPE)
         if result.returncode != 0:
-            raise CouldNotCheck(f"the package of the repository does not evaluate: {result.stdout[-2000:]}")
+            raise CouldNotCheck(f"the package of the repository does not evaluate: {result.stderr[-2000:]}")
         try:
             found = {item["platformName"]: item["version"] for item in json.loads(result.stdout)["platforms"]}
         except (ValueError, KeyError, TypeError) as error:
@@ -85,10 +87,10 @@ class Build:
             raise CouldNotCheck("the package declares no iOS and no macOS platform, so there is nothing to build the blocks for")
         return found
 
-    def run(self, command, cwd=None):
+    def run(self, command, cwd=None, stderr=subprocess.STDOUT):
         environment = dict(os.environ, NO_COLOR="1")
         return subprocess.run(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", check=False)
+                              stderr=stderr, encoding="utf-8", errors="replace", check=False)
 
     def evaluate(self, name, block):
         folder = os.path.join(self.work, "manifests", name)
