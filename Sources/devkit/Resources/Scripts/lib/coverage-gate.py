@@ -1,7 +1,8 @@
 """Judge an xccov report against the floor of the coverage gate (called by coverage-gate.sh).
 
-Arguments: report, target, floor, source directory, number of file exclusions, the file exclusions, the type exclusions.
-Status 0 at or above the floor, 3 below it (Python itself exits 1 when it fails), 2 for anything that is not a measurement.
+Arguments: verdict file, report, target, floor, source directory, number of file exclusions, the file exclusions, the type
+exclusions. Status 0 when it judged, with 'pass' or 'below' written to the verdict file; 2 for anything that is not a
+measurement.
 """
 
 import json
@@ -100,6 +101,7 @@ def measure(report, wanted, source_dir, file_exclusions, type_exclusions):
 
 
 def run(arguments):
+    """Print the figures and return the verdict, 'pass' or 'below'."""
     report_path, wanted, floor_text, source_dir, count = arguments[:5]
     split = 5 + int(count)
     file_exclusions, type_exclusions = arguments[5:split], arguments[split:]
@@ -120,13 +122,16 @@ def run(arguments):
     if covered * 100 < floor * executable:
         sys.stdout.flush()
         print(f"coverage-gate: below the floor of {float(floor):g} %.", file=sys.stderr)
-        return 3
-    return 0
+        return "below"
+    return "pass"
 
 
 def main():
     try:
-        return run(sys.argv[1:])
+        verdict = run(sys.argv[2:])
+        with open(sys.argv[1], "w", encoding="utf-8") as handle:
+            handle.write(verdict)
+        return 0
     except NoMeasurement as error:
         print(f"coverage-gate: {error}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

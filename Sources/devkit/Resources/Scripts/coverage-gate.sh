@@ -96,10 +96,7 @@ if ! xcrun xccov view --report --json "$BUNDLE" > "$WORK/report.json" 2> "$WORK/
     exit 2
 fi
 
-STATUS=0
-python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/coverage-gate.py" "$WORK/report.json" "$COVERAGE_TARGET" "$COVERAGE_FLOOR" \
-    "${SOURCE_DIR:-}" "${#FILES[@]}" ${FILES[@]+"${FILES[@]}"} ${TYPES[@]+"${TYPES[@]}"} || STATUS=$?
-case "$STATUS" in
-    0) VERDICT=pass ;;
-    3) VERDICT=below ;;
-esac
+# The verdict is a word the judge writes, not its status: Python itself ends with 1 when it fails.
+python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/coverage-gate.py" "$WORK/verdict" "$WORK/report.json" "$COVERAGE_TARGET" \
+    "$COVERAGE_FLOOR" "${SOURCE_DIR:-}" "${#FILES[@]}" ${FILES[@]+"${FILES[@]}"} ${TYPES[@]+"${TYPES[@]}"} || exit 2
+VERDICT="$(cat "$WORK/verdict")"
