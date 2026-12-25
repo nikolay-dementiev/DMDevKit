@@ -24,8 +24,8 @@ final class CheckSnippetsReadingEndToEndTests: XCTestCase {
             let result = try makeSUT(files: ["README.md": "text\n\(fence)\nlet x = 1\n"]).run()
 
             XCTAssertEqual(result.status, 1, "\(fence): \(result.standardError)")
-            XCTAssertTrue(result.standardError.contains("README.md:2: write a Swift block's fence as ```swift on a line of its own"),
-                "\(fence): \(result.standardError)")
+            let finding = "README.md:2: write a Swift block's fence as ```swift on a line of its own"
+            XCTAssertTrue(result.standardError.contains(finding), "\(fence): \(result.standardError)")
         }
     }
 
@@ -56,8 +56,8 @@ final class CheckSnippetsReadingEndToEndTests: XCTestCase {
         let result = try sut.run()
 
         XCTAssertEqual(result.status, 1, "a finding: \(result.standardError)")
-        XCTAssertTrue(result.standardError.contains("Sources/Lib/A.swift:2: a Swift block outside a /// comment is not compiled"),
-            "the line is named: \(result.standardError)")
+        let finding = "Sources/Lib/A.swift:2: a Swift block outside a /// comment is not compiled"
+        XCTAssertTrue(result.standardError.contains(finding), "the line is named: \(result.standardError)")
     }
 
     // MARK: - Nothing to check, and usage
