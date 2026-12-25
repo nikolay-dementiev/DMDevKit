@@ -423,8 +423,7 @@ Fails when the line coverage of the library target is under its floor.
 devkit coverage-gate <result bundle>
 ```
 
-The report comes from `xcrun xccov view --report --json`, so the tests must have run with -enableCodeCoverage YES. A bundle
-of Xcode 27.1 or later holds no coverage archive for xccov, so this check needs an Xcode 26.
+The report comes from `xcrun xccov view --report --json`, so the tests must have run with -enableCodeCoverage YES.
 
 The settings of devkit.conf:
 

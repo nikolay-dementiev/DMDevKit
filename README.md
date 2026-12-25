@@ -215,7 +215,7 @@ swift run --package-path Tools devkit coverage-gate tests.xcresult
 ```
 
 The target, the floor and the exclusions come from `devkit.conf` (`COVERAGE_TARGET`, `COVERAGE_FLOOR`,
-`COVERAGE_EXCLUDE_FILES`, `COVERAGE_EXCLUDE_TYPES`). The bundle needs tests run with `-enableCodeCoverage YES`, and an Xcode 26.
+`COVERAGE_EXCLUDE_FILES`, `COVERAGE_EXCLUDE_TYPES`). The bundle needs tests run with `-enableCodeCoverage YES`.
 
 </details>
 

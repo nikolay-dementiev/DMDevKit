@@ -4,8 +4,7 @@
 #
 #   devkit coverage-gate <result bundle>
 #
-# The report comes from `xcrun xccov view --report --json`, so the tests must have run with -enableCodeCoverage YES. A bundle
-# of Xcode 27.1 or later holds no coverage archive for xccov, so this check needs an Xcode 26.
+# The report comes from `xcrun xccov view --report --json`, so the tests must have run with -enableCodeCoverage YES.
 #
 # The settings of devkit.conf:
 #   COVERAGE_TARGET          the target of the report: its name up to the first dot, so Lib and Lib.framework both match
@@ -89,8 +88,7 @@ fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/coverage-gate.XXXXXX")"
 if ! xcrun xccov view --report --json "$BUNDLE" > "$WORK/report.json" 2> "$WORK/xccov.log"; then
     echo "coverage-gate: xccov could not read a coverage report from $BUNDLE." >&2
-    echo "  Run the tests with -enableCodeCoverage YES. A bundle of Xcode 27.1 or later holds no coverage archive for" >&2
-    echo "  xccov, so this gate needs an Xcode 26." >&2
+    echo "  Run the tests with -enableCodeCoverage YES." >&2
     tail -5 "$WORK/xccov.log" >&2
     devkit_result_error environment "xccov could not read a coverage report" || true
     exit 2
