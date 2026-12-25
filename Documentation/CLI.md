@@ -430,7 +430,7 @@ The settings of devkit.conf:
 
 ```text
 COVERAGE_TARGET          the target of the report: its name up to the first dot, so Lib and Lib.framework both match
-COVERAGE_FLOOR           the floor in percent, a number, never under 90; only devkit.conf sets it
+COVERAGE_FLOOR           the floor in percent, a number from 90 to 100; only devkit.conf sets it
 COVERAGE_EXCLUDE_FILES   "<path under SOURCE_DIR>|<why>" for each file left out of the measure
 COVERAGE_EXCLUDE_TYPES   "<Type>|<why>" for each type whose functions are left out
 ```

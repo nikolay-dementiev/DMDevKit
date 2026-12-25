@@ -1,7 +1,7 @@
 """Judge an xccov report against the floor of the coverage gate (called by coverage-gate.sh).
 
 Arguments: report, target, floor, source directory, number of file exclusions, the file exclusions, the type exclusions.
-Status 0 at or above the floor, 1 below it, 2 for anything that is not a measurement.
+Status 0 at or above the floor, 3 below it (Python itself exits 1 when it fails), 2 for anything that is not a measurement.
 """
 
 import json
@@ -120,7 +120,7 @@ def run(arguments):
     if covered * 100 < floor * executable:
         sys.stdout.flush()
         print(f"coverage-gate: below the floor of {float(floor):g} %.", file=sys.stderr)
-        return 1
+        return 3
     return 0
 
 
@@ -131,7 +131,7 @@ def main():
         print(f"coverage-gate: {error}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(f"coverage-gate: the coverage report has an unexpected form: {error}", file=sys.stderr)
-    except Exception as error:  # A traceback would exit 1, which means "below the floor".
+    except Exception as error:  # Whatever else: no verdict.
         print(f"coverage-gate: could not judge the report: {error!r}", file=sys.stderr)
     return 2
 

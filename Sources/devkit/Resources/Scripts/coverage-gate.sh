@@ -9,7 +9,7 @@
 #
 # The settings of devkit.conf:
 #   COVERAGE_TARGET          the target of the report: its name up to the first dot, so Lib and Lib.framework both match
-#   COVERAGE_FLOOR           the floor in percent, a number, never under 90; only devkit.conf sets it
+#   COVERAGE_FLOOR           the floor in percent, a number from 90 to 100; only devkit.conf sets it
 #   COVERAGE_EXCLUDE_FILES   "<path under SOURCE_DIR>|<why>" for each file left out of the measure
 #   COVERAGE_EXCLUDE_TYPES   "<Type>|<why>" for each type whose functions are left out
 # An exclusion that matches nothing is an error, so that it cannot outlive what it excluded.
@@ -57,16 +57,17 @@ fail() {
 BUNDLE="$1"
 
 WORK=""
-BELOW=""
-# Status 1 means one thing, under the floor: any other failure of this script is status 2.
+VERDICT=""
+# The status comes from the verdict alone, so that nothing else can pass or report a finding: without a verdict it is 2,
+# whatever ended the shell (bash 3.2 gives the trap status 0 after an unbound variable, and devkit.conf may run `exit`).
 # shellcheck disable=SC2329  # invoked by the trap below
 on_exit() {
-    local status=$?
     [ -z "$WORK" ] || rm -rf "$WORK"
-    if [ "$status" -ne 0 ] && [ -z "$BELOW" ]; then
-        status=2
-    fi
-    exit "$status"
+    case "$VERDICT" in
+        pass) exit 0 ;;
+        below) exit 1 ;;
+        *) exit 2 ;;
+    esac
 }
 trap on_exit EXIT
 
@@ -75,8 +76,9 @@ trap on_exit EXIT
 devkit_conf_load || exit 2
 [ -n "${COVERAGE_TARGET:-}" ] || fail environment "devkit.conf sets no COVERAGE_TARGET"
 [ -n "${COVERAGE_FLOOR:-}" ] || fail environment "devkit.conf sets no COVERAGE_FLOOR"
-if [[ ! "$COVERAGE_FLOOR" =~ ^[0-9]+(\.[0-9]+)?$ ]] || [ "${COVERAGE_FLOOR%%.*}" -lt 90 ]; then
-    fail environment "COVERAGE_FLOOR must be a number of 90 or more, not '$COVERAGE_FLOOR'"
+# From 90 to 100: a floor over 100 could never be reached.
+if [[ ! "$COVERAGE_FLOOR" =~ ^(9[0-9](\.[0-9]+)?|100(\.0+)?)$ ]]; then
+    fail environment "COVERAGE_FLOOR must be a number from 90 to 100, not '$COVERAGE_FLOOR'"
 fi
 FILES=(${COVERAGE_EXCLUDE_FILES[@]+"${COVERAGE_EXCLUDE_FILES[@]}"})
 TYPES=(${COVERAGE_EXCLUDE_TYPES[@]+"${COVERAGE_EXCLUDE_TYPES[@]}"})
@@ -95,13 +97,9 @@ if ! xcrun xccov view --report --json "$BUNDLE" > "$WORK/report.json" 2> "$WORK/
 fi
 
 STATUS=0
-python3 "$DEVKIT_RESOURCES/Scripts/lib/coverage-gate.py" "$WORK/report.json" "$COVERAGE_TARGET" "$COVERAGE_FLOOR" \
+python3 -I -B "$DEVKIT_RESOURCES/Scripts/lib/coverage-gate.py" "$WORK/report.json" "$COVERAGE_TARGET" "$COVERAGE_FLOOR" \
     "${SOURCE_DIR:-}" "${#FILES[@]}" ${FILES[@]+"${FILES[@]}"} ${TYPES[@]+"${TYPES[@]}"} || STATUS=$?
 case "$STATUS" in
-    0) exit 0 ;;
-    1)
-        BELOW=yes
-        exit 1
-        ;;
-    *) exit 2 ;;
+    0) VERDICT=pass ;;
+    3) VERDICT=below ;;
 esac

@@ -8,7 +8,7 @@ All notable changes to DMDevKit are written here. The format follows
 ### Added
 
 - `devkit coverage-gate <result bundle>`: fails when the line coverage of the library target is under the floor of `devkit.conf`
-  (`COVERAGE_TARGET`, `COVERAGE_FLOOR`, never under 90, `COVERAGE_EXCLUDE_FILES`, `COVERAGE_EXCLUDE_TYPES`). Status 1 is under
+  (`COVERAGE_TARGET`, `COVERAGE_FLOOR` from 90 to 100, `COVERAGE_EXCLUDE_FILES`, `COVERAGE_EXCLUDE_TYPES`). Status 1 is under
   the floor and nothing else; a report that cannot be read is status 2. A library that adopts it moves its pin in the same pull request.
 - `devkit ci-changes --skip-proved <workflow> <event> <base> <ref>`: a push to `main` skips a group of jobs that the pull request
   it merges has already proved. The merge commit must have the tree of the head of the pull request (and no commit of `main` that
