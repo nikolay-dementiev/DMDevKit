@@ -72,17 +72,17 @@ trap on_exit EXIT
 
 [ -d "$BUNDLE" ] || fail usage "no result bundle at $BUNDLE"
 
-devkit_conf_load || exit 2
-[ -n "${COVERAGE_TARGET:-}" ] || fail environment "devkit.conf sets no COVERAGE_TARGET"
-[ -n "${COVERAGE_FLOOR:-}" ] || fail environment "devkit.conf sets no COVERAGE_FLOOR"
+devkit_conf_load || fail configuration "devkit.conf is refused: see the message above"
+[ -n "${COVERAGE_TARGET:-}" ] || fail configuration "devkit.conf sets no COVERAGE_TARGET"
+[ -n "${COVERAGE_FLOOR:-}" ] || fail configuration "devkit.conf sets no COVERAGE_FLOOR"
 # From 90 to 100: a floor over 100 could never be reached.
 if [[ ! "$COVERAGE_FLOOR" =~ ^(9[0-9](\.[0-9]+)?|100(\.0+)?)$ ]]; then
-    fail environment "COVERAGE_FLOOR must be a number from 90 to 100, not '$COVERAGE_FLOOR'"
+    fail configuration "COVERAGE_FLOOR must be a number from 90 to 100, not '$COVERAGE_FLOOR'"
 fi
 FILES=(${COVERAGE_EXCLUDE_FILES[@]+"${COVERAGE_EXCLUDE_FILES[@]}"})
 TYPES=(${COVERAGE_EXCLUDE_TYPES[@]+"${COVERAGE_EXCLUDE_TYPES[@]}"})
 if [ "${#FILES[@]}" -gt 0 ] && [ -z "${SOURCE_DIR:-}" ]; then
-    fail environment "COVERAGE_EXCLUDE_FILES needs SOURCE_DIR in devkit.conf"
+    fail configuration "COVERAGE_EXCLUDE_FILES needs SOURCE_DIR in devkit.conf"
 fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/coverage-gate.XXXXXX")"

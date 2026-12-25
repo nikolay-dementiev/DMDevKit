@@ -24,8 +24,8 @@ All notable changes to DMDevKit are written here. The format follows
   `--json` gets a `proof` key with the option. Without the option nothing changes. The workflow needs `actions: read` and the token
   on the job `changes`, and the step `- name: "Base branch: ${{ github.base_ref }}"` with `run: "true"`.
 - `devkit ci-changes --check-workflow` also checks the concurrency of the workflow: one key at the top whose group gives a run that
-  is no pull request a group of its own, and, for a workflow that runs `--skip-proved`, what the job `changes` needs for the proof (the two rights, the token, the base step and a checkout of the whole history), and the two rights of every job of the
-  folder that calls the workflow.
+  is no pull request a group of its own, and, for a workflow that runs `--skip-proved`, what the job `changes` needs for the proof (the two rights, the token, the base step and a checkout of the whole history); every job of the same folder that
+  calls the workflow must give it the two rights too.
   A workflow of a repository that has no such concurrency now fails the check.
 
 ### Changed

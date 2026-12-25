@@ -54,10 +54,12 @@ fail() {
 
 WORK=""
 VERDICT=""
+SIGNAL=""
 # The status comes from the verdict alone, so that nothing else can pass or report a finding.
 # shellcheck disable=SC2329  # invoked by the trap below
 on_exit() {
     [ -z "$WORK" ] || rm -rf "$WORK"
+    [ -z "$SIGNAL" ] || exit "$SIGNAL"
     case "$VERDICT" in
         clean) exit 0 ;;
         finding) exit 1 ;;
@@ -65,10 +67,14 @@ on_exit() {
     esac
 }
 trap on_exit EXIT
+# A signal ends the script after the build that runs has ended, so that nothing writes into what the trap removes.
+trap 'SIGNAL=129; exit 129' HUP
+trap 'SIGNAL=130; exit 130' INT
+trap 'SIGNAL=143; exit 143' TERM
 
 [ "$#" -eq 0 ] || fail usage "takes no argument"
-devkit_conf_load || exit 2
-[ -n "${MODULE:-}" ] || fail environment "devkit.conf sets no MODULE"
+devkit_conf_load || fail configuration "devkit.conf is refused: see the message above"
+[ -n "${MODULE:-}" ] || fail configuration "devkit.conf sets no MODULE"
 MODES=(${SNIPPET_SWIFT_MODES[@]+"${SNIPPET_SWIFT_MODES[@]}"})
 [ "${#MODES[@]}" -gt 0 ] || MODES=(6)
 

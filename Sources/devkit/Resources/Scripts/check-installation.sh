@@ -59,11 +59,13 @@ fail() {
 
 PROBE=""
 VERDICT=""
+SIGNAL=""
 # The status comes from the verdict alone, so that nothing else can pass or report a finding. The probe is removed whatever
 # ended the run.
 # shellcheck disable=SC2329  # invoked by the trap below
 on_exit() {
     [ -z "$PROBE" ] || rm -rf "$PROBE"
+    [ -z "$SIGNAL" ] || exit "$SIGNAL"
     case "$VERDICT" in
         clean) exit 0 ;;
         finding) exit 1 ;;
@@ -71,6 +73,10 @@ on_exit() {
     esac
 }
 trap on_exit EXIT
+# A signal ends the script after the build that runs has ended, so that nothing writes into what the trap removes.
+trap 'SIGNAL=129; exit 129' HUP
+trap 'SIGNAL=130; exit 130' INT
+trap 'SIGNAL=143; exit 143' TERM
 
 if [ "${1:-}" = --self-test ] && [ "$#" -le 2 ]; then
     STATUS=0
@@ -86,9 +92,9 @@ fi
 for TOOL in git python3 swift; do
     command -v "$TOOL" > /dev/null || fail environment "$TOOL is not installed"
 done
-devkit_conf_load || exit 2
-[ -n "${INSTALL_URL:-}" ] || fail environment "devkit.conf sets no INSTALL_URL"
-[ -n "${MODULE:-}" ] || fail environment "devkit.conf sets no MODULE"
+devkit_conf_load || fail configuration "devkit.conf is refused: see the message above"
+[ -n "${INSTALL_URL:-}" ] || fail configuration "devkit.conf sets no INSTALL_URL"
+[ -n "${MODULE:-}" ] || fail configuration "devkit.conf sets no MODULE"
 
 WORK="$DEVKIT_WORK/check-installation"
 rm -rf "$WORK"
