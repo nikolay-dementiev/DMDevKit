@@ -65,7 +65,7 @@ final class CheckApiPlatformEndToEndTests: XCTestCase {
     func test_selfTest_doesNotReadTheManifest() throws {
         let sut = try makeSUT(manifest: "this is not a manifest\n", source: Self.plainSource, requiresSdk: false)
 
-        let selfTest = try sut.run(["--self-test"])
+        let selfTest = try sut.run(["--self-test", "delta-type-added"])
 
         XCTAssertEqual(selfTest.status, 0, "--self-test reads no manifest: \(selfTest.standardError)")
     }

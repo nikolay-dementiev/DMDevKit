@@ -5,28 +5,49 @@ All notable changes to DMDevKit are written here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
 ### Added
 
+- `devkit check-installation`: fails on a dependency, plugin, downloaded binary, unsafe flag or environment read that
+  `devkit.conf` does not approve, and on a README installation manifest that does not resolve and build from a tagged copy of the
+  sources or resolves a package nobody approved; `--self-test [<case name>]` runs its decisions without a compiler. To adopt it, a
+  library moves its pin and in the same pull request adds `INSTALL_URL` and `INSTALL_DEPENDENCIES` to `devkit.conf` (`MODULE` is
+  there already) and a wrapper `Scripts/check-installation.sh` listed in `WRAPPERS`; what only its own manifest script checks
+  stays in a script of its own.
+- `devkit check-snippets`: builds every Swift code block of the tracked Markdown files and of the doc comments under `Sources/`,
+  and fails on an error or a warning, and on a Swift fence that is not written as ```` ```swift ````. To adopt it, a library moves its
+  pin, adds a wrapper listed in `WRAPPERS` and `SNIPPET_SWIFT_MODES` if it wants a second language mode, and first repairs the
+  blocks that no check compiled until now.
+- `devkit coverage-gate <result bundle>`: fails when the line coverage of the library target is under the floor of `devkit.conf`.
+  Status 1 is under the floor and nothing else; a report that cannot be read is status 2. To adopt it, a library moves its pin and
+  in the same pull request adds `COVERAGE_TARGET`, `COVERAGE_FLOOR` (90 to 100) and its exclusions (`COVERAGE_EXCLUDE_FILES`,
+  `COVERAGE_EXCLUDE_TYPES`) to `devkit.conf`, and turns its `Scripts/coverage-gate.sh` into a wrapper listed in `WRAPPERS`.
 - `devkit ci-changes --skip-proved <workflow> <event> <base> <ref>`: a push to `main` skips a group of jobs that the pull request
-  it merges has already proved. The merge commit must have the tree of the head of the pull request (and no commit of `main` that
-  the head lacks may change that tree), and the newest finished run of the workflow for that head, made in the repository and not
-  in a fork, must have every job of the group succeeded. Any doubt runs the group; the paths decide first and the proof only
-  lowers a group from run to skip. The run of the pull request names its base in a step of the job `changes`, so a pull request
-  that moved to `main` from another base proves nothing. The log and the step summary say why each group was skipped or runs, and
-  `--json` gets a `proof` key with the option. Without the option nothing changes. The workflow needs `actions: read` and the token
-  on the job `changes`, and the step `- name: "Base branch: ${{ github.base_ref }}"` with `run: "true"`.
-- `devkit ci-changes --check-workflow` also checks the concurrency of the workflow: one key at the top whose group gives a run that
-  is no pull request a group of its own, and, for a workflow that runs `--skip-proved`, what the job `changes` needs for the proof (the two rights, the token, the base step and a checkout of the whole history).
-  A workflow of a repository that has no such concurrency now fails the check.
+  it merges has already proved: the merge commit has the tree of the head of the pull request, no commit of `main` that the head
+  lacks would change that tree, and the newest finished run of the workflow for that head, made in the repository and not in a
+  fork, has every job of the group succeeded and names `main` as its base. Any doubt runs the group, and the log and the step
+  summary say why; `--json` gets a `proof` key with the option. To adopt it, the job `changes` needs `contents: read`,
+  `actions: read`, `GH_TOKEN`, a checkout with `fetch-depth: 0` and the step `- name: "Base branch: ${{ github.base_ref }}"`
+  with `run: "true"`, and every job that calls the workflow gives it the two rights.
 
 ### Changed
 
+- `devkit ci-changes --check-workflow` also checks the concurrency of the workflow: one key at the top whose group gives a run
+  that is no pull request a group of its own. For a workflow that runs `--skip-proved` it also checks what the job `changes` needs,
+  and that every job of the same folder that calls the workflow gives it `contents: read` and `actions: read`. A workflow without
+  such concurrency now fails the check, so a library adds it when it moves its pin.
 - `check-release --self-test`, `ci-changes --self-test`, `check-cli-docs --self-test` and `check-api --self-test` take an
   optional case name: `devkit check-release --self-test "<case name>"` runs that one case, with the line and the status it has
   in the full run. A name that no case has, or that two cases have, is status 2 and is named; two cases with one name are refused
   in every run, also a full one. Without a name the self-test is what it was.
+- `devkit.conf` has seven new names, for the three new commands. A devkit older than 1.4.0 refuses a file that sets one of them.
 - The CI workflow of DMDevKit gives only pull requests a concurrency group by ref; every other run has a group of its own, so a run
   on `main` is never cancelled by a newer one.
+
+### Fixed
+
+- `check-lint-contract` refuses a fixture name with a letter outside ASCII under every locale.
 
 ## [1.3.0] - 2026-12-23
 

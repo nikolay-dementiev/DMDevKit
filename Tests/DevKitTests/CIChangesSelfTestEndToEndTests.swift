@@ -5,23 +5,20 @@ import Foundation
 /// `run.sh`. Each mutant changes one decision in a copy of the script and expects the self-test of that copy to fail in the
 /// case that names the decision. A control with a comment-only change shows that the copy runs like the original.
 final class CIChangesSelfTestEndToEndTests: XCTestCase {
-    func test_theSelfTest_passes_underDevkitAndThroughRunSh_andCountsItsCases() throws {
+    /// The full run of the set is the one of the control at the end; here one case proves that each way in works.
+    func test_aCaseRunsTheSame_underDevkitAndThroughRunSh() throws {
         let sut = try makeSUT()
         // A devkit.conf of the repository that would be refused: the self-test brings its own repositories.
         try "BOGUS=1\n".write(to: sut.repository.appendingPathComponent("devkit.conf"), atomically: true, encoding: .utf8)
 
-        let swift = try sut.fixture.capture(sut.devkit.path, ["ci-changes", "--self-test"], in: sut.repository,
-            environment: sut.fixture.shimmedEnvironment(), timeout: EndToEndFixture.fullSelfTestTimeout)
-        let shell = try sut.runSelfTest()
+        let swift = try sut.fixture.capture(sut.devkit.path, ["ci-changes", "--self-test", Self.caseName], in: sut.repository,
+            environment: sut.fixture.shimmedEnvironment())
+        let shell = try sut.runSelfTest(caseName: Self.caseName)
 
-        for (name, result) in [("devkit", swift), ("run.sh", shell)] {
-            XCTAssertEqual(result.status, 0, "\(name): \(result.standardError.prefix(600))")
-            let lines = result.standardOutput.split(separator: "\n")
-            let passed = lines.filter { $0.hasPrefix("ok: ") }.count
-            XCTAssertEqual(lines.last.map(String.init), "ci-changes: all \(passed) cases passed.", "\(name): the last line")
-            XCTAssertEqual(passed, Self.cases, "\(name): no case is lost")
-        }
-        XCTAssertEqual(swift.standardOutput, shell.standardOutput, "the same cases both ways")
+        XCTAssertEqual(swift.status, 0, "devkit: \(swift.standardError.prefix(600))")
+        XCTAssertEqual(shell.status, 0, "run.sh: \(shell.standardError.prefix(600))")
+        XCTAssertEqual(swift.standardOutput, "ok: \(Self.caseName)\nci-changes: all 1 cases passed.\n", "the one case")
+        XCTAssertEqual(swift.standardOutput, shell.standardOutput, "the same both ways")
     }
 
     func test_selfTest_givenAnArgument_isRefused() throws {
@@ -203,21 +200,28 @@ final class CIChangesSelfTestEndToEndTests: XCTestCase {
             "has_line \"$block\" \"          fetch-depth: 0\" ||",
             "has_line \"$block\" \"          fetch-depth: 0\" || true ||",
             failingCase: "a checkout of the job changes that is shallow is found")
+        try assertSelfTestFails("    caller_faults \"$workflow\" || return 2", "    :",
+            failingCase: "a caller that does not give the right to read the runs is found")
     }
 
-    /// The control: a copy that differs from the script only by a comment passes, so a mutant fails because of its mutation.
+    /// The control, and the one full run of this script in the test set: a copy that differs only by a comment passes
+    /// every case, so a mutant fails because of its mutation.
     func test_aCopyChangedOnlyByAComment_stillPassesTheSelfTest() throws {
         let sut = try makeSUT()
         try sut.rewrite("set -euo pipefail\n", "set -euo pipefail\n# a comment that changes nothing\n")
 
         let result = try sut.runSelfTest()
 
-        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(300))")
+        XCTAssertEqual(result.status, 0, "the copy passes the self-test: \(result.standardError.prefix(600))")
+        let lines = result.standardOutput.split(separator: "\n")
+        let passed = lines.filter { $0.hasPrefix("ok: ") }.count
+        XCTAssertEqual(lines.last.map(String.init), "ci-changes: all \(passed) cases passed.", "the last line")
+        XCTAssertEqual(passed, Self.cases, "no case is lost")
     }
 
     // MARK: - Helpers
 
-    private static let cases = 225
+    private static let cases = 233
     private static let caseName = "a push to main with a document skips the heavy group"
 
     private struct SUT {

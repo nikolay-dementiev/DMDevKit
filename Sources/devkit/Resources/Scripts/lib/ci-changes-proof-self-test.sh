@@ -651,6 +651,37 @@ YAML
     }
 }
 
+# st_caller <case> <status> <text> <workflow of the caller> [<second caller>]: a workflow of the same folder calls the one that
+# runs the option.
+st_caller() {
+    st_case "$1"
+    cp "$ST_DIR/jobs/good-proof.yml" "$ST_DIR/jobs/faulty.yml"
+    printf '%s\n' "$4" > "$ST_DIR/jobs/release.yml"
+    [ -z "${5:-}" ] || printf '%s\n' "$5" > "$ST_DIR/jobs/second.yaml"
+    st_check "$1" "$2" "$3"
+    rm -f "$ST_DIR/jobs/release.yml" "$ST_DIR/jobs/second.yaml"
+}
+
+# A called workflow cannot hold more rights than the job that calls it, so each caller gives the two rights the proof reads.
+st_proof_callers() {
+    local passes="is in one group" call="    uses: ./.github/workflows/faulty.yml"
+    local head=$'name: Release\non: [push]\njobs:\n  release:\n' rights=$'      contents: read\n      actions: read'
+    local top=$'permissions:\n  contents: read\n  actions: read\n'
+    st_caller "a caller that does not give the right to read the runs is found" 1 \
+        "the job 'release' of release.yml calls faulty.yml and does not give it 'actions: read'" \
+        "$head"$'    permissions:\n      contents: read\n'"$call"
+    st_caller "a caller that gives both rights on the job passes" 0 "$passes" "$head"$'    permissions:\n'"$rights"$'\n'"$call"
+    st_caller "a caller that gives both rights at the top passes" 0 "$passes" "$top$head$call"
+    st_caller "a job block of a caller hides the rights at the top" 1 "does not give it 'actions: read'" \
+        "$top$head"$'    permissions:\n      contents: read\n'"$call"
+    st_caller "a second caller that gives nothing is found" 1 "the job 'other' of second.yaml" "$top$head$call" \
+        $'on: [push]\njobs:\n  other:\n'"$call"
+    st_caller "a workflow that calls no such file passes" 0 "$passes" $'on: [push]\njobs:\n  release:\n    uses: ./.github/workflows/else.yml'
+    st_caller "a caller that may read everything passes" 0 "$passes" "$head"$'    permissions: read-all\n'"$call"
+    st_caller "a call that is written in another shape is not passed over" 1 "cannot be read as the job of a call" \
+        $'on: [push]\njobs:\n    release:\n        uses: ./.github/workflows/faulty.yml'
+}
+
 # st_proof_cases: the cases of the proof, with the `gh` of the self-test in front of the real one.
 st_proof_cases() {
     local before_path="$PATH"
@@ -663,6 +694,7 @@ st_proof_cases() {
     st_proof_runs
     st_proof_failures
     st_proof_base
+    st_proof_callers
     st_proof_names
     st_proof_report
     PATH="$before_path"

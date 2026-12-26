@@ -56,8 +56,8 @@
 # `run: "true"`, which the proof reads from the jobs of that run: only exactly one such step that says `Base branch: main`
 # proves, so a pull request that was opened against another branch and moved to main later proves nothing. The job needs
 # `permissions: contents: read, actions: read` and `GH_TOKEN: ${{ github.token }}`. It does not see a main that was forced
-# back to an older commit, and the first merge after a repository adopts the option proves nothing (its run has no such
-# step). With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
+# back to an older commit. The pull request that adopts the option can already be proved, because its run takes the workflow
+# of the merge; a pull request whose last run is older than the adoption has no such step in it and proves nothing. With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
 # code is `proved`, `not-needed` (the paths skipped it), `not-applicable` (not a push to main) or `unproved-<kind>`. The log
 # and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. A job that a push
 # to main skips also skips its steps that run only on main (saving the tools cache, for example): a repository that adopts the
@@ -79,6 +79,9 @@
 # because GitHub keeps one pending run for each group and drops the others) and whose `cancel-in-progress` is the test of a
 # pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token, the step
 # that names the base, as above, and a checkout with `fetch-depth: 0` (a shallow clone proves nothing, and nothing would show it).
+# It then reads the other workflows of the same folder too: every job that calls this one with `uses: ./.github/workflows/`
+# gives `contents: read` and `actions: read`, on the job or, when the job has no `permissions:`, at the top of its file,
+# because a called workflow cannot hold more rights than its caller.
 #
 # --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
 # of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
@@ -512,6 +515,64 @@ concurrency_faults() {
     esac
 }
 
+# caller_faults <workflow>: a called workflow cannot hold more rights than the job that calls it, so for each job of
+# another workflow of the same folder that calls this one, one line for each right of the proof that the job does not give:
+# in its own `permissions:`, or at the top of its file when it has none. Lines are read at the indent of two spaces, and a
+# call that is written in another shape is a fault. Status 2 when a file could not be read.
+caller_faults() {
+    local workflow="$1" folder="." name="" file=""
+    name="${workflow##*/}"
+    case "$workflow" in */*) folder="${workflow%/*}" ;; esac
+    for file in "$folder"/*.yml "$folder"/*.yaml; do
+        [ -f "$file" ] || continue
+        [ ! "$file" -ef "$workflow" ] || continue
+        [ -r "$file" ] || return 2
+        LC_ALL=C awk -v called="./.github/workflows/$name" -v file="${file##*/}" -v name="$name" '
+            function trimmed(text) { sub(/[ \t]+#.*$/, "", text); sub(/^[ \t]+/, "", text); sub(/[ \t]+$/, "", text); return text }
+            function value(line) { sub(/^[^:]*:/, "", line); return trimmed(line) }
+            function grant(line, at,    key, given) {
+                key = trimmed(line); sub(/:.*/, "", key); given = value(line)
+                if (given != "read" && given != "write") return
+                if (key == "contents") has_contents[at] = 1
+                if (key == "actions") has_actions[at] = 1
+            }
+            function everything(text, at) {
+                if (text == "read-all" || text == "write-all") { has_contents[at] = 1; has_actions[at] = 1 }
+            }
+            /^[ \t]*(#.*)?$/ { next }
+            index($0, called) { mentions++ }
+            /^[^ \t]/ {
+                jobs_block = ($0 ~ /^jobs:[ \t]*(#.*)?$/); top = ($0 ~ /^permissions:/); job = ""; own = 0
+                if (top) everything(value($0), "top")
+                next
+            }
+            top && /^  [^ ]/ { grant($0, "top"); next }
+            jobs_block && /^  [^ ]/ { job = trimmed($0); sub(/:.*/, "", job); own = 0; next }
+            jobs_block && job != "" && /^    [^ ]/ {
+                own = 0
+                if ($0 ~ /^    permissions:/) { declared[job] = 1; own = 1; everything(value($0), job) }
+                if ($0 ~ /^    uses:/) {
+                    uses = value($0); gsub(/["\047]/, "", uses)
+                    if (uses == called) { calls[++count] = job; recognised++ }
+                }
+                next
+            }
+            jobs_block && own && /^      [^ ]/ { grant($0, job); next }
+            END {
+                for (i = 1; i <= count; i++) {
+                    at = (calls[i] in declared) ? calls[i] : "top"
+                    if (!has_contents[at])
+                        printf "the job \047%s\047 of %s calls %s and does not give it \047contents: read\047, which --skip-proved needs\n", calls[i], file, name
+                    if (!has_actions[at])
+                        printf "the job \047%s\047 of %s calls %s and does not give it \047actions: read\047, which --skip-proved needs\n", calls[i], file, name
+                }
+                if (mentions > recognised)
+                    printf "a line of %s names %s and cannot be read as the job of a call, so its rights are not checked\n", file, name
+            }
+        ' < "$file" || return 2
+    done
+}
+
 # skip_proved_faults <workflow>: for a workflow that runs `--skip-proved`, one line for each thing that the proof reads
 # and that the job changes does not give: the right to read the runs, the token, and the step that names the base of the
 # run. Status 2 when the file could not be read.
@@ -521,6 +582,7 @@ skip_proved_faults() {
     local base='      - name: "Base branch: ${{ github.base_ref }}"'
     uses="$(LC_ALL=C awk '/^[ \t]*#/ { next } /--skip-proved/ { print "yes"; exit }' < "$workflow")" || return 2
     [ -n "$uses" ] || return 0
+    caller_faults "$workflow" || return 2
     if ! block="$(job_block "$workflow" changes)"; then
         return 2
     fi

@@ -10,9 +10,9 @@
 #                                            one, 1 when there is none, 2 when the file could not be read
 #   changelog_parse_heading HEADING          set CHANGELOG_VERSION and CHANGELOG_DATE and return 0 when the heading is of the
 #                                            strict form; return 1 and set both empty otherwise
-#   changelog_read FILE FIRST_ONLY ROWS      write the well-formed headings to ROWS, one `version<TAB>date` a line, newest first;
+#   changelog_read FILE FIRST_ONLY ROWS [PREFIX]   write the well-formed headings to ROWS, one `version<TAB>date` a line, newest first;
 #                                            FIRST_ONLY=1 reads the newest heading alone. Each problem is a line on standard error
-#                                            that starts with `check-release: `. Return 0 when every heading read is well formed
+#                                            that starts with PREFIX (`check-release` when not given) and `: `. Return 0 when every heading read is well formed
 #                                            and at least one exists, 1 when one is malformed or none exists, 2 when the file
 #                                            could not be read.
 
@@ -34,12 +34,12 @@ changelog_parse_heading() {
 }
 
 changelog_read() {
-    local file="$1" first_only="$2" rows="$3" heading="" count=0 bad=0 which="the newest"
+    local file="$1" first_only="$2" rows="$3" prefix="${4:-check-release}" heading="" count=0 bad=0 which="the newest"
     : > "$rows"
     local headings read_status=0
     headings="$(changelog_release_headings "$file")" || read_status=$?
     if [ "$read_status" -gt 1 ]; then
-        echo "check-release: ${file##*/} could not be read" >&2
+        echo "$prefix: ${file##*/} could not be read" >&2
         return 2
     fi
     while IFS= read -r heading; do
@@ -50,7 +50,7 @@ changelog_read() {
         if changelog_parse_heading "$heading"; then
             printf '%s\t%s\n' "$CHANGELOG_VERSION" "$CHANGELOG_DATE" >> "$rows"
         else
-            echo "check-release: $which release heading of ${file##*/} is not of the form '## [x.y.z] - YYYY-MM-DD': '$heading'" >&2
+            echo "$prefix: $which release heading of ${file##*/} is not of the form '## [x.y.z] - YYYY-MM-DD': '$heading'" >&2
             bad=1
         fi
         if [ "$first_only" = 1 ]; then
@@ -58,7 +58,7 @@ changelog_read() {
         fi
     done < <([ -z "$headings" ] || printf '%s\n' "$headings")
     if [ "$count" -eq 0 ]; then
-        echo "check-release: ${file##*/} has no release heading of the form '## [x.y.z] - YYYY-MM-DD'" >&2
+        echo "$prefix: ${file##*/} has no release heading of the form '## [x.y.z] - YYYY-MM-DD'" >&2
         return 1
     fi
     return "$bad"

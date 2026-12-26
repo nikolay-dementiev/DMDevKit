@@ -120,7 +120,8 @@ final class StandardCommandTableTests: XCTestCase {
             Set(names),
             ["prepare-simulator", "lint", "check-lint-contract", "check-lint-tool", "swiftlint-fetch", "check-api",
                 "check-release", "export-coverage", "count-tests", "check-wrappers", "ci-changes", "check-cli-docs",
-                "check-warnings", "launch-example", "ci-retry", "check-tag"],
+                "check-warnings", "launch-example", "ci-retry", "check-tag", "coverage-gate",
+                "check-snippets", "check-installation"],
             "every command of the README is in the table, and nothing else"
         )
         XCTAssertEqual(names.count, Set(names).count, "no name twice")

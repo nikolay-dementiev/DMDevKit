@@ -137,6 +137,7 @@ release: a key is never renamed or removed within a major version. A key that is
 | `prepare-simulator` | `udid` (string) | exit 0 |
 | `launch-example` | `udid`, `app` (absolute path), `bundleId`, `built` (bool), `pid` (int), `screenshot` (absolute path, or null), `settledAfterMs` (int, or null), `terminated` (bool) | exit 0 only |
 | `check-release` | `version`, `released` (`YYYY-MM-DD`), `pod` (the frozen pod version, not written when the library has no pod) | exit 0 only |
+| `check-installation` | `manifests` (strings, the manifest files read), `version` (the one the README asks for), `copy` (the name of the tagged copy), `build` (`host` or `ios-simulator`), `findings` (strings); a key whose check did not run holds the empty text, and the two lists are empty | exit 0 and exit 1 |
 
 A row of `lint.violations` has `file` (string), `line` (int), `column` (int, or null when SwiftLint gives none), `severity`
 (`error` or `warning`), `rule` (the identifier of the rule) and `message`. The rows follow SwiftLint's json reporter through
@@ -414,6 +415,44 @@ devkit export-coverage tests.xcresult MyLibrary coverage.lcov
 
 Exit codes: 0 written, 1 the export failed (no executable file, a bad count, xccov failed), 2 wrong usage or not run
 through devkit.
+
+### coverage-gate
+
+Fails when the line coverage of the library target is under its floor.
+
+```text
+devkit coverage-gate <result bundle>
+```
+
+The report comes from `xcrun xccov view --report --json`, so the tests must have run with -enableCodeCoverage YES.
+
+The settings of devkit.conf:
+
+```text
+COVERAGE_TARGET          the target of the report: its name up to the first dot, so Lib and Lib.framework both match
+COVERAGE_FLOOR           the floor in percent, a number from 90 to 100; only devkit.conf sets it
+COVERAGE_EXCLUDE_FILES   "<path under SOURCE_DIR>|<why>" for each file left out of the measure
+COVERAGE_EXCLUDE_TYPES   "<Type>|<why>" for each type whose functions are left out
+```
+
+An exclusion that matches nothing is an error, so that it cannot outlive what it excluded.
+
+The lines are summed over the functions of the files that count. The gate compares exactly: a run of 89.996 percent prints
+90.00 and is under a floor of 90. When the files' own totals disagree with the sum of their functions, one line says what
+they are.
+
+Output is one line with the verdict, one line for each exclusion, and one line for each file with lines not covered.
+
+Needs python3 and xcrun.
+
+Example:
+
+```text
+devkit coverage-gate tests.xcresult
+```
+
+Exit codes: 0 at or above the floor; 1 below the floor, and only that; 2 no measurement: wrong usage, a missing bundle,
+settings that are wrong, xccov failed, a report that cannot be read, or run outside devkit.
 
 ### count-tests
 
@@ -823,8 +862,8 @@ pull request names its base in a step of the job `changes`, `- name: "Base branc
 `run: "true"`, which the proof reads from the jobs of that run: only exactly one such step that says `Base branch: main`
 proves, so a pull request that was opened against another branch and moved to main later proves nothing. The job needs
 `permissions: contents: read, actions: read` and `GH_TOKEN: ${{ github.token }}`. It does not see a main that was forced
-back to an older commit, and the first merge after a repository adopts the option proves nothing (its run has no such
-step). With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
+back to an older commit. The pull request that adopts the option can already be proved, because its run takes the workflow
+of the merge; a pull request whose last run is older than the adoption has no such step in it and proves nothing. With --json the object gets one more key, `"proof":{"run":<id|null>,"light":"<code>","heavy":"<code>"}`, where a
 code is `proved`, `not-needed` (the paths skipped it), `not-applicable` (not a push to main) or `unproved-<kind>`. The log
 and, when the runner names one, the page of the step summary say for each group why it was skipped or runs. A job that a push
 to main skips also skips its steps that run only on main (saving the tools cache, for example): a repository that adopts the
@@ -850,6 +889,9 @@ It also proves that the workflow has one key `concurrency:`, at the top, whose g
 because GitHub keeps one pending run for each group and drops the others) and whose `cancel-in-progress` is the test of a
 pull request. A workflow that runs `--skip-proved` must also give the job `changes` the two rights, the token, the step
 that names the base, as above, and a checkout with `fetch-depth: 0` (a shallow clone proves nothing, and nothing would show it).
+It then reads the other workflows of the same folder too: every job that calls this one with `uses: ./.github/workflows/`
+gives `contents: read` and `actions: read`, on the job or, when the job has no `permissions:`, at the top of its file,
+because a called workflow cannot hold more rights than its caller.
 
 --check-retry-caller proves that a workflow which calls ci-retry.yml of DMDevKit holds only what the call needs. It is a list
 of what is allowed, as the rules in lib/ci-retry-caller.awk say, and every other line is a fault: a caller has the top-level
@@ -893,6 +935,77 @@ Exit codes: 0 decided, whatever the answer, the workflow holds or every case pas
 has a fault or a case failed; 2 wrong usage, a devkit.conf that is refused or has a command that
 fails, a check or a self-test that cannot be made, text for --json that is not valid UTF-8 (nothing is
 printed), or run outside devkit.
+
+### check-installation
+
+Proves that what a consumer of the package gets is what the repository promises: no dependency, plugin, downloaded binary,
+unsafe flag or environment read that nobody approved, and a README manifest that resolves and builds from a tagged copy.
+
+```text
+devkit check-installation
+devkit check-installation --self-test [<case name>]
+```
+
+Every manifest file is read (Package.swift and Package@swift-\*.swift). The README has one Swift block with `Package(` that
+asks for this package with url: and from:, at the URL of INSTALL\_URL and the version of the newest release heading of
+CHANGELOG.md, and declares platforms no lower than the package's. That manifest, pointed at a tagged copy of the tracked
+sources, is built for the host when the package declares macOS, else for the iOS simulator at the package's floor, with
+caches of its own, and resolves this package and the approved runtime dependencies only.
+
+The settings of devkit.conf:
+
+```text
+MODULE                 the module the consumer imports
+INSTALL_URL            the URL that a consumer's manifest names, as the README writes it
+INSTALL_DEPENDENCIES   "identity|url|lower|upper|role" for each approved dependency; role runtime or test
+```
+
+--self-test runs the decisions on texts it carries, without a compiler or the network, or the one case of that name.
+
+Needs git, python3, swift and, for a simulator build, xcrun.
+
+Example:
+
+```text
+devkit check-installation
+```
+
+Exit codes: 0 every check holds; 1 a finding; 2 the check could not be made: wrong usage, a setting or a tool is missing,
+something could not be read or run, or run outside devkit.
+
+### check-snippets
+
+Builds every Swift code block of the documents and of the doc comments, and fails when one does not compile cleanly.
+
+```text
+devkit check-snippets
+```
+
+Read: the tracked Markdown files of the repository and the /// comments of the tracked files under Sources/. A block is
+fenced \`\`\`swift on a line of its own; a Swift fence written another way, or in another kind of comment, is a finding.
+
+The settings of devkit.conf:
+
+```text
+MODULE               the product of the package that every block can use
+SNIPPET_SWIFT_MODES  the Swift language modes every block that is no manifest is built in, from 5 and 6; default (6)
+```
+
+A block with `Package(` is a manifest and is evaluated; a block with `import UIKit` or `import SwiftUI` is built for iOS;
+every other block is the main file of a command-line tool. The platforms are those of the package: a package with no
+macOS platform has every block built for iOS.
+
+Needs git, python3, swift and, for iOS blocks, xcodebuild.
+
+Example:
+
+```text
+devkit check-snippets
+```
+
+Exit codes: 0 every block builds without a warning; 1 a block or a fence is wrong; 2 the check could not be made: wrong
+usage, no block at all, settings that are wrong, a build that could not run or whose log proves nothing, or run outside
+devkit.
 
 ### check-cli-docs
 

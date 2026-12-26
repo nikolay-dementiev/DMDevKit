@@ -43,7 +43,19 @@ final class ExitContractInventoryTests: XCTestCase {
         Allowed(file: "Scripts/check-lint-tool.sh", needle: "exit 22", reason: "a fake curl that is refused"),
         Allowed(file: "Scripts/launch-example.sh", needle: "trap 'exit 129' HUP", reason: "128 + n of the contract: HUP"),
         Allowed(file: "Scripts/launch-example.sh", needle: "trap 'exit 130' INT", reason: "128 + n of the contract: INT"),
-        Allowed(file: "Scripts/launch-example.sh", needle: "trap 'exit 143' TERM", reason: "128 + n of the contract: TERM")
+        Allowed(file: "Scripts/launch-example.sh", needle: "trap 'exit 143' TERM", reason: "128 + n of the contract: TERM"),
+        Allowed(file: "Scripts/check-installation.sh", needle: "trap 'SIGNAL=129; exit 129' HUP",
+            reason: "128 + n of the contract: HUP"),
+        Allowed(file: "Scripts/check-installation.sh", needle: "trap 'SIGNAL=130; exit 130' INT",
+            reason: "128 + n of the contract: INT"),
+        Allowed(file: "Scripts/check-installation.sh", needle: "trap 'SIGNAL=143; exit 143' TERM",
+            reason: "128 + n of the contract: TERM"),
+        Allowed(file: "Scripts/check-snippets.sh", needle: "trap 'SIGNAL=129; exit 129' HUP",
+            reason: "128 + n of the contract: HUP"),
+        Allowed(file: "Scripts/check-snippets.sh", needle: "trap 'SIGNAL=130; exit 130' INT",
+            reason: "128 + n of the contract: INT"),
+        Allowed(file: "Scripts/check-snippets.sh", needle: "trap 'SIGNAL=143; exit 143' TERM",
+            reason: "128 + n of the contract: TERM")
     ]
 
     // MARK: - Reading the scripts

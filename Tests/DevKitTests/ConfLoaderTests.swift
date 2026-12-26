@@ -104,6 +104,52 @@ final class ConfLoaderTests: XCTestCase {
         }
     }
 
+    func test_coverageSettings_areTwoSingleValuesAndTwoArrays() throws {
+        let set = try makeSUT(conf: """
+        DEVKIT_CONF_VERSION=1
+        COVERAGE_TARGET="Lib"
+        COVERAGE_FLOOR=92.5
+        COVERAGE_EXCLUDE_FILES=("UI/P.swift|why it is out")
+        COVERAGE_EXCLUDE_TYPES=("Preview|why")
+        """)
+        let unset = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n")
+
+        let result = try set.run("printf '[%s]' \"$COVERAGE_TARGET\" \"$COVERAGE_FLOOR\" " +
+            "\"${COVERAGE_EXCLUDE_FILES[@]}\" \"${COVERAGE_EXCLUDE_TYPES[@]}\"")
+
+        XCTAssertEqual(result.standardOutput, "[Lib][92.5][UI/P.swift|why it is out][Preview|why]",
+            "the four settings of the coverage gate are names of schema version 1 and keep their text")
+        XCTAssertEqual(try unset.run("echo ${#COVERAGE_EXCLUDE_FILES[@]} ${#COVERAGE_EXCLUDE_TYPES[@]}").standardOutput,
+            "0 0\n", "the two exclusion lists are empty and safe under set -u when not given")
+    }
+
+    func test_installationSettings_areOneStringAndOneArray() throws {
+        let sut = try makeSUT(conf: """
+        DEVKIT_CONF_VERSION=1
+        INSTALL_URL="https://example.com/Lib.git"
+        INSTALL_DEPENDENCIES=("dep|https://example.com/Dep.git|1.0.0|2.0.0|runtime")
+        """)
+
+        let result = try sut.run("printf '[%s]' \"$INSTALL_URL\" \"${INSTALL_DEPENDENCIES[@]}\"")
+
+        let both = "[https://example.com/Lib.git][dep|https://example.com/Dep.git|1.0.0|2.0.0|runtime]"
+        XCTAssertEqual(result.standardOutput, both,
+            "both are names of schema version 1 and keep their text")
+    }
+
+    func test_theChangelogReader_saysWhoAsked_whenItIsGivenAName_andCheckReleaseOtherwise() throws {
+        let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\n")
+        let library = EndToEndFixture.resourceFolder(for: Self.self).appendingPathComponent("Scripts/lib/changelog-headings.sh")
+
+        let result = try sut.run(". '\(library.path)'; printf '## [Unreleased]\\n' > C.md; "
+            + "changelog_read C.md 1 rows check-installation || true; changelog_read C.md 1 rows || true")
+
+        XCTAssertEqual(result.standardError,
+            "check-installation: C.md has no release heading of the form '## [x.y.z] - YYYY-MM-DD'\n"
+                + "check-release: C.md has no release heading of the form '## [x.y.z] - YYYY-MM-DD'\n",
+            "the name is given by the caller, and the one of check-release stays byte for byte")
+    }
+
     func test_unknownName_isRejectedAndNamed() throws {
         let sut = try makeSUT(conf: "DEVKIT_CONF_VERSION=1\nMODULE=Foo\nLIBRARY_DIR=Sources/Foo\n")
 
